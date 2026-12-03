@@ -3,6 +3,7 @@
 - 저녁(21시): 내일 비·눈 시간대, 한파, 출근길 기온 급변, 강풍이 있으면 알림
 - 아침(06:30): 오늘 남은 시간 비·눈, 출근길 추위가 있으면 알림
 - 특이사항이 없으면 보내지 않음 (ALWAYS=1 이면 요약을 항상 보냄)
+- 일요일 저녁에는 다음 한 주 요약(가장 추운 아침 · 비·눈 오는 날과 때)을 항상 보냄
 
 환경 변수: NTFY_TOPIC(필수, 저장소 Secret), LAT, LON, PLACE, MODE(morning|evening|auto), ALWAYS, DRY_RUN
 """
@@ -18,7 +19,7 @@ def fetch_forecast(lat, lon):
            f"?latitude={lat}&longitude={lon}"
            "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m"
            "&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_min,precipitation_sum,precipitation_probability_max"
-           "&wind_speed_unit=ms&timezone=Asia%2FSeoul&past_days=1&forecast_days=3")
+           "&wind_speed_unit=ms&timezone=Asia%2FSeoul&past_days=1&forecast_days=8")
     with urllib.request.urlopen(url, timeout=20) as r:
         return json.load(r)
 
@@ -68,6 +69,39 @@ def is_snow(code):
 
 def at(hours, hh):
     return next((h for h in hours if h["hour"] == hh), None)
+
+
+WEEKDAYS = "월화수목금토일"
+
+
+def week_summary(data, now):
+    """내일부터 7일: 가장 추운 아침 8시 + 비·눈 오는 날과 때"""
+    def part(h):
+        return "새벽" if h < 6 else "출근길" if h <= 9 else "오전" if h < 12 else "오후" if h < 17 else "퇴근길" if h <= 19 else "밤"
+    cold, wets = None, []
+    for k in range(1, 8):
+        day = now + timedelta(days=k)
+        date = day.strftime("%Y-%m-%d")
+        hrs = hours_of(data, date)
+        if not hrs:
+            continue
+        name = "내일" if k == 1 else WEEKDAYS[day.weekday()]
+        am = at(hrs, 8)
+        if am and (cold is None or am["temp"] < cold[1]):
+            cold = (name, am["temp"])
+        rs = wet_ranges(hrs)
+        if rs:
+            snow = any(is_snow(h["code"]) for h in hrs if rs[0][0] <= h["hour"] <= rs[0][1])
+            wets.append((name, part(rs[0][0]), snow))
+    out = []
+    if cold:
+        out.append(f"가장 추운 아침 {cold[0]} {cold[1]:.0f}°")
+    if wets:
+        kind = "눈" if all(w[2] for w in wets) else "비"
+        out.append(f"{kind} " + ", ".join(f"{w[0]} {w[1]}" for w in wets[:4]) + (" 외" if len(wets) > 4 else ""))
+    else:
+        out.append("한 주 비 소식 없음")
+    return " · ".join(out)
 
 
 def build(data, mode, place, now):
@@ -127,6 +161,10 @@ def main():
     data = json.load(open(src, encoding="utf-8")) if src else fetch_forecast(lat, lon)
     title, items, summary, tags = build(data, mode, place, now)
 
+    weekly = mode == "evening" and now.weekday() == 6        # 일요일 저녁: 주간 요약 추가
+    if weekly:
+        items.append("이번 주: " + week_summary(data, now))
+        tags.append("calendar")
     if not items and not always:
         print(f"[{mode}] 특이사항 없음 - 알림 생략 ({summary})")
         return
