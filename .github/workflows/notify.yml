@@ -1,0 +1,35 @@
+name: 날씨 알림
+
+on:
+  schedule:
+    - cron: '30 21 * * *'   # 매일 06:30 (한국 시간) - 오늘 출근길
+    - cron: '0 12 * * *'    # 매일 21:00 (한국 시간) - 내일 예보
+  workflow_dispatch:         # Actions 탭에서 직접 실행 (시험용)
+    inputs:
+      mode:
+        description: 'morning(오늘) 또는 evening(내일)'
+        default: 'evening'
+        required: false
+      always:
+        description: '특이사항 없어도 보내기 (1 = 보냄)'
+        default: '1'
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: 예보 확인 후 알림
+        run: python3 notify/notify.py
+        env:
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          LAT: '37.2007'
+          LON: '127.0706'
+          PLACE: '동탄'
+          MODE: ${{ github.event.inputs.mode || 'auto' }}
+          ALWAYS: ${{ github.event.inputs.always || '' }}
