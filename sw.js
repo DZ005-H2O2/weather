@@ -1,5 +1,5 @@
 // 날씨 추이 Pro - 앱 화면(HTML·아이콘)만 캐시. 날씨 데이터는 앱이 localStorage 로 관리.
-const CACHE = 'wx-pro-shell-v3.22';
+const CACHE = 'wx-pro-shell-v3.23';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
