@@ -7,7 +7,7 @@
 
 환경 변수: NTFY_TOPIC(필수, 저장소 Secret), LAT, LON, PLACE, MODE(morning|evening|auto), ALWAYS, DRY_RUN
 """
-import json, os, sys, urllib.request
+import json, os, sys, time, urllib.error, urllib.request
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
@@ -20,8 +20,19 @@ def fetch_forecast(lat, lon):
            "&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m"
            "&daily=temperature_2m_max,temperature_2m_min,apparent_temperature_min,precipitation_sum,precipitation_probability_max"
            "&wind_speed_unit=ms&timezone=Asia%2FSeoul&past_days=1&forecast_days=8")
-    with urllib.request.urlopen(url, timeout=20) as r:
-        return json.load(r)
+    last = None
+    for attempt in range(3):                       # 일시적 네트워크 오류·타임아웃: 2번까지 다시 시도
+        try:
+            with urllib.request.urlopen(url, timeout=20) as r:
+                return json.load(r)
+        except (urllib.error.URLError, TimeoutError, ConnectionError, json.JSONDecodeError) as e:
+            last = e
+            if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429:
+                break                              # 요청 자체가 잘못된 경우는 다시 해도 같음
+            if attempt < 2:
+                print(f"예보 요청 실패({e}) - {3 * (attempt + 1)}초 뒤 다시 시도", file=sys.stderr)
+                time.sleep(3 * (attempt + 1))
+    raise RuntimeError(f"예보를 받지 못했습니다: {last}")
 
 
 def hours_of(data, date):
@@ -111,6 +122,9 @@ def build(data, mode, place, now):
     prev = today if mode == "evening" else (now - timedelta(days=1)).strftime("%Y-%m-%d")
     hrs, prev_hrs = hours_of(data, target), hours_of(data, prev)
     D = data["daily"]
+    if target not in D["time"] or not hrs:
+        # 예보 범위에 그 날이 없으면 틀린 알림을 보내느니 실패로 끝냄 (Actions 가 실패 메일을 보냄)
+        sys.exit(f"예보에 {target} 자료가 없습니다 (받은 날짜: {D['time'][0]}~{D['time'][-1]})")
     di = D["time"].index(target)
     tmax, tmin, amin = D["temperature_2m_max"][di], D["temperature_2m_min"][di], D["apparent_temperature_min"][di]
     mm = D["precipitation_sum"][di] or 0
