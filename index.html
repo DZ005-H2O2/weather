@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.82135a87.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.fe4ecc67.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.82135a87.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.fe4ecc67.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -1114,6 +1114,9 @@
       </div>
       <div class="header-actions">
         <button class="compare-pill" id="compareBadgeBtn" type="button" title="비교 도시 변경"><span id="compareBadgeTxt">비교</span></button>
+        <button class="icon-btn" id="headerShareBtn" type="button" title="링크 공유" aria-label="링크 공유">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="17.5" cy="5.5" r="2.5"/><circle cx="6.5" cy="12" r="2.5"/><circle cx="17.5" cy="18.5" r="2.5"/><path d="M8.7 10.7l6.6-3.9M8.7 13.3l6.6 3.9"/></svg>
+        </button>
         <button class="icon-btn" id="openSettingsBtn" type="button" title="설정" aria-label="설정">
           <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         </button>
@@ -1519,7 +1522,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.50';
+      const APP_VERSION = 'v3.51';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -5413,6 +5416,19 @@
         if (location.protocol === 'file:') { showToast('파일로 열면 공유 링크가 동작하지 않아요 (웹 주소로 열어 주세요)'); return; }
         try { await navigator.clipboard.writeText(url); showToast('링크를 복사했어요'); }
         catch { els.shareUrl.select(); showToast('아래 링크를 길게 눌러 복사하세요'); }
+      });
+
+      // 헤더 공유 버튼: 휴대폰 공유 창(카톡 등)으로 지금 도시 링크 + 한 줄 요약. 공유 창이 없으면 링크 복사
+      $('headerShareBtn').addEventListener('click', async () => {
+        triggerHaptic(6);
+        if (location.protocol === 'file:') { showToast('파일로 열면 공유 링크가 동작하지 않아요 (웹 주소로 열어 주세요)'); return; }
+        const url = shareLink(), name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
+        const text = state.view ? buildShareSummary() : `${name} 날씨`;
+        if (navigator.share) {
+          try { await navigator.share({ title: `${name} 날씨 · 날씨 추이 Pro`, text, url }); return; }
+          catch (e) { if (e && e.name === 'AbortError') return; }      // 사용자가 닫음
+        }
+        showToast((await copyText(url)) ? '링크를 복사했어요' : '공유할 수 없어요 · 설정의 공유에서 복사해 주세요');
       });
 
       /** 메신저에 붙여 넣기 좋은 한 줄 요약 (저녁 6시 이후 오늘을 보고 있으면 내일 기준) */
