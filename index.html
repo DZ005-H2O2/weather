@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.0de73ae6.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.f21b96d5.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.0de73ae6.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.f21b96d5.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -213,7 +213,7 @@
       width: 100%;
       height: 100dvh;
       background: var(--bg-app);
-      --pad-x: 12px; --gap: 8px;
+      --pad-x: 12px; --pad-b: 10px; --gap: 8px;
       display: flex;
       flex-direction: column;
       gap: var(--gap);
@@ -229,7 +229,7 @@
         height: min(900px, 96dvh);
         border-radius: var(--r-app);
         box-shadow: var(--shadow-app);
-        --pad-x: 14px;
+        --pad-x: 14px; --pad-b: 12px;
         padding: 12px var(--pad-x);
       }
     }
@@ -237,30 +237,29 @@
     .header, .kpi-card, .chart-card, .pager { position: relative; z-index: 2; }
 
     /* 화면 전환: 헤더 아래를 가로로 넘기는 세 화면 (요약 · 추이 · 일기도) */
-    .pager { flex: 1 1 0; min-height: 0; margin: 0 calc(var(--pad-x) * -1); overflow: hidden; }
+    /* touch-action: 가로 밀기를 브라우저(뒤로 가기 손짓 등)가 가져가지 않게 화면 영역 전체에 지정 */
+    .pager { flex: 1 1 0; min-height: 0; margin: 0 calc(var(--pad-x) * -1); overflow: hidden; touch-action: pan-y; }
+    .header { touch-action: pan-y; }
     .pager-track { display: flex; height: 100%; transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
     [data-motion="off"] .pager-track { transition: none; }
-    .page { flex: 0 0 100%; min-width: 0; height: 100%; padding: 0 var(--pad-x); position: relative; }
+    .page { flex: 0 0 100%; min-width: 0; height: 100%; padding: 0 var(--pad-x); position: relative; touch-action: pan-y; }
     .page.away { visibility: hidden; }
     .page-pro, .page-map { display: flex; flex-direction: column; gap: var(--gap); }
 
-    /* 화면 이름표: 평소엔 숨김, 화면을 넘길 때만 아래에서 잠깐 올라옴 (자리 차지 없음) */
-    .page-nav {
-      position: absolute; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 12px); z-index: 30;
-      transform: translate(-50%, 26px); opacity: 0; visibility: hidden; pointer-events: none;
-      display: inline-flex; gap: 2px; padding: 4px; border-radius: var(--r-pill);
-      background: var(--sheet); border: 1px solid var(--card-border);
-      transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, visibility 0s linear 0.26s;
-    }
-    .page-nav.show { transform: translate(-50%, 0); opacity: 1; visibility: visible; pointer-events: auto; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32); transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, visibility 0s; }
-    [data-motion="off"] .page-nav, [data-motion="off"] .page-nav.show { transition: none; }
-    .app-shell[data-page="2"] .page-nav { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 52px); }      /* 일기도에서는 레이어 띠를 가리지 않게 */
-    .page-nav button { border: 0; background: transparent; color: var(--text-3); font-size: 12.5px; font-weight: 600; height: 30px; padding: 0 14px; border-radius: var(--r-pill); cursor: pointer; white-space: nowrap; }
-    .page-nav button.on { background: var(--surface-3); color: var(--text-1); }
+    /* 지금 화면 표시: 맨 아래 점 3개 (요약·추이 화면). 일기도는 화면 단추 줄이 대신함 */
+    .page-mood, .page-pro { padding-bottom: 7px; }
+    .page-dots { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(max(var(--pad-b), env(safe-area-inset-bottom)) - 3px); z-index: 3; display: flex; align-items: center; gap: 6px; transition: opacity 0.2s ease; }
+    .page-dots button { position: relative; border: 0; padding: 0; width: 6px; height: 6px; border-radius: 3px; background: var(--text-3); opacity: 0.55; cursor: pointer; transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background 0.2s ease, opacity 0.2s ease; }
+    .page-dots button::before { content: ''; position: absolute; inset: -5px -3px; }
+    .page-dots button.on { width: 18px; background: var(--text-1); opacity: 1; }
+    .app-shell[data-page="2"] .page-dots, .app-shell.intro-on .page-dots { opacity: 0; pointer-events: none; }
+    [data-motion="off"] .page-dots, [data-motion="off"] .page-dots button { transition: none; }
+    .map-nav { flex: 0 0 auto; touch-action: pan-y; }
+    .map-nav .seg-btn { padding: 9px 4px; font-size: 12.5px; }
     .icon-btn.on { background: var(--sel-pill); color: var(--text-1); }
 
     /* 1. 감성 요약: 카드 없이 하늘 위에 바로 얹는 열린 화면 */
-    .page-mood { display: flex; flex-direction: column; padding: 0 calc(var(--pad-x) + 12px); touch-action: pan-y; }
+    .page-mood { display: flex; flex-direction: column; padding: 0 calc(var(--pad-x) + 12px) 7px; touch-action: pan-y; }
     .mood-sky { flex: 0 1 26%; min-height: 84px; max-height: 210px; margin: 4px -14px 0; cursor: pointer; border-radius: 16px; }
     .mood-sky svg { width: 100%; height: 100%; display: block; overflow: visible; }
     .mood-sky text { font-family: var(--font); }
@@ -959,7 +958,7 @@
     }
     /* 낮은 화면(브라우저 주소창 포함 약 640px 이하): 요약 카드를 줄여 차트에 높이를 넘김 */
     @media (max-height: 640px) {
-      .app-shell { --gap: 5px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+      .app-shell { --gap: 5px; --pad-b: 6px; padding-top: max(6px, env(safe-area-inset-top)); padding-bottom: max(6px, env(safe-area-inset-bottom)); }
       .header { height: 34px; }
       .city-btn, .icon-btn { height: 34px; }
       .icon-btn { width: 34px; }
@@ -1083,9 +1082,9 @@
     </section>
 
     <!-- 2. 추이 Pro -->
-    <section class="page page-pro" id="pagePro" aria-label="추이">
+    <section class="page page-pro" id="pagePro" aria-label="추이 (좌우로 밀어 화면 전환)">
     <!-- 요약 카드 -->
-    <section class="card kpi-card" id="kpiCard" aria-label="오늘 날씨 요약 (좌우로 밀어 화면 전환, 아래로 당겨 새로고침)">
+    <section class="card kpi-card" id="kpiCard" aria-label="오늘 날씨 요약 (아래로 당겨 새로고침)">
       <div class="kpi-top">
         <div class="hero-icon" id="kpiIconBox"></div>
         <div class="hero-temp">
@@ -1205,13 +1204,16 @@
         </div>
         <a class="radar-ext" id="radarExt" href="https://www.windy.com/" target="_blank" rel="noopener" aria-label="Windy에서 열기" title="Windy에서 열기">Windy<svg class="ico" viewBox="0 0 24 24" style="width:12px;height:12px"><path d="M8 16L16 8M9.5 8H16v6.5"/></svg></a>
       </div>
+      <nav class="seg-group map-nav" id="mapNav" aria-label="화면 전환">
+        <button class="seg-btn" data-go="0" type="button">‹ 요약</button><button class="seg-btn" data-go="1" type="button">추이</button><button class="seg-btn" data-go="2" type="button">일기도</button>
+      </nav>
     </section>
 
     </div>
     </div>
 
-    <nav class="page-nav" id="pageNav" aria-label="화면 전환">
-      <button type="button" data-go="0">요약</button><button type="button" data-go="1">추이</button><button type="button" data-go="2">일기도</button>
+    <nav class="page-dots" id="pageDots" aria-label="화면 전환">
+      <button type="button" data-go="0" aria-label="요약"></button><button type="button" data-go="1" aria-label="추이"></button><button type="button" data-go="2" aria-label="일기도"></button>
     </nav>
 
     <!-- 도시 시트 -->
@@ -1435,7 +1437,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.41';
+      const APP_VERSION = 'v3.42';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -4677,9 +4679,9 @@
       });
 
       // =========================================================================
-      // 12. 차트 스크럽 · 요약 카드 제스처
+      // 12. 차트 선택(탭) · 요약 카드 제스처
       // =========================================================================
-      let isScrubbing = false, downIdx = -1, moved = false, downX = 0, downDay = -1;
+      let moved = false, downX = 0, downY = 0, tapId = null;
       function dayAtClientX(clientX) {
         const rect = els.chartCard.getBoundingClientRect();
         const n = state.view.days.length;
@@ -4710,35 +4712,26 @@
         }
       }
 
-      els.chartCard.addEventListener('pointerdown', (e) => {
-        if (!state.view) return;
-        if (e.pointerType === 'touch' && Pager.inEdge(e.clientY)) return;      // 맨 아래 띠는 화면 넘기기 자리
-        const col = e.target.closest('.day-col');
-        isScrubbing = true; moved = false; downIdx = state.selectedIndex; downX = e.clientX;
-        downDay = state.mode === 'week' ? dayAtClientX(e.clientX) : -1;
-        try { els.chartCard.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-        if (col && state.mode === 'hours') {
+      // 날짜·시간은 눌러서 고름. 가로로 미는 것은 화면 넘기기 몫이라 여기서는 무시
+      els.chartCard.addEventListener('pointerdown', (e) => { downX = e.clientX; downY = e.clientY; tapId = e.pointerId; });
+      els.chartCard.addEventListener('pointerup', (e) => {
+        if (!state.view || e.pointerId !== tapId) return;
+        tapId = null;
+        if (Math.abs(e.clientX - downX) > 10 || Math.abs(e.clientY - downY) > 10 || Date.now() < suppressClickUntil) return;
+        if (e.target.closest('#chartTabs, #bottomSeg')) return;      // 탭 버튼은 각자 처리
+        if (state.mode === 'hours') {
+          const col = e.target.closest('.day-col');
+          if (!col) { selectByClientX(e.clientX); return; }
           const h = Number(col.dataset.hour);
-          if (h !== state.selHour) { state.selHour = h; moved = true; triggerHaptic(5); renderKPI(false); updateStripSelection(); renderCharts(false); }
+          if (h !== state.selHour) { state.selHour = h; triggerHaptic(5); renderKPI(false); updateStripSelection(); renderCharts(false); }
           return;
         }
+        // 7일: 오늘 칸을 누르면 하루 상세 ('날짜 누르면 요약도 전환'이 켜져 있으면 선택된 오늘을 한 번 더 눌렀을 때)
+        const t = state.view.todayIdx, day = dayAtClientX(e.clientX), was = state.selectedIndex;
         selectByClientX(e.clientX);
+        if (day === t && (!state.settings.followSelection || was === t)) setMode('hours');
       });
-      els.chartCard.addEventListener('pointermove', (e) => { if (isScrubbing) selectByClientX(e.clientX); });
-      els.chartCard.addEventListener('pointerup', (e) => {
-        if (isScrubbing && state.mode === 'week') {
-          const t = state.view.todayIdx;
-          if (!state.settings.followSelection) {
-            // 옵션 꺼짐: 오늘 칸을 누르면(끌지 않고) 바로 오늘 24시간
-            if (Math.abs(e.clientX - downX) < 10 && downDay === t && dayAtClientX(e.clientX) === t) setMode('hours');
-          } else if (!moved && downIdx === state.selectedIndex && state.selectedIndex === t) {
-            // 옵션 켜짐: 선택된 오늘을 한 번 더 누르면 24시간
-            setMode('hours');
-          }
-        }
-        isScrubbing = false;
-      });
-      els.chartCard.addEventListener('pointercancel', () => { isScrubbing = false; });
+      els.chartCard.addEventListener('pointercancel', () => { tapId = null; });
 
       let ptrStartX = 0, ptrStartY = 0, ptrPulling = false, suppressClickUntil = 0;
       /** 당김 표시를 원래대로 (손을 놓거나, 브라우저가 터치를 가져가 touchend가 오지 않을 때) */
@@ -4797,20 +4790,20 @@
 
       // =========================================================================
       // 12-b. 화면 전환: 요약(0) · 추이(1) · 일기도(2)
-      //  · 헤더는 고정, 그 아래만 가로로 넘김. 넘기는 손짓은 정해진 자리에서만 받음:
-      //    요약 화면 어디서나 / 추이의 요약 카드 / 일기도의 레이어 띠 / 어느 화면이든 맨 아래 32px
+      //  · 헤더는 고정, 그 아래만 가로로 넘김. 요약·추이 화면은 어디를 밀어도 넘어가고,
+      //    일기도는 지도가 손짓을 가져가므로 아래 두 줄(레이어 띠 · 화면 단추)에서 넘김
+      //  · 맨 아래 점 3개가 지금 화면을 알려 줌 (일기도에서는 화면 단추 줄이 대신함)
       //  · 시작 화면에서 벗어나면 기록(history)에 한 층을 넣어, 뒤로가기로 시작 화면에 돌아옴
       // =========================================================================
       const Pager = (() => {
-        const box = $('pager'), track = $('pagerTrack'), nav = $('pageNav');
+        const box = $('pager'), track = $('pagerTrack'), dots = $('pageDots'), mapNav = $('mapNav');
         const pages = [$('pageMood'), $('pagePro'), $('pageMap')];
-        const LAST = pages.length - 1, EDGE = 32;
+        const LAST = pages.length - 1;
         const q = new URLSearchParams(location.search).get('p');      // ?p=pro · ?p=mood 로 시작 화면 지정
         const HOME = q === 'pro' ? 1 : q === 'mood' ? 0 : state.settings.startPage === 'pro' ? 1 : 0;
-        let cur = HOME, lastMain = HOME, navTimer = null, settleTimer = null, owner = null;
+        let cur = HOME, lastMain = HOME, settleTimer = null, owner = null;
         const still = () => state.settings.motionMode === 'off' || prefersReducedMotion;
         const blocked = () => els.appShell.classList.contains('intro-on') || allBackdrops.some(b => b.classList.contains('open'));
-        const inEdge = (y) => y >= els.appShell.getBoundingClientRect().bottom - EDGE;
 
         function rest(animate) {
           track.style.transition = animate && !still() ? '' : 'none';
@@ -4822,11 +4815,13 @@
         }
         function wake() { clearTimeout(settleTimer); pages.forEach(p => p.classList.remove('away')); }
         function settleSoon() { clearTimeout(settleTimer); settleTimer = setTimeout(settle, still() ? 0 : 380); }
-        function showNav(hold = false) {
-          nav.querySelectorAll('[data-go]').forEach(b => { const on = Number(b.dataset.go) === cur; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-          nav.classList.add('show');
-          clearTimeout(navTimer);
-          if (!hold) navTimer = setTimeout(() => nav.classList.remove('show'), 1200);
+        /** 지금 화면 표시: 점 · 일기도의 화면 단추 · 헤더 지도 버튼 */
+        function mark() {
+          els.appShell.dataset.page = String(cur);
+          dots.querySelectorAll('[data-go]').forEach(b => { const on = Number(b.dataset.go) === cur; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+          mapNav.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', Number(b.dataset.go) === cur));
+          els.openRadarBtn.classList.toggle('on', cur === LAST);
+          els.openRadarBtn.setAttribute('aria-pressed', String(cur === LAST));
         }
         function playMoodIn() {
           if (still()) return;
@@ -4843,11 +4838,8 @@
           cur = i;
           if (cur !== LAST) lastMain = cur;
           wake(); rest(true); settleSoon();
-          showNav();
+          mark();
           triggerHaptic(6);
-          els.appShell.dataset.page = String(cur);
-          els.openRadarBtn.classList.toggle('on', cur === LAST);
-          els.openRadarBtn.setAttribute('aria-pressed', String(cur === LAST));
           if (cur === 0) { renderMood(true); playMoodIn(); }
           if (cur === LAST) Radar.enter(); else if (prev === LAST) Radar.leave();
         }
@@ -4864,15 +4856,14 @@
           else if (dx >= th || (vx > 0.45 && dx > 24)) to = cur - 1;
           go(clamp(to, 0, LAST));
         }
-        /** el 위에서 시작한 가로 밀기를 화면 넘기기로 받음. zone: 시작 지점 조건 */
-        function bindSwipe(el, { zone = null, capture = false, showNavOnLock = false } = {}) {
-          const me = {};
+        /** el 위에서 시작한 가로 밀기를 화면 넘기기로 받음 */
+        function bindSwipe(el) {
+          const me = {}, capture = false;
           let sx = 0, sy = 0, st = 0, lock = 'no';
           el.addEventListener('touchstart', (e) => {
             lock = 'no';
             if (e.touches.length !== 1 || blocked() || !state.view) return;
             const p = e.touches[0];
-            if (zone && !zone(p)) return;
             sx = p.clientX; sy = p.clientY; st = performance.now(); lock = null;
           }, { passive: true, capture });
           el.addEventListener('touchmove', (e) => {
@@ -4880,10 +4871,10 @@
             const p = e.touches[0], dx = p.clientX - sx, dy = p.clientY - sy;
             if (lock == null) {
               if (ptrPulling || (owner && owner !== me) || e.touches.length !== 1) { lock = 'no'; return; }
-              if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+              // 엄지로 밀면 비스듬해지므로 가로 판정은 넉넉하게, 세로(당겨서 새로고침)는 뚜렷할 때만
+              if (Math.abs(dx) >= 10 && Math.abs(dx) >= Math.abs(dy) * 0.8) {
                 lock = 'h'; owner = me; wake(); track.style.transition = 'none';
-                if (showNavOnLock) showNav(true);
-              } else if (Math.abs(dy) > 12) { lock = 'no'; return; }
+              } else if (Math.abs(dy) >= 14 && Math.abs(dy) > Math.abs(dx) * 1.4) { lock = 'no'; return; }
             }
             if (lock === 'h') dragMove(dx);
           }, { passive: true, capture });
@@ -4892,7 +4883,6 @@
               owner = null;
               suppressClickUntil = Date.now() + 400;
               const dx = cancelled ? 0 : e.changedTouches[0].clientX - sx;
-              if (nav.classList.contains('show')) showNav();        // 손을 떼면 1.2초 뒤 사라짐
               dragEnd(dx, dx / Math.max(1, performance.now() - st));
             }
             lock = 'no';
@@ -4904,15 +4894,9 @@
         }
 
         function init() {
-          els.appShell.dataset.page = String(cur);
-          rest(false); settle();
-          bindSwipe(pages[0]);
-          bindSwipe(els.kpiCard);
-          bindSwipe($('radarBar'));
-          bindSwipe(els.appShell, { zone: (p) => inEdge(p.clientY), capture: true, showNavOnLock: true });
-          nav.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(Number(b.dataset.go)); });
-          // 마우스: 맨 아래에 가져가면 이름표가 올라옴
-          els.appShell.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && inEdge(e.clientY) && !blocked()) showNav(); });
+          mark(); rest(false); settle();
+          [pages[0], pages[1], $('radarBar'), mapNav].forEach(bindSwipe);
+          [dots, mapNav].forEach(el => el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(Number(b.dataset.go)); }));
           document.addEventListener('keydown', (e) => {
             if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || blocked() || e.altKey || e.ctrlKey || e.metaKey) return;
             const t = e.target;
@@ -4922,7 +4906,7 @@
           els.openRadarBtn.addEventListener('click', () => go(cur === LAST ? lastMain : LAST));
           $('moodNext').addEventListener('click', () => go(1));
         }
-        return { init, go, inEdge, playMoodIn, get cur() { return cur; }, get home() { return HOME; }, dragging: () => !!owner };
+        return { init, go, playMoodIn, get cur() { return cur; }, get home() { return HOME; }, dragging: () => !!owner };
       })();
 
 
