@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.86642729.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.2963ce58.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.86642729.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.2963ce58.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -167,6 +167,19 @@
 
     /* 색 조합: 기온 최고/최저 · 습도 기준색 (밤 계열 테마 / 낮 테마) */
     [data-palette="redblue"] { --max: #ff7570; --min: #5c9dff; --hum: #45cfb5; }
+    /* 날씨별 하늘: 시간대 색 위에 흐림·비·눈·안개를 반영 (실제 하늘 색에 가깝게) */
+    [data-theme="day"][data-wx="partly"] { --bg-outer: #c6d3e2; --bg-app: linear-gradient(180deg, #d4e2f1 0%, #e9eff6 42%, #f3f6fa 100%); }
+    [data-theme="day"][data-wx="cloudy"] { --bg-outer: #bcc3cc; --bg-app: linear-gradient(180deg, #c8cfd8 0%, #dde2e8 42%, #eceff2 100%); --text-3: #6a7386; }
+    [data-theme="day"][data-wx="rain"] { --bg-outer: #8b97a5; --bg-app: linear-gradient(180deg, #98a4b2 0%, #b2bbc6 45%, #cdd3da 100%); --text-2: #333d52; --text-3: #4f5a70; --guide: rgba(20, 30, 55, 0.4); }
+    [data-theme="day"][data-wx="storm"] { --bg-outer: #737e8d; --bg-app: linear-gradient(180deg, #7f8a99 0%, #a0a9b5 45%, #c2c8d0 100%); --text-2: #2c3549; --text-3: #465165; --guide: rgba(20, 30, 55, 0.45); }
+    [data-theme="day"][data-wx="snow"] { --bg-outer: #d2d9e2; --bg-app: linear-gradient(180deg, #dde4ec 0%, #ecf0f4 42%, #f7f9fb 100%); }
+    [data-theme="day"][data-wx="fog"] { --bg-outer: #c8ccd2; --bg-app: linear-gradient(180deg, #d3d7dc 0%, #e2e5e8 42%, #eceef0 100%); --text-3: #6a7280; }
+    [data-theme="night"][data-wx="cloudy"], [data-theme="night"][data-wx="fog"] { --bg-outer: #0c0d11; --bg-app: linear-gradient(180deg, #171a21 0%, #13151b 52%, #0e1117 100%); }
+    [data-theme="night"][data-wx="rain"], [data-theme="night"][data-wx="storm"] { --bg-outer: #0a0b0f; --bg-app: linear-gradient(180deg, #151820 0%, #111319 52%, #0c0e13 100%); }
+    [data-theme="night"][data-wx="snow"] { --bg-outer: #10141e; --bg-app: linear-gradient(180deg, #1c2231 0%, #171c29 52%, #151a26 100%); }
+    [data-theme="sunset"][data-wx="cloudy"], [data-theme="sunset"][data-wx="rain"], [data-theme="sunset"][data-wx="storm"], [data-theme="sunset"][data-wx="fog"], [data-theme="sunset"][data-wx="snow"] { --bg-outer: #17121b; --bg-app: linear-gradient(180deg, #2a2230 0%, #3a2d38 55%, #463438 100%); }
+    [data-theme="dawn"][data-wx="cloudy"], [data-theme="dawn"][data-wx="rain"], [data-theme="dawn"][data-wx="storm"], [data-theme="dawn"][data-wx="fog"], [data-theme="dawn"][data-wx="snow"] { --bg-outer: #141320; --bg-app: linear-gradient(180deg, #22202f 0%, #2f2a3c 55%, #3b3446 100%); }
+    [data-wx="cloudy"] .stars-layer, [data-wx="rain"] .stars-layer, [data-wx="storm"] .stars-layer, [data-wx="fog"] .stars-layer, [data-wx="snow"] .stars-layer { opacity: 0.08 !important; }
     [data-theme="day"][data-palette="redblue"] { --max: #e0474c; --min: #2f6fe0; --hum: #12937c; }
     [data-palette="classic"] { --max: #ff7b54; --min: #38bdf8; --hum: #2dd4bf; }
     [data-theme="day"][data-palette="classic"] { --max: #ea580c; --min: #0284c7; --hum: #0d9488; }
@@ -873,12 +886,12 @@
     @keyframes sunBeat { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.15); } }
     .life-item.cold .ico { transform-origin: 50% 60%; animation: shiver 2.6s ease-in-out infinite; }
     @keyframes shiver { 0%, 70%, 100% { transform: translateX(0); } 73% { transform: translateX(-1px) rotate(-3deg); } 76% { transform: translateX(1px) rotate(3deg); } 79% { transform: translateX(-1px) rotate(-2deg); } 82% { transform: translateX(1px) rotate(2deg); } 85% { transform: translateX(0); } }
-    #lifeCommute.lv-mid .umb, #lifeCommute.lv-bad .umb { transform-origin: 12px 12px; animation: umbSway 2.2s ease-in-out infinite; }
-    #lifeCommute.lv-bad .umb { animation-duration: 1.2s; }
+    #lifeCommute.lv-mid .umb, #lifeCommute.lv-bad .umb, .pt-umb.lv-mid .umb, .pt-umb.lv-bad .umb { transform-origin: 12px 12px; animation: umbSway 2.2s ease-in-out infinite; }
+    #lifeCommute.lv-bad .umb, .pt-umb.lv-bad .umb { animation-duration: 1.2s; }
     @keyframes umbSway { 0%, 100% { transform: rotate(-9deg); } 50% { transform: rotate(9deg); } }
-    #lifeCommute.lv-bad .rain, #lifeWash.lv-bad .rain { opacity: 1; }
-    #lifeCommute.lv-bad .rain path, #lifeWash.lv-bad .rain path { animation: rainFall 0.9s linear infinite; }
-    #lifeCommute.lv-bad .rain path:nth-child(2), #lifeWash.lv-bad .rain path:nth-child(2) { animation-delay: 0.3s; }
+    #lifeCommute.lv-bad .rain, #lifeWash.lv-bad .rain, .pt-umb.lv-bad .rain { opacity: 1; }
+    #lifeCommute.lv-bad .rain path, #lifeWash.lv-bad .rain path, .pt-umb.lv-bad .rain path { animation: rainFall 0.9s linear infinite; }
+    .pt-umb.lv-bad .rain path:nth-child(2), #lifeCommute.lv-bad .rain path:nth-child(2), #lifeWash.lv-bad .rain path:nth-child(2) { animation-delay: 0.3s; }
     #lifeWash.lv-bad .rain path:nth-child(3) { animation-delay: 0.6s; }
     @keyframes rainFall { 0% { transform: translateY(-3px); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateY(4px); opacity: 0; } }
     #lifeWash.lv-bad .car { animation: carBob 1.8s ease-in-out infinite; }
@@ -1504,7 +1517,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.47';
+      const APP_VERSION = 'v3.48';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2284,6 +2297,23 @@
       }
 
       /** 테마 적용. 단계가 바뀌었으면 true */
+      /** 지금 날씨 → 하늘 종류 (앱 배경·요약 풍경 색에 씀) */
+      const SKY_OF = { clear: 'clear', mostlyClear: 'clear', partlyCloudy: 'partly', cloudy: 'cloudy', fog: 'fog', rain: 'rain', thunder: 'storm', snow: 'snow' };
+      function currentWxType() {
+        const v = state.view;
+        if (!v) return null;
+        if (typeof MOOD_DEMO !== 'undefined' && MOOD_DEMO.wx) return MOOD_DEMO.wx;
+        const t = v.todayIdx, cur = liveNow() || hourRec(v.ext[t], Math.floor(nowMinutes() / 60)) || { code: v.days[t].code };
+        return getWeatherInfo(cur.code).type;
+      }
+      const skyKind = () => SKY_OF[currentWxType()] || 'clear';
+      // 상태 표시줄 색 = 배경 맨 위 색 (CSS의 --bg-app 첫 색과 맞춤)
+      const BAR_COLOR = {
+        day: { clear: '#d9e7f7', partly: '#d4e2f1', cloudy: '#c8cfd8', rain: '#98a4b2', storm: '#7f8a99', snow: '#dde4ec', fog: '#d3d7dc' },
+        night: { cloudy: '#171a21', rain: '#151820', storm: '#121419', fog: '#1a1c22', snow: '#1c2231' },
+        sunset: { cloudy: '#2a2230', rain: '#262029', storm: '#221c25', fog: '#2c2630', snow: '#2c2836' },
+        dawn: { cloudy: '#22202f', rain: '#1f1d2a', storm: '#1b1a25', fog: '#25232f', snow: '#262636' }
+      };
       function applyTheme() {
         const mode = state.settings.themeMode;
         const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -2293,7 +2323,9 @@
         document.documentElement.setAttribute('data-theme', stage);
         document.documentElement.setAttribute('data-motion', state.settings.motionMode);
         document.documentElement.setAttribute('data-palette', state.settings.palette || 'redblue');
-        $('metaThemeColor').setAttribute('content', THEME_META[stage].color);
+        const sky = skyKind(), skyChanged = document.documentElement.dataset.wx !== sky;
+        document.documentElement.dataset.wx = sky;
+        $('metaThemeColor').setAttribute('content', (BAR_COLOR[stage] && BAR_COLOR[stage][sky]) || THEME_META[stage].color);
         const meta = THEME_META[stage];
         els.themeBadgeText.textContent = mode === 'auto' ? `· 지금 ${meta.label} (해 뜨고 지는 시각 기준)` : mode === 'system' ? `· 지금 ${meta.label} (폰 다크모드 따라감)` : `· ${meta.label} 고정`;
 
@@ -2308,7 +2340,7 @@
         }
         els.sunMoonNote.textContent = note;
         if (state.view) renderSky();
-        return changed;
+        return changed || skyChanged;
       }
 
       // =========================================================================
@@ -2827,6 +2859,24 @@
         sunset: { tint: [['#8a3f72', 0, 0], ['#8a3f72', 0.45, 0.55], ['#e2735c', 0.78, 0.9], ['#ffb877', 1, 1]], far: '#3a2452', tower: '#22163a', tree: '#1a1230', win: '#ffd89a', lit: 0.3, lake: ['#e8875f', '#7a3f6b'], end: '#5a2a2e', streak: '#ffd9a0', cloud: '#f6a27a', glow: '#ffb27a' },
         day:    { tint: [['#bfe0ff', 0, 0], ['#cfe8ff', 0.5, 0.5], ['#f2f9ff', 1, 0.95]], far: '#9db8d8', tower: '#7f9cc2', tree: '#5f9d7c', win: '#e9f3ff', lit: 0.12, lake: ['#9fcbf0', '#d4e6f7'], end: '#f5f7fb', streak: '#fff7d6', cloud: '#ffffff', glow: '#ffe59a' }
       };
+      // 날씨별 풍경 색 (흐리면 회색, 비 오면 더 어둡게, 눈은 밝은 회백색, 안개는 우윳빛). shade = 구름 아랫면
+      const OVERCAST_NIGHT = { tint: [['#1d2029', 0, 0], ['#262830', 0.6, 0.45], ['#3a3436', 1, 0.75]], far: '#1a1c22', tower: '#0f1116', tree: '#0b0d11', lake: ['#25272e', '#15171c'], end: '#0e1117', cloud: '#30333c', shade: '#1b1d24', glow: '#9aa0ad', streak: '#d7dbe3', lit: 0.26 };
+      const OVERCAST_DUSK = { tint: [['#4a3d4d', 0, 0], ['#5a4652', 0.5, 0.5], ['#86686a', 1, 0.85]], far: '#3b3240', tower: '#2a2330', tree: '#211b27', lake: ['#765c5f', '#4a3c48'], end: '#463438', cloud: '#6e5b66', shade: '#463944', glow: '#d9a08a', streak: '#f0cdb8' };
+      const SCENE_WX = {
+        day: {
+          partly: { tint: [['#c9dbee', 0, 0], ['#d3e0ee', 0.5, 0.5], ['#eef3f8', 1, 0.95]], cloud: '#ffffff', shade: '#c3cfdc' },
+          cloudy: { tint: [['#c6cdd6', 0, 0], ['#ccd2da', 0.5, 0.6], ['#e3e6ea', 1, 0.95]], far: '#a6afba', tower: '#8d98a6', tree: '#71877b', win: '#eef2f6', lake: ['#b7c0ca', '#d6dbe0'], end: '#eceff2', cloud: '#eceef1', shade: '#a7b0bb', glow: '#f3f0e6', streak: '#f4f6f8' },
+          rain: { tint: [['#97a3b1', 0, 0], ['#a2acb8', 0.5, 0.6], ['#bac2cb', 1, 0.95]], far: '#7f8a98', tower: '#667281', tree: '#546a5e', win: '#dfe6ee', lake: ['#8e9aaa', '#b1bac4'], end: '#cdd3da', cloud: '#b4bdc7', shade: '#76818f', glow: '#e9e6dc', streak: '#e3e8ee' },
+          storm: { tint: [['#7d8898', 0, 0], ['#8893a2', 0.5, 0.6], ['#a2abb7', 1, 0.95]], far: '#6a7583', tower: '#55606f', tree: '#45574d', win: '#d4dbe4', lake: ['#7a8696', '#9da7b3'], end: '#c2c8d0', cloud: '#99a3af', shade: '#5c6776', glow: '#dcd8cc', streak: '#d6dce4' },
+          snow: { tint: [['#dce3eb', 0, 0], ['#e4e9ef', 0.5, 0.6], ['#f3f5f8', 1, 0.95]], far: '#c2cad5', tower: '#a8b3c1', tree: '#93a69e', win: '#f4f7fa', lake: ['#d0d8e1', '#e8ecf1'], end: '#f7f9fb', cloud: '#f6f8fa', shade: '#c5cdd7', glow: '#fbf7ea', streak: '#ffffff' },
+          fog: { tint: [['#d3d7dc', 0, 0], ['#d9dce0', 0.5, 0.6], ['#e8eaed', 1, 0.95]], far: '#c3c8ce', tower: '#b0b7bf', tree: '#a2aca5', win: '#f2f3f5', lake: ['#ced3d8', '#e0e3e6'], end: '#eceef0', cloud: '#eff1f3', shade: '#c2c7cd', glow: '#f6f2e6', streak: '#f6f7f8' }
+        },
+        night: { cloudy: OVERCAST_NIGHT, rain: OVERCAST_NIGHT, storm: OVERCAST_NIGHT, fog: OVERCAST_NIGHT,
+          snow: { tint: [['#252c3d', 0, 0], ['#2f3648', 0.6, 0.45], ['#4a4f60', 1, 0.75]], far: '#1f2535', tower: '#141927', tree: '#10141f', lake: ['#2b3244', '#1a1f2c'], end: '#151a26', cloud: '#3b4252', shade: '#262c3a', glow: '#a9b4cc', streak: '#e3e8f3' } },
+        sunset: { cloudy: OVERCAST_DUSK, rain: OVERCAST_DUSK, storm: OVERCAST_DUSK, fog: OVERCAST_DUSK, snow: OVERCAST_DUSK },
+        dawn: { cloudy: OVERCAST_DUSK, rain: OVERCAST_DUSK, storm: OVERCAST_DUSK, fog: OVERCAST_DUSK, snow: OVERCAST_DUSK }
+      };
+      const SHADE = { night: '#26315a', dawn: '#a97482', sunset: '#a85a73', day: '#c3d2e4' };
       /** 요약 화면 배경 풍경: 지평선 위로 해·달이 실제 높이만큼 뜨고, 산·아파트·나무·호수가 시간대 색으로 */
       function renderMoodScene() {
         const v = state.view, box = els.moodScene;
@@ -2835,10 +2885,12 @@
         const pr = els.pageMood.getBoundingClientRect();
         const W = Math.round(pr.width), H = Math.round(pr.height);
         if (W < 50 || H < 50) return;
-        const P = SCENE[state.activeTheme] || SCENE.night, u = H / 780;
+        const u = H / 780;
         const now = Date.now(), sc = sunCycle(now), t = v.todayIdx, nowMin = nowMinutes();
         const cur = liveNow() || hourRec(v.ext[t], Math.floor(nowMin / 60)) || { code: v.days[t].code };
         const type = MOOD_DEMO.wx || getWeatherInfo(cur.code).type;
+        const base = SCENE[state.activeTheme] || SCENE.night;
+        const P = { ...base, shade: SHADE[state.activeTheme] || SHADE.night, ...(((SCENE_WX[state.activeTheme] || {})[SKY_OF[type] || 'clear']) || {}) };
         const textBottom = els.moodCond.getBoundingClientRect().bottom - pr.top;
         const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
         const f = (n) => n.toFixed(1);
@@ -2887,8 +2939,12 @@
         for (let i = 0; i < nCloud; i++) {
           const x0 = W * (0.08 + 0.84 * rnd()), cy = textBottom + 26 + (hz - 90 * u - textBottom - 26) * rnd(), s = (0.75 + rnd() * 0.7) * u;
           const cw = 90 * s, speed = (overcast ? 4.5 : 3) * (0.7 + rnd() * 0.6), D = (W + 2 * cw) / speed;
-          clouds += `<g class="sc-drift" style="transform:translateX(${f(x0)}px);--x0:${f(-cw)}px;--x1:${f(W + cw)}px;animation-duration:${D.toFixed(0)}s;animation-delay:${ph(D, i * 53)}s" opacity="${((overcast ? 0.5 : 0.38) + rnd() * 0.25).toFixed(2)}">` +
-            `<ellipse cx="0" cy="${f(cy)}" rx="${f(64 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(-22 * s)}" cy="${f(cy - 9 * s)}" rx="${f(34 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(20 * s)}" cy="${f(cy - 7 * s)}" rx="${f(28 * s)}" ry="${f(11 * s)}" fill="${P.cloud}"/></g>`;
+          clouds += `<g class="sc-drift" style="transform:translateX(${f(x0)}px);--x0:${f(-cw)}px;--x1:${f(W + cw)}px;animation-duration:${D.toFixed(0)}s;animation-delay:${ph(D, i * 53)}s" opacity="${((overcast ? 0.82 : 0.6) + rnd() * 0.15).toFixed(2)}">` +
+            `<g fill="url(#scCloudG)"><ellipse cx="${f(-22 * s)}" cy="${f(cy - 9 * s)}" rx="${f(34 * s)}" ry="${f(14 * s)}"/><ellipse cx="${f(20 * s)}" cy="${f(cy - 7 * s)}" rx="${f(28 * s)}" ry="${f(12 * s)}"/><ellipse cx="0" cy="${f(cy)}" rx="${f(64 * s)}" ry="${f(13 * s)}" fill="url(#scCloudB)"/></g></g>`;
+        }
+        if (['cloudy', 'rain', 'thunder', 'snow'].includes(type)) {
+          const deckY = textBottom + 4, D = (W + 400) / 2.2;
+          for (let k = 0; k < 2; k++) clouds = `<g class="sc-drift" style="transform:translateX(${f(W * 0.5)}px);--x0:-200px;--x1:${W + 200}px;animation-duration:${D.toFixed(0)}s;animation-delay:${ph(D, k * 211)}s" opacity="0.5"><ellipse cx="${f(-W * 0.2)}" cy="${f(deckY + k * 34 * u - 8 * u)}" rx="${f(W * 0.38)}" ry="${f(18 * u)}" fill="url(#scCloudG)"/><ellipse cx="0" cy="${f(deckY + k * 34 * u)}" rx="${f(W * 0.55)}" ry="${f(22 * u)}" fill="url(#scCloudB)"/></g>` + clouds;
         }
         // 별: 밤·새벽. 흐리면 거의 안 보임. 셋 중 하나는 반짝임
         let stars = '';
@@ -2975,13 +3031,13 @@
         if (state.settings.motionMode !== 'off' && !prefersReducedMotion && !MOOD_DEMO.wx) { /* 캔버스가 그림 */ }
         else if (type === 'rain' || type === 'thunder') for (let i = 0; i < 26; i++) { const x = W * rnd(), y = textBottom + (H - textBottom) * rnd(); fall += `<line class="sc-rain" style="animation-delay:${(-rnd() * 0.75).toFixed(2)}s" x1="${f(x)}" y1="${f(y)}" x2="${f(x - 4)}" y2="${f(y + 13)}" stroke="#dbe8fb" stroke-width="1.2" stroke-linecap="round" opacity="${(0.3 + rnd() * 0.35).toFixed(2)}"/>`; }
         if (type === 'snow') for (let i = 0; i < 24; i++) fall += `<circle class="sc-snow" style="animation-delay:${(-rnd() * 5).toFixed(2)}s" cx="${f(W * rnd())}" cy="${f(textBottom + (H - textBottom) * rnd())}" r="${(1.4 + rnd() * 1.6).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.4).toFixed(2)}"/>`;
-        // 흐린 날은 색을 가라앉힘
-        const tone = { partlyCloudy: 'saturate(0.92)', cloudy: 'saturate(0.62) brightness(0.94)', fog: 'saturate(0.45) brightness(0.98)', rain: 'saturate(0.5) brightness(0.85)', thunder: 'saturate(0.42) brightness(0.78)', snow: 'saturate(0.5) brightness(1.02)' }[type] || 'none';
         const dimBody = { partlyCloudy: 0.9, cloudy: 0.55, fog: 0.5, rain: 0.4, thunder: 0.35, snow: 0.5 }[type] || 1;
-        box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="filter:${tone}">
+        box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
           <defs>
             <linearGradient id="scTint" x1="0" y1="0" x2="0" y2="1">${P.tint.map(([c, o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>
             <radialGradient id="scGlow"><stop offset="0" stop-color="#fff4d6" stop-opacity="0.9"/><stop offset="0.3" stop-color="${P.glow}" stop-opacity="0.5"/><stop offset="1" stop-color="${P.glow}" stop-opacity="0"/></radialGradient>
+            <linearGradient id="scCloudG" x1="0" y1="0" x2="0" y2="1"><stop offset="0.25" stop-color="${P.cloud}"/><stop offset="1" stop-color="${P.cloud}" stop-opacity="0.9"/></linearGradient>
+            <linearGradient id="scCloudB" x1="0" y1="0" x2="0" y2="1"><stop offset="0.15" stop-color="${P.cloud}"/><stop offset="0.6" stop-color="${P.shade}" stop-opacity="0.95"/><stop offset="1" stop-color="${P.shade}"/></linearGradient>
             <linearGradient id="scTail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
             <linearGradient id="scLake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.lake[0]}"/><stop offset="0.3" stop-color="${P.lake[1]}"/><stop offset="1" stop-color="${P.end}"/></linearGradient>
           </defs>
@@ -3148,9 +3204,9 @@
         const li = lifeIndex(t), pts = [];
         const icoOf = (el) => { const s = el.querySelector('svg'); return s ? s.outerHTML : ''; };
         pts.push({ cls: `lv-${li.outfit.level}${li.outfit.feel <= 0 ? ' cold' : ''}`, ico: `<svg class="ico" viewBox="0 0 24 24" style="stroke-width:1.6">${outfitIcon(li.outfit.feel)}</svg>`, txt: li.outfit.label, why: li.outfit.why });
-        if (li.commute.level !== 'good') pts.push({ cls: `lv-${li.commute.level}`, ico: icoOf(els.lifeCommute), txt: li.commute.k === '우산' ? `우산 ${li.commute.label}` : `${li.commute.k} 우산 ${li.commute.label}`, why: li.commute.why });
-        if (li.wash.level === 'good') pts.push({ cls: 'lv-good', ico: icoOf(els.lifeWash), txt: '세차하기 좋은 날', why: li.wash.why });
-        else if (li.wash.level === 'bad' && li.commute.level === 'good') pts.push({ cls: 'lv-info', ico: icoOf(els.lifeWash), txt: '세차는 미루기', why: li.wash.why });
+        if (li.commute.level !== 'good') pts.push({ cls: `pt-umb lv-${li.commute.level}`, ico: icoOf(els.lifeCommute), txt: li.commute.k === '우산' ? `우산 ${li.commute.label}` : `${li.commute.k} 우산 ${li.commute.label}`, why: li.commute.why });
+        if (li.wash.level === 'good') pts.push({ cls: 'pt-wash lv-good', ico: icoOf(els.lifeWash), txt: '세차하기 좋은 날', why: li.wash.why });
+        else if (li.wash.level === 'bad' && li.commute.level === 'good') pts.push({ cls: 'pt-wash lv-info', ico: icoOf(els.lifeWash), txt: '세차는 미루기', why: li.wash.why });
         els.moodPoints.innerHTML = pts.map(p => `<button type="button" class="life-item mood-pt ${p.cls}" data-why="${esc(p.why)}">${p.ico}<span class="lv">${esc(p.txt)}</span></button>`).join('');
         const stamp = formatStamp(state.payload.fetchedAt);
         const old = v.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS;
