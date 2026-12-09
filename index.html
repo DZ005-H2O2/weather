@@ -237,7 +237,7 @@
     /* 당겨서 새로고침 */
     .ptr-indicator {
       position: absolute; top: 6px; left: 50%;
-      transform: translateX(-50%) translateY(-48px);
+      transform: translateX(-50%) translateY(-70px);      /* 쉬는 동안은 그림자까지 화면 위로 */
       z-index: 25;
       background: var(--sheet);
       border: 1px solid var(--card-border);
@@ -245,12 +245,14 @@
       padding: 6px 13px;
       font-size: 12px; font-weight: 600;
       display: inline-flex; align-items: center; gap: 6px;
-      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3);
-      pointer-events: none; opacity: 0;
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+      box-shadow: none;
+      pointer-events: none; opacity: 0; visibility: hidden;
+      /* 들어갈 때는 다 올라간 뒤에 숨김 */
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, visibility 0s linear 0.25s;
     }
+    .ptr-indicator.pulling, .ptr-indicator.refreshing { visibility: visible; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); }
     .ptr-indicator.pulling { transition: none; opacity: 1; }
-    .ptr-indicator.refreshing { opacity: 1; transform: translateX(-50%) translateY(4px); }
+    .ptr-indicator.refreshing { opacity: 1; transform: translateX(-50%) translateY(4px); transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease, visibility 0s; }
     .ptr-indicator.refreshing .spin { animation: spin 0.75s linear infinite; }
     .spin { display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
@@ -1310,7 +1312,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.39';
+      const APP_VERSION = 'v3.40';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -1741,9 +1743,24 @@
       /** 미세먼지 심한 정도: 1 = '나쁨' 경계 (초미세 35 · 미세 80) */
       const dustSev = (h) => (h.pm25 == null && h.pm10 == null ? null : Math.max((h.pm25 || 0) / 35, (h.pm10 || 0) / 80));
       /** 칸에 들어가는 첫 문구를 고름 (말줄임 대신 짧은 형식으로) */
+      /** 한 줄 상자가 넘치는지. scrollWidth는 정수라 1px 미만 넘침을 놓치므로(그래도 말줄임표는 생김) 실제 글자 끝 위치도 확인 */
+      function overflows(box) {
+        if (box.scrollWidth > box.clientWidth) return true;
+        let right = -Infinity;
+        for (const c of box.children) if (c.textContent) right = Math.max(right, c.getBoundingClientRect().right);
+        return right > box.getBoundingClientRect().right + 0.05;      // 들어갈 때는 상자가 글자 폭과 같음
+      }
       function fitText(el, variants) {
         const box = el.closest('.chip-txt') || el.parentElement;
-        for (const t of variants) { el.textContent = t; if (box.scrollWidth <= box.clientWidth + 1) return; }
+        for (const t of variants) { el.textContent = t; if (!overflows(box)) return; }
+      }
+      /** 바람 칩: [이름, 값, 뒤에 붙는 말] 후보 가운데 처음으로 들어가는 것 */
+      function fitWind(variants) {
+        const box = els.chipWindExtra.parentElement;
+        for (const [k, val, extra] of variants) {
+          els.chipWindLabel.textContent = k; els.chipWind.textContent = val; els.chipWindExtra.textContent = extra;
+          if (!overflows(box)) return;
+        }
       }
       const DIR_KO = ['북', '북동', '동', '남동', '남', '남서', '서', '북서'];
       const dirKo = (deg) => (deg == null || !Number.isFinite(deg) ? '' : DIR_KO[Math.round((((deg % 360) + 360) % 360) / 45) % 8]);
@@ -2533,7 +2550,7 @@
         if (!briefingStr || !box.clientWidth) return;
         box.classList.remove('scrolling');
         box.textContent = briefingStr;
-        if (state.settings.motionMode === 'off' || box.scrollWidth <= box.clientWidth + 1) return;
+        if (state.settings.motionMode === 'off' || box.scrollWidth <= box.clientWidth) return;
         box.innerHTML = '';
         const track = document.createElement('span'); track.className = 'marq';
         const a = document.createElement('span'); a.textContent = briefingStr;
@@ -2680,21 +2697,18 @@
         const windNow = hr || cur;
         if (windNow) {
           const dn = dirKo(windNow.wdir);
-          els.chipWindLabel.textContent = dn ? `${dn}풍` : '풍속';
-          els.chipWind.textContent = `${windNow.wind.toFixed(1)}m/s`;
           const showMax = !hr && day.wind - windNow.wind >= 1.0;      // 지금과 비슷하면 같은 숫자를 두 번 적지 않음
-          els.chipWindExtra.textContent = showMax ? ` · 최대 ${day.wind.toFixed(1)}` : '';
-          // 좁으면 단위 → '풍' 글자 순으로 줄임 (숫자는 끝까지 보이게)
-          const box = els.chipWindExtra.parentElement, over = () => box.scrollWidth > box.clientWidth + 1;
-          if (over()) els.chipWind.textContent = windNow.wind.toFixed(1);
-          if (over() && dn) els.chipWindLabel.textContent = dn;
-          if (over() && showMax) els.chipWindExtra.textContent = `/${day.wind.toFixed(1)}`;
+          const now = windNow.wind.toFixed(1), mx = day.wind.toFixed(1), full = dn ? `${dn}풍` : "풍속", brief = dn || "풍속";
+          // 들어가는 첫 형식을 고름 (말줄임표가 뜨지 않게, 숫자는 끝까지 보이게)
+          //  · 최대가 붙을 때는 반쪽 칩에 여유가 있도록 처음부터 단위 없이 시작
+          fitWind(showMax
+            ? [[full, now, ` · 최대 ${mx}`], [brief, now, ` · 최대 ${mx}`], [brief, now, `/${mx}`], [brief, now, ""], ["", now, ""]]
+            : [[full, `${now}m/s`, ""], [full, now, ""], [brief, now, ""], ["", now, ""]]);
           setWindCompass(windNow.wdir, windNow.wind);
           els.chipWindWrap.classList.toggle('hot', windNow.wind >= 7 || (!hr && day.wind >= 9));
         } else {
-          els.chipWindLabel.textContent = dirKo(day.wdir) ? `${dirKo(day.wdir)}풍 최대` : '최대 풍속';
-          els.chipWind.textContent = `${day.wind.toFixed(1)}m/s`;
-          els.chipWindExtra.textContent = '';
+          const dn = dirKo(day.wdir), mx = day.wind.toFixed(1);
+          fitWind([[dn ? `${dn}풍 최대` : '최대 풍속', `${mx}m/s`, ''], [dn ? `${dn}풍 최대` : '최대 풍속', mx, ''], [dn ? `${dn} 최대` : '최대', mx, ''], ['', mx, '']]);
           setWindCompass(day.wdir, day.wind);
           els.chipWindWrap.classList.toggle('hot', day.wind >= 9);
         }
@@ -3679,7 +3693,8 @@
         return { pts, yOf, lo, hi, runs };
       }
       const p3 = (pts, k) => pts[k].v - pts[k - 3].v;
-      function presShade(g, top, bottom, half, W) {
+      /** boxes: 이미 자리 잡은 글자 상자 [x0, y0, x1, y1] — '급하강' 라벨 자리를 여기에 넣어 둠 */
+      function presShade(g, top, bottom, half, W, boxes) {
         let lastR = -1e9;
         return g.runs.map(r => {
           const x0 = g.pts[r.a].x - half, x1 = g.pts[r.b].x + half;
@@ -3687,10 +3702,24 @@
           let lab = '';
           if (x1 - x0 >= 6 && cx - 16 > lastR) {
             lastR = cx + 16;
+            if (boxes) boxes.push([cx - 16, top + 2, cx + 16, top + 14]);
             lab = `<text x="${cx.toFixed(1)}" y="${top + 11}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--pres-drop)" class="svg-label">급하강</text>`;
           }
           return `<rect x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${(bottom - top).toFixed(1)}" rx="${Math.min(5, (x1 - x0) / 2).toFixed(1)}" fill="var(--pres-drop)" opacity="0.16"/>${lab}`;
         }).join('');
+      }
+      /**
+       * 글자를 겹치지 않는 첫 후보 자리에 놓음. cands: 글자 기준선 y 후보(먼저 적은 쪽 우선).
+       * 모든 후보가 겹치면 must일 때만 첫 후보에 그리고, 아니면 생략.
+       */
+      function placeLabel(boxes, x, cands, text, size, fill, must, yMin, yMax) {
+        const hw = text.length * size * 0.31 + 3, h = size + 1;
+        const ok = cands.filter(y => y - h >= yMin && y <= yMax);
+        const free = ok.find(y => !boxes.some(b => x - hw < b[2] + 2 && x + hw > b[0] - 2 && y - h < b[3] + 1 && y + 2 > b[1] - 1));
+        const y = free != null ? free : must ? (ok[0] != null ? ok[0] : cands[0]) : null;
+        if (y == null) return '';
+        boxes.push([x - hw, y - h, x + hw, y + 2]);
+        return label(x, y, text, size, fill, 700);
       }
       function presRefLine(g, W) {
         const y = g.yOf(1013);
@@ -3719,30 +3748,36 @@
           if (p.v < pts[loK].v) loK = k;
         });
         const hasToday = nowK >= 0 && pts[nowK].i === t;
-        const edge = (x) => clamp(x, X_PAD + 16, W - X_PAD - 16);
+        const edge = (x, hw = 16) => clamp(x, X_PAD + hw, W - X_PAD - hw);
+        // 글자 자리: '급하강' → 지금 → 최고 → 최저 순으로 잡고, 뒤에 오는 글자가 겹치면 점의 반대쪽으로 옮김
+        const boxes = [];
+        const shade = presShade(g, 30, H - 2, cw / 48, W, boxes);
         const tag = (k, up) => `<circle cx="${pts[k].x.toFixed(1)}" cy="${pts[k].y.toFixed(1)}" r="2.6" fill="var(--pres)"/>` +
-          label(edge(pts[k].x), pts[k].y + (up ? -6 : 13), `${Math.round(pts[k].v)}`, 10.5, 'var(--pres)', 700);
+          placeLabel(boxes, edge(pts[k].x), up ? [pts[k].y - 6, pts[k].y + 14] : [pts[k].y + 14, pts[k].y - 6], `${Math.round(pts[k].v)}`, 10.5, 'var(--pres)', false, 28, H - 2);
         const nowTag = () => {
           const p = pts[nowK], tr = nowK >= 3 ? p3(pts, nowK) : 0;
           const arrow = tr <= -1 ? ' ↓' : tr >= 1 ? ' ↑' : '';
+          const txt = `${Math.round(p.v)}hPa${arrow}`;
           const near = (k) => Math.abs(pts[k].x - p.x) < 34;
-          const up = !(near(hiK) && !near(loK)) && p.y - 20 > 30;
+          const up = !(near(hiK) && !near(loK));
           return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>` +
-            label(edge(p.x), p.y + (up ? -8 : 16), `${Math.round(p.v)}hPa${arrow}`, 11.5, 'var(--pres)', 700);
+            placeLabel(boxes, edge(p.x, 26), up ? [p.y - 8, p.y + 17] : [p.y + 17, p.y - 8], txt, 11.5, 'var(--pres)', true, 28, H - 2);
         };
+        const nowSvg = hasToday ? nowTag() : '';
+        const tagSvg = (hiK !== nowK ? tag(hiK, true) : '') + (loK !== nowK && loK !== hiK ? tag(loK, false) : '');
         const line = nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--pres)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : '';
         const from = Math.max(0, nowK);
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `
           <defs><linearGradient id="presGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>
           ${selColumn(W, H, state.selectedIndex, n)}
-          ${presShade(g, 30, H - 2, cw / 48, W)}
+          ${shade}
           ${presRefLine(g, W)}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGrad)"/>
           ${line}
           <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--pres)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-          ${hiK !== nowK ? tag(hiK, true) : ''}${loK !== nowK && loK !== hiK ? tag(loK, false) : ''}
-          ${hasToday ? nowTag() : ''}`;
+          ${tagSvg}
+          ${nowSvg}`;
       }
 
       function drawHoursPres() {
@@ -3758,16 +3793,18 @@
         const step = pts.length > 1 ? pts[1].x - pts[0].x : 10;
         const trTxt = tr == null ? '' : Math.abs(tr) < 0.5 ? ' · 3시간 변화 없음' : ` · 3시간 ${tr > 0 ? '+' : '−'}${Math.abs(tr).toFixed(1)}`;
         const lx = clamp(sp.x, X_PAD + 54, W - X_PAD - 54);
+        const boxes = [], shade = presShade(g, 30, H - 2, step / 2, W, boxes);
+        const selLabel = placeLabel(boxes, lx, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2);
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `
           <defs><linearGradient id="presGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>
-          ${presShade(g, 30, H - 2, step / 2, W)}
+          ${shade}
           ${presRefLine(g, W)}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGradH)"/>
           <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--pres)" stroke-width="2.3" stroke-linecap="round"/>
           <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>
-          ${label(lx, sp.y - 8, `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', 700)}`;
+          ${selLabel}`;
       }
 
 
@@ -4453,7 +4490,9 @@
       els.chartCard.addEventListener('pointercancel', () => { isScrubbing = false; });
 
       let ptrStartX = 0, ptrStartY = 0, ptrPulling = false, suppressClickUntil = 0;
-      function onTopTouchStart(e) { const p = e.touches[0]; ptrStartX = p.clientX; ptrStartY = p.clientY; ptrPulling = false; }
+      /** 당김 표시를 원래대로 (손을 놓거나, 브라우저가 터치를 가져가 touchend가 오지 않을 때) */
+      function resetPtr() { ptrPulling = false; els.ptrIndicator.classList.remove('pulling'); els.ptrIndicator.style.transform = ''; }
+      function onTopTouchStart(e) { const p = e.touches[0]; ptrStartX = p.clientX; ptrStartY = p.clientY; resetPtr(); }
       function onTopTouchMove(e) {
         const p = e.touches[0];
         const dy = p.clientY - ptrStartY, dx = p.clientX - ptrStartX;
@@ -4470,15 +4509,13 @@
         const dy = p.clientY - ptrStartY, dx = p.clientX - ptrStartX;
         if (ptrPulling) {
           suppressClickUntil = Date.now() + 400;
-          els.ptrIndicator.classList.remove('pulling');
-          els.ptrIndicator.style.transform = '';
+          resetPtr();
           if (dy * 0.45 >= 40) {
             triggerHaptic(14);
             els.ptrIndicator.classList.add('refreshing');
             els.ptrText.textContent = '새로고침 중…';
             loadActiveCity(true, true).finally(() => setTimeout(() => els.ptrIndicator.classList.remove('refreshing'), 350));
           }
-          ptrPulling = false;
           return;
         }
         if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5 && state.favorites.length > 1) {
@@ -4495,7 +4532,10 @@
         el.addEventListener('touchstart', onTopTouchStart, { passive: true });
         el.addEventListener('touchmove', onTopTouchMove, { passive: true });
         el.addEventListener('touchend', onTopTouchEnd, { passive: true });
+        el.addEventListener('touchcancel', resetPtr, { passive: true });
       });
+      // 당기는 중에 앱이 가려지면(알림창·앱 전환) touchend 없이 멈출 수 있음
+      document.addEventListener('visibilitychange', () => { if (document.hidden) resetPtr(); });
       function slideCards(dir) {
         if (state.settings.motionMode === 'off') return;
         [els.kpiCard, els.chartCard].forEach(el => {
