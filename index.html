@@ -1310,7 +1310,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.38';
+      const APP_VERSION = 'v3.39';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2661,9 +2661,11 @@
           const rest = ext.hours.filter(h => h.hour >= fromH);
           const mm = rest.reduce((a, h) => a + (h.precip || 0), 0), peak = rest.reduce((m, h) => Math.max(m, h.precip || 0), 0);
           const pop = rest.length ? Math.max(...rest.map(h => h.pop)) : day.pop;
-          fitText(els.chipPrecip, mm >= 0.1
-            ? [`${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}mm/h`, `${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]
-            : [`확률 ${pop}%`]);
+          // 한 시간에만 오는 비는 합계와 시간 최대가 같은 숫자 → '최대'를 또 적지 않고 확률로 대신
+          const samePeak = fmtMm(mm) === fmtMm(peak) || mm - peak < 0.05;
+          fitText(els.chipPrecip, mm < 0.1 ? [`확률 ${pop}%`]
+            : samePeak ? [`${fmtMm(mm)}mm · 확률 ${pop}%`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]
+            : [`${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}mm/h`, `${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]);
         }
         // 강조: 비·눈이 오고 있거나 남은 시간에 올 때
         let wetHot;
@@ -2680,12 +2682,13 @@
           const dn = dirKo(windNow.wdir);
           els.chipWindLabel.textContent = dn ? `${dn}풍` : '풍속';
           els.chipWind.textContent = `${windNow.wind.toFixed(1)}m/s`;
-          els.chipWindExtra.textContent = hr ? '' : ` · 최대 ${day.wind.toFixed(1)}`;
+          const showMax = !hr && day.wind - windNow.wind >= 1.0;      // 지금과 비슷하면 같은 숫자를 두 번 적지 않음
+          els.chipWindExtra.textContent = showMax ? ` · 최대 ${day.wind.toFixed(1)}` : '';
           // 좁으면 단위 → '풍' 글자 순으로 줄임 (숫자는 끝까지 보이게)
           const box = els.chipWindExtra.parentElement, over = () => box.scrollWidth > box.clientWidth + 1;
           if (over()) els.chipWind.textContent = windNow.wind.toFixed(1);
           if (over() && dn) els.chipWindLabel.textContent = dn;
-          if (over() && !hr) els.chipWindExtra.textContent = `/${day.wind.toFixed(1)}`;
+          if (over() && showMax) els.chipWindExtra.textContent = `/${day.wind.toFixed(1)}`;
           setWindCompass(windNow.wdir, windNow.wind);
           els.chipWindWrap.classList.toggle('hot', windNow.wind >= 7 || (!hr && day.wind >= 9));
         } else {
@@ -4951,9 +4954,16 @@
         e.preventDefault(); t.click();
       });
       // 글꼴 파일이 첫 화면보다 늦게 오면, 글자 폭이 바뀌므로 한 번 다시 맞춤
-      if (document.fonts && document.fonts.load) {
+      //  · 칩·범례·브리핑은 글자 폭을 재서 문구를 고르므로, 글꼴이 아무리 빨리 와도(캐시) 온 뒤에 한 번은 다시 맞춤
+      const refit = () => { if (state.view) { renderKPI(false); renderTabs(); fitBriefing(); } };
+      if (document.fonts) {
         const t0 = performance.now();
-        document.fonts.load("600 12px 'Pretendard Embed'").then(() => { if (performance.now() - t0 > 60 && state.view) renderAll(false); }).catch(() => {});
+        if (document.fonts.load) document.fonts.load("600 12px 'Pretendard Embed'").then(() => {
+          if (!state.view) return;
+          if (performance.now() - t0 > 60) renderAll(false); else refit();
+        }).catch(() => {});
+        if (document.fonts.ready) document.fonts.ready.then(refit).catch(() => {});
+        if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit);      // 굵기가 나중에 따로 올 때
       }
       els.lifeRow.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
@@ -5035,9 +5045,15 @@
 
       let resizeRaf = null;
       if (window.ResizeObserver) {
+        let lastW = els.appShell.clientWidth;
         const ro = new ResizeObserver(() => {
           if (resizeRaf) return;
-          resizeRaf = requestAnimationFrame(() => { resizeRaf = null; particleEngine.resize(); renderCharts(false); fitBriefing(); });
+          resizeRaf = requestAnimationFrame(() => {
+            resizeRaf = null; particleEngine.resize();
+            const w = els.appShell.clientWidth;
+            if (w !== lastW) { lastW = w; if (state.view) { renderKPI(false); renderTabs(); } }      // 가로 폭이 바뀌면 칩 문구도 다시 고름
+            renderCharts(false); fitBriefing();
+          });
         });
         ro.observe(els.appShell); ro.observe(els.tempPanel); ro.observe(els.humPanel);
       }
