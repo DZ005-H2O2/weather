@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.8871c26f.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.9019fdee.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.8871c26f.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.9019fdee.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -258,57 +258,87 @@
     .map-nav .seg-btn { padding: 9px 4px; font-size: 12.5px; }
     .icon-btn.on { background: var(--sel-pill); color: var(--text-1); }
 
-    /* 1. 감성 요약: 카드 없이 하늘 위에 바로 얹는 열린 화면 */
-    .page-mood { display: flex; flex-direction: column; padding: 0 calc(var(--pad-x) + 12px) 7px; touch-action: pan-y; }
-    .mood-sky { flex: 0 1 26%; min-height: 84px; max-height: 210px; margin: 4px -14px 0; cursor: pointer; border-radius: 16px; }
-    .mood-sky svg { width: 100%; height: 100%; display: block; overflow: visible; }
-    .mood-sky text { font-family: var(--font); }
-    .mood-head { display: flex; flex-direction: column; margin-top: clamp(8px, 3dvh, 30px); min-width: 0; }
-    .mood-date { font-size: 13px; font-weight: 500; color: var(--text-3); }
-    .mood-line { margin: 5px 0 0; font-size: clamp(21px, 6.2vw, 26px); font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; word-break: keep-all; }
-    .mood-now { display: flex; align-items: flex-end; gap: 12px; margin-top: clamp(2px, 1.2dvh, 12px); }
-    .mood-temp { font-size: clamp(82px, 16.5dvh, 138px); font-weight: 400; line-height: 0.95; letter-spacing: -0.055em; margin-left: -0.04em; }
-    .mood-icon { width: clamp(44px, 8dvh, 64px); height: clamp(44px, 8dvh, 64px); margin-bottom: clamp(8px, 1.8dvh, 18px); display: flex; align-items: center; justify-content: center; }
+    /* 1. 감성 요약: 하늘 풍경(scene) 또는 날씨 캐릭터(buddy) 위에 지금·오늘을 얹는 화면 */
+    :root { --mood-glass: rgba(16, 18, 40, 0.46); --mood-glass-line: rgba(255, 255, 255, 0.13); }
+    [data-theme="day"] { --mood-glass: rgba(255, 255, 255, 0.62); --mood-glass-line: rgba(255, 255, 255, 0.9); }
+    .page-mood { display: flex; flex-direction: column; padding: 0 calc(var(--pad-x) + 14px) 7px; touch-action: pan-y; }
+    .page-mood > * { position: relative; z-index: 1; }
+    .mood-scene { position: absolute; inset: 0; z-index: 0; pointer-events: none; overflow: hidden; }
+    .mood-scene svg { display: block; width: 100%; height: 100%; }
+    .mood-scene .sky-hit { pointer-events: auto; cursor: pointer; }
+    .page-mood[data-style="buddy"] .mood-scene { display: none; }
+    .mood-head { display: flex; flex-direction: column; margin-top: clamp(10px, 2.6dvh, 24px); min-width: 0; }
+    .mood-date { font-size: 13px; font-weight: 500; color: var(--text-2); }
+    .mood-line { margin: 4px 0 0; font-size: clamp(21px, 6.2vw, 26px); font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; word-break: keep-all; }
+    .mood-now { display: flex; align-items: flex-end; gap: 12px; margin-top: clamp(2px, 0.8dvh, 8px); }
+    .mood-temp { font-size: clamp(78px, 14dvh, 120px); font-weight: 400; line-height: 0.95; letter-spacing: -0.055em; margin-left: -0.04em; }
+    .mood-icon { width: clamp(40px, 6.6dvh, 56px); height: clamp(40px, 6.6dvh, 56px); margin-bottom: clamp(8px, 1.6dvh, 16px); display: flex; align-items: center; justify-content: center; }
     .mood-icon .w-svg { width: 100%; height: 100%; }
-    .mood-cond { margin-top: clamp(4px, 1dvh, 10px); font-size: 16px; font-weight: 500; color: var(--text-2); }
-    .mood-cond b { font-weight: 600; color: var(--text-1); }
+    .mood-cond { margin-top: clamp(4px, 0.9dvh, 8px); font-size: 15.5px; font-weight: 500; color: var(--text-1); align-self: flex-start; }
+    .mood-cond b { font-weight: 700; }
+    .mood-sun { color: var(--text-2); cursor: pointer; white-space: nowrap; }
     .mood-fill { flex: 1 1 0; min-height: 8px; }
-    .mood-stats { display: flex; gap: 0; padding: clamp(9px, 1.6dvh, 14px) 0; border-top: 1px solid var(--card-border); border-bottom: 1px solid var(--card-border); }
-    .mood-stats > div { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; border-left: 1px solid var(--card-border); min-width: 0; }
+    .page-mood[data-style="buddy"] .mood-fill { display: none; }
+    .mood-card { margin: 0 -12px; padding: 4px 16px 6px; border-radius: 24px; background: var(--mood-glass); border: 1px solid var(--mood-glass-line); -webkit-backdrop-filter: blur(16px) saturate(1.15); backdrop-filter: blur(16px) saturate(1.15); }
+    .page-mood[data-style="buddy"] .mood-card { margin: 0; padding: 0; background: none; border: 0; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .mood-stats { display: flex; gap: 0; padding: clamp(9px, 1.5dvh, 13px) 0; border-bottom: 1px solid var(--mood-glass-line); }
+    .page-mood[data-style="buddy"] .mood-stats { border-top: 1px solid var(--card-border); border-bottom-color: var(--card-border); }
+    .mood-stats > div { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; border-left: 1px solid var(--mood-glass-line); min-width: 0; }
     .mood-stats > div:first-child { padding-left: 0; border-left: 0; }
-    .mood-stats .k { font-size: 11.5px; font-weight: 500; color: var(--text-3); white-space: nowrap; }
+    .mood-stats .k { font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
     .mood-stats .v { font-size: clamp(19px, 5.4vw, 22px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
-    .mood-stats .v small { font-size: 11.5px; font-weight: 500; color: var(--text-3); letter-spacing: 0; margin-left: 5px; }
-    .mood-brief { margin: clamp(10px, 1.9dvh, 16px) 0 0; font-size: 15px; font-weight: 500; line-height: 1.55; color: var(--text-1); display: flex; flex-direction: column; min-width: 0; }
+    .mood-stats .v small { font-size: 11.5px; font-weight: 500; color: var(--text-2); letter-spacing: 0; margin-left: 5px; }
+    .mood-brief { margin: clamp(9px, 1.5dvh, 13px) 0 0; font-size: 14.5px; font-weight: 500; line-height: 1.55; color: var(--text-1); display: flex; flex-direction: column; min-width: 0; }
     .mood-brief span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .mood-brief span + span { color: var(--text-2); }
-    .mood-points { display: flex; flex-wrap: wrap; gap: 6px; margin-top: clamp(9px, 1.7dvh, 14px); }
-    .life-item.mood-pt { height: 32px; padding: 0 12px; gap: 6px; font-size: 13px; border-radius: var(--r-pill); background: var(--card); }
+    .mood-points { display: flex; flex-wrap: wrap; gap: 6px; margin-top: clamp(8px, 1.4dvh, 12px); }
+    .page-mood[data-style="buddy"] .mood-points { display: none; }
+    .life-item.mood-pt { height: 31px; padding: 0 12px; gap: 6px; font-size: 13px; border-radius: var(--r-pill); background: var(--surface-2); box-shadow: none; }
     .life-item.mood-pt .ico { width: 16px; height: 16px; }
-    .mood-foot { display: flex; align-items: center; justify-content: space-between; margin: clamp(8px, 1.6dvh, 14px) 0 2px; font-size: 11.5px; color: var(--text-3); }
-    .mood-next { border: 0; background: transparent; color: var(--text-2); font-size: 12px; font-weight: 600; padding: 6px 0 6px 12px; cursor: pointer; }
+    .mood-foot { display: flex; align-items: center; justify-content: space-between; margin-top: clamp(4px, 0.9dvh, 8px); font-size: 11.5px; color: var(--text-2); }
+    .mood-next { border: 0; background: transparent; color: var(--text-1); font-size: 12px; font-weight: 600; padding: 6px 0 6px 12px; cursor: pointer; }
     .mood-stamp.stale { color: var(--aqi-bad); }
     .app-shell.no-data .page-mood > * { visibility: hidden; }
+    /* 캐릭터 */
+    .mood-buddy { display: none; }
+    .page-mood[data-style="buddy"] .mood-buddy { display: flex; flex: 1 1 0; min-height: 0; flex-direction: column; align-items: center; justify-content: flex-end; padding: 6px 0 4px; }
+    .buddy-say { position: relative; flex: 0 0 auto; max-width: 92%; margin-bottom: 12px; padding: 10px 17px; border-radius: 19px; background: #fff; color: #1b2340; font-size: 14.5px; font-weight: 700; line-height: 1.35; text-align: center; word-break: keep-all; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22); }
+    .buddy-say::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 14px; height: 14px; background: #fff; transform: translateX(-50%) rotate(45deg); border-radius: 3px; }
+    .buddy-fig { flex: 1 1 0; min-height: 0; width: 100%; display: flex; justify-content: center; }
+    .buddy-fig svg { height: 100%; width: auto; max-width: 100%; overflow: visible; }
+    .buddy-fig .b-body { animation: buddyBob 3.4s ease-in-out infinite; }
+    .buddy-fig .b-eye { transform-box: fill-box; transform-origin: center; animation: buddyBlink 4.6s infinite; }
+    @keyframes buddyBob { 50% { transform: translateY(-3px); } }
+    @keyframes buddyBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
+    [data-motion="off"] .buddy-fig .b-body, [data-motion="off"] .buddy-fig .b-eye, [data-motion="subtle"] .buddy-fig .b-body { animation: none; }
+    /* 풍경 움직임 */
+    .mood-scene .sc-cloud { animation: scCloud 26s ease-in-out infinite alternate; }
+    .mood-scene .sc-glow { transform-box: fill-box; transform-origin: center; animation: moodGlow 5.5s ease-in-out infinite; }
+    .mood-scene .sc-rain { animation: scRain 0.75s linear infinite; }
+    .mood-scene .sc-snow { animation: scSnow 5s linear infinite; }
+    @keyframes scCloud { to { transform: translateX(16px); } }
+    @keyframes moodGlow { 50% { transform: scale(1.1); opacity: 0.8; } }
+    @keyframes scRain { from { transform: translate(6px, -46px); opacity: 0; } 20% { opacity: 1; } to { transform: translate(-6px, 46px); opacity: 0; } }
+    @keyframes scSnow { from { transform: translate(0, -60px); opacity: 0; } 15% { opacity: 1; } to { transform: translate(10px, 60px); opacity: 0; } }
+    [data-motion="off"] .mood-scene .sc-cloud, [data-motion="off"] .mood-scene .sc-glow, [data-motion="off"] .mood-scene .sc-rain, [data-motion="off"] .mood-scene .sc-snow,
+    [data-motion="subtle"] .mood-scene .sc-cloud, [data-motion="subtle"] .mood-scene .sc-glow { animation: none; }
     @keyframes moodIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-    .page-mood.enter > * { animation: moodIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
-    .page-mood.enter > :nth-child(2) { animation-delay: 0.05s; }
-    .page-mood.enter > :nth-child(3) { animation-delay: 0.09s; }
-    .page-mood.enter > :nth-child(4) { animation-delay: 0.13s; }
-    .page-mood.enter > :nth-child(6) { animation-delay: 0.18s; }
-    .page-mood.enter > :nth-child(7) { animation-delay: 0.22s; }
-    .page-mood.enter > :nth-child(8) { animation-delay: 0.26s; }
-    .page-mood.enter > :nth-child(9) { animation-delay: 0.3s; }
+    .page-mood.enter > :not(.mood-scene) { animation: moodIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+    .page-mood.enter > .mood-now { animation-delay: 0.06s; }
+    .page-mood.enter > .mood-cond { animation-delay: 0.1s; }
+    .page-mood.enter > .mood-buddy { animation-delay: 0.14s; }
+    .page-mood.enter > .mood-card { animation-delay: 0.2s; }
+    .page-mood.enter > .mood-scene { animation: moodFade 0.6s ease backwards; }
+    @keyframes moodFade { from { opacity: 0; } }
     [data-motion="off"] .page-mood.enter > * { animation: none; }
-    .mood-sky .m-glow { transform-box: fill-box; transform-origin: center; animation: moodGlow 5.5s ease-in-out infinite; }
-    @keyframes moodGlow { 50% { transform: scale(1.12); opacity: 0.75; } }
-    [data-motion="off"] .mood-sky .m-glow, [data-motion="subtle"] .mood-sky .m-glow { animation: none; }
     @media (max-height: 640px) {
       .mood-date { font-size: 12px; }
-      .mood-cond { font-size: 14.5px; }
-      .mood-brief { font-size: 14px; line-height: 1.5; }
+      .mood-cond { font-size: 14px; }
+      .mood-brief { font-size: 13.5px; line-height: 1.5; }
       .mood-brief span:nth-child(n+3) { display: none; }
-      .life-item.mood-pt { height: 28px; font-size: 12.5px; padding: 0 10px; }
+      .life-item.mood-pt { height: 27px; font-size: 12.5px; padding: 0 10px; }
       .mood-next { padding: 3px 0 3px 12px; }
+      .buddy-say { font-size: 13.5px; padding: 8px 14px; margin-bottom: 9px; }
     }
 
     /* 3. 일기도: 헤더 바로 아래부터 지도, 맨 아래에 레이어 띠 */
@@ -1054,10 +1084,8 @@
     <div class="pager-track" id="pagerTrack">
 
     <!-- 1. 감성 요약 -->
-    <section class="page page-mood" id="pageMood" aria-label="감성 요약 (좌우로 밀어 화면 전환, 아래로 당겨 새로고침)">
-      <div class="mood-sky" id="moodSky" role="button" tabindex="0" aria-label="지금 하늘 · 눌러서 해·지구·달 보기">
-        <svg id="moodSkySvg" viewBox="0 0 320 140" preserveAspectRatio="xMidYMax meet"></svg>
-      </div>
+    <section class="page page-mood" id="pageMood" data-style="scene" aria-label="감성 요약 (좌우로 밀어 화면 전환, 아래로 당겨 새로고침)">
+      <div class="mood-scene" id="moodScene" aria-hidden="true"></div>
       <div class="mood-head">
         <span class="mood-date tnum" id="moodDate"></span>
         <h1 class="mood-line" id="moodLine"></h1>
@@ -1066,18 +1094,24 @@
         <span class="mood-temp tnum" id="moodTemp">--°</span>
         <span class="mood-icon" id="moodIcon"></span>
       </div>
-      <span class="mood-cond tnum" id="moodCond"></span>
-      <div class="mood-fill"></div>
-      <div class="mood-stats tnum">
-        <div><span class="k">최고</span><span class="v c-max" id="moodMax">--°</span></div>
-        <div><span class="k">최저</span><span class="v c-min" id="moodMin">--°</span></div>
-        <div><span class="k" id="moodAmLabel">출근길</span><span class="v" id="moodAm">--°</span></div>
+      <span class="mood-cond tnum"><span id="moodCond"></span><span class="mood-sun" id="moodSun" role="button" tabindex="0" aria-label="해·지구·달 보기"></span></span>
+      <div class="mood-buddy" id="moodBuddy">
+        <div class="buddy-say" id="buddySay"></div>
+        <div class="buddy-fig" id="buddyFig" aria-hidden="true"></div>
       </div>
-      <p class="mood-brief" id="moodBrief"></p>
-      <div class="mood-points tnum" id="moodPoints"></div>
-      <div class="mood-foot tnum">
-        <span class="mood-stamp" id="moodStamp"></span>
-        <button class="mood-next" id="moodNext" type="button" aria-label="추이 화면으로">추이 보기 ›</button>
+      <div class="mood-fill"></div>
+      <div class="mood-card">
+        <div class="mood-stats tnum">
+          <div><span class="k">최고</span><span class="v c-max" id="moodMax">--°</span></div>
+          <div><span class="k">최저</span><span class="v c-min" id="moodMin">--°</span></div>
+          <div><span class="k" id="moodAmLabel">출근길</span><span class="v" id="moodAm">--°</span></div>
+        </div>
+        <p class="mood-brief" id="moodBrief"></p>
+        <div class="mood-points tnum" id="moodPoints"></div>
+        <div class="mood-foot tnum">
+          <span class="mood-stamp" id="moodStamp"></span>
+          <button class="mood-next" id="moodNext" type="button" aria-label="추이 화면으로">추이 보기 ›</button>
+        </div>
       </div>
     </section>
 
@@ -1313,6 +1347,13 @@
             <span class="note">앱을 열 때 처음 보이는 화면 · 뒤로가기를 누르면 이 화면으로 돌아옵니다 (다음에 열 때부터)</span>
           </div>
           <div class="sheet-section">
+            <span class="sheet-sec-title">요약 화면 모습</span>
+            <div class="seg-group" id="moodStyleSegGroup">
+              <button class="seg-btn" data-val="scene" type="button">하늘 풍경</button>
+              <button class="seg-btn" data-val="buddy" type="button">날씨 캐릭터</button>
+            </div>
+          </div>
+          <div class="sheet-section">
             <span class="sheet-sec-title">모션</span>
             <div class="seg-group" id="motionSegGroup">
               <button class="seg-btn" data-val="rich" type="button">풍부하게</button>
@@ -1437,7 +1478,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.43';
+      const APP_VERSION = 'v3.44';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -1485,6 +1526,7 @@
         commuteAm: 8,              // 출근 시각 (5~11시): 아침 기온 · 옷차림 · 우산 기준
         commutePm: 18,             // 퇴근 시각 (15~22시)
         startPage: 'mood',         // 앱을 열 때 첫 화면: 'mood'(감성 요약) | 'pro'(추이)
+        moodStyle: 'scene',        // 요약 화면 모습: 'scene'(하늘 풍경) | 'buddy'(날씨 캐릭터)
         bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
         modelCompare: false,       // 7일 차트에 ECMWF·GFS·JMA 기온 겹쳐 보기 (켰을 때만 추가로 받아 옴)
         radarLayer: 'rain',        // 일기도 시트에서 마지막으로 본 레이어        // 아래 차트: 'hum'(습도) | 'pres'(기압) — 차트 위 탭으로 바꿈
@@ -1662,7 +1704,7 @@
       const $ = (id) => document.getElementById(id);
       const els = {
         appShell: $('appShell'), ptrIndicator: $('ptrIndicator'), ptrText: $('ptrText'),
-        pageMood: $('pageMood'), moodSky: $('moodSky'), moodSkySvg: $('moodSkySvg'), moodDate: $('moodDate'), moodLine: $('moodLine'), moodTemp: $('moodTemp'), moodIcon: $('moodIcon'),
+        pageMood: $('pageMood'), moodScene: $('moodScene'), moodSun: $('moodSun'), moodBuddy: $('moodBuddy'), buddySay: $('buddySay'), buddyFig: $('buddyFig'), moodStyleSegGroup: $('moodStyleSegGroup'), moodDate: $('moodDate'), moodLine: $('moodLine'), moodTemp: $('moodTemp'), moodIcon: $('moodIcon'),
         moodCond: $('moodCond'), moodMax: $('moodMax'), moodMin: $('moodMin'), moodAmLabel: $('moodAmLabel'), moodAm: $('moodAm'), moodBrief: $('moodBrief'), moodPoints: $('moodPoints'), moodStamp: $('moodStamp'),
         openRadarBtn: $('openRadarBtn'), startSegGroup: $('startSegGroup'),
         starsLayer: $('starsLayer'), weatherCanvas: $('weatherCanvas'),
@@ -2207,7 +2249,7 @@
         const next = events.filter(e => e.t > now && (e.txt === '일출' || e.txt === '일몰'))[0] || events.filter(e => e.t > now).sort((a, b) => a.t - b.t)[0];
         els.skyCaption.textContent = next ? `${next.txt} ${localHM(next.t)}` : '';
         els.skyWidget.setAttribute('aria-label', `지금 하늘: 해 ${sc && sc.up ? '떠 있음' : '짐'}, ${phase.name} ${mo.up ? '떠 있음' : '짐'}`);
-        renderMoodSky();
+        renderMoodScene();
       }
 
       /** 테마 적용. 단계가 바뀌었으면 true */
@@ -2741,51 +2783,180 @@
         return `${sky} ${feelWord} ${part}`;
       }
 
-      /** 위쪽 하늘: 낮엔 해가 일출→일몰 길을 따라가고, 밤엔 별과 오늘 모양의 달 */
-      function renderMoodSky() {
-        const v = state.view;
-        if (!v || !els.moodSkySvg) return;
+      // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=long|puffer|coat|jacket|sleeve|tee[,umb][,mask]
+      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); return { wx: q.get('wx'), buddy: (q.get('buddy') || '').split(',').filter(Boolean) }; })();
+      /** 늘 같은 모양이 나오는 난수 (풍경이 다시 그릴 때마다 달라지지 않게) */
+      function seeded(seed) {
+        return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+      }
+      // 시간대별 풍경 색: tint = 하늘 덧칠(위쪽은 투명 → 앱 배경이 비침), end = 호수 맨 아래(앱 배경 아래쪽 색)
+      const SCENE = {
+        night:  { tint: [['#2a3a7a', 0, 0], ['#2a3a7a', 0.6, 0.35], ['#3c56a6', 1, 0.7]], far: '#18204a', tower: '#0d1330', tree: '#0a0f28', win: '#ffd89a', lit: 0.3, lake: ['#263572', '#141c44'], end: '#0a0f1c', streak: '#dfe6ff', cloud: '#46558a', glow: '#8fa6ff' },
+        dawn:   { tint: [['#6a5aa0', 0, 0], ['#8e6fae', 0.45, 0.5], ['#ee9d8c', 0.78, 0.9], ['#ffd6a8', 1, 1]], far: '#3b3766', tower: '#262347', tree: '#1c1a38', win: '#ffd89a', lit: 0.22, lake: ['#eaa58f', '#5b4f8a'], end: '#4a2e52', streak: '#ffe6c2', cloud: '#f0a9a0', glow: '#ffc79a' },
+        sunset: { tint: [['#8a3f72', 0, 0], ['#8a3f72', 0.45, 0.55], ['#e2735c', 0.78, 0.9], ['#ffb877', 1, 1]], far: '#3a2452', tower: '#22163a', tree: '#1a1230', win: '#ffd89a', lit: 0.3, lake: ['#e8875f', '#7a3f6b'], end: '#5a2a2e', streak: '#ffd9a0', cloud: '#f6a27a', glow: '#ffb27a' },
+        day:    { tint: [['#bfe0ff', 0, 0], ['#cfe8ff', 0.5, 0.5], ['#f2f9ff', 1, 0.95]], far: '#9db8d8', tower: '#7f9cc2', tree: '#5f9d7c', win: '#e9f3ff', lit: 0.12, lake: ['#9fcbf0', '#d4e6f7'], end: '#f5f7fb', streak: '#fff7d6', cloud: '#ffffff', glow: '#ffe59a' }
+      };
+      /** 요약 화면 배경 풍경: 지평선 위로 해·달이 실제 높이만큼 뜨고, 산·아파트·나무·호수가 시간대 색으로 */
+      function renderMoodScene() {
+        const v = state.view, box = els.moodScene;
+        if (!v || !box) return;
+        if ((state.settings.moodStyle || 'scene') !== 'scene') { box.innerHTML = ''; return; }
+        const pr = els.pageMood.getBoundingClientRect();
+        const W = Math.round(pr.width), H = Math.round(pr.height);
+        if (W < 50 || H < 50) return;
+        const P = SCENE[state.activeTheme] || SCENE.night, u = H / 780;
         const now = Date.now(), sc = sunCycle(now), t = v.todayIdx, nowMin = nowMinutes();
         const cur = liveNow() || hourRec(v.ext[t], Math.floor(nowMin / 60)) || { code: v.days[t].code };
-        const type = getWeatherInfo(cur.code).type;
-        const dimT = { clear: 1, mostlyClear: 1, partlyCloudy: 0.85, cloudy: 0.5, fog: 0.45 }[type];
-        const dim = dimT == null ? 0.38 : dimT;                      // 흐리거나 비·눈이면 해·달·별을 흐리게
-        const cx = 160, BY = 112, rx = 126, ry = 92;
-        const at = (p, rxx = rx, ryy = ry) => { const a = Math.PI * (1 - clamp(p, 0, 1)); return { x: cx + rxx * Math.cos(a), y: BY - ryy * Math.sin(a) }; };
-        const arc = (p) => { let d = ''; const n = 36; for (let i = 0; i <= n; i++) { const q = at(p * i / n); d += `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)} `; } return d; };
+        const type = MOOD_DEMO.wx || getWeatherInfo(cur.code).type;
+        const textBottom = els.moodCond.getBoundingClientRect().bottom - pr.top;
+        const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
+        const f = (n) => n.toFixed(1);
+        // 해·달 위치: 왼쪽(뜸) → 오른쪽(짐), 높이는 글 아래 ~ 지평선 사이. 뜨고 지는 자리는 아파트 사이 빈 곳
+        const amp = Math.max(36, hz - textBottom - 46);
+        const X0 = 0.35, X1 = 0.65;
+        const pos = (p) => ({ x: W * (X0 + (X1 - X0) * clamp(p, 0, 1)), y: hz - Math.sin(Math.PI * clamp(p, 0, 1)) * amp });
         const up = !!(sc && sc.up);
-        const prog = sc ? clamp((now - sc.from) / Math.max(1, sc.to - sc.from), 0, 1) : 0.5;
-        const pos = at(prog);
-        let body = '', labels = '';
+        let body = '', bx = W * 0.5, by = hz, bodyOn = false;
         if (up) {
-          body = `<circle class="m-glow" cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="36" fill="url(#mSunGlow)" opacity="${(0.95 * dim).toFixed(2)}"/>
-            <circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="12.5" fill="var(--sun)" opacity="${(0.3 + 0.7 * dim).toFixed(2)}"/>`;
+          const q = pos((now - sc.from) / Math.max(1, sc.to - sc.from));
+          bx = q.x; by = q.y; bodyOn = true;
+          const r = 22 * Math.max(0.85, u);
+          body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(r * 5)}" fill="url(#scGlow)"/><circle cx="${f(bx)}" cy="${f(by)}" r="${f(r)}" fill="${state.activeTheme === 'day' ? '#ffd66b' : '#ffe9b8'}"/>`;
         } else {
-          const S = [[52, 30, 0], [86, 58, 1.3], [118, 18, 0.6], [150, 44, 2.1], [188, 12, 0.3], [214, 52, 1.7], [246, 26, 0.9], [272, 62, 2.6], [30, 70, 1.9], [296, 40, 0.5], [134, 74, 2.9], [228, 84, 1.1]];
-          body = S.map(([x, y, d], i) => `<circle class="sky-star" cx="${x}" cy="${y}" r="${i % 3 ? 0.9 : 1.3}" fill="#fff" opacity="${(0.25 + 0.6 * dim).toFixed(2)}" style="animation-delay:${d}s"/>`).join('');
-          if (sc) body += `<circle cx="${pos.x.toFixed(1)}" cy="${pos.y.toFixed(1)}" r="3.2" fill="var(--text-2)"/>`;
           const mo = moonNow();
           if (mo && mo.up && mo.rise != null && mo.set != null) {
-            const mp = at((now - mo.rise) / Math.max(1, mo.set - mo.rise), 92, 56);
-            body += `<g class="moon-glow" opacity="${(0.35 + 0.65 * dim).toFixed(2)}">${moonDisc(r1(mp.x), r1(mp.y), 15, getLunarPhaseInfo(new Date()).phase)}</g>`;
+            const q = pos((now - mo.rise) / Math.max(1, mo.set - mo.rise));
+            bx = q.x; by = q.y; bodyOn = true;
+            body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(64 * u)}" fill="url(#scGlow)" opacity="0.7"/><g class="moon-glow">${moonDisc(r1(bx), r1(by), Math.round(17 * Math.max(0.85, u)), getLunarPhaseInfo(new Date()).phase)}</g>`;
+          } else if (sc && (state.activeTheme === 'sunset' || state.activeTheme === 'dawn')) {
+            // 해가 막 졌거나 뜨기 직전: 지평선 너머의 빛만
+            bx = W * (state.activeTheme === 'sunset' ? X1 : X0);
+            body = `<circle cx="${f(bx)}" cy="${hz}" r="${f(150 * u)}" fill="url(#scGlow)" opacity="0.85"/>`;
           }
         }
-        if (sc) {
-          const left = up ? '일출' : '일몰', right = up ? '일몰' : '일출';
-          const m = Math.max(0, Math.round((sc.to - now) / 60000));
-          const dur = m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`;
-          labels = `<text x="12" y="131" font-size="10" fill="var(--text-3)" class="tnum">${left} ${localHM(sc.from)}</text>
-            <text x="308" y="131" text-anchor="end" font-size="10" fill="var(--text-3)" class="tnum">${right} ${localHM(sc.to)}</text>
-            <text x="160" y="131" text-anchor="middle" font-size="10.5" font-weight="600" fill="var(--text-2)" class="tnum">${right}까지 ${dur}</text>`;
-          els.moodSky.setAttribute('aria-label', `지금 하늘: ${right}까지 ${dur} · 눌러서 해·지구·달 보기`);
+        if (bodyOn) body += `<circle class="sky-hit" cx="${f(bx)}" cy="${f(by)}" r="34" fill="transparent"/>`;
+        // 구름: 날씨가 흐릴수록 많이
+        const rnd = seeded(20261209);
+        const nCloud = { clear: 0, mostlyClear: 1, partlyCloudy: 3, cloudy: 6, fog: 4, rain: 6, snow: 5, thunder: 7 }[type] || 0;
+        const overcast = nCloud >= 4;
+        let clouds = '';
+        for (let i = 0; i < nCloud; i++) {
+          const cx = W * (0.08 + 0.84 * rnd()), cy = textBottom + 26 + (hz - 90 * u - textBottom - 26) * rnd(), s = (0.75 + rnd() * 0.7) * u;
+          clouds += `<g class="sc-cloud" style="animation-delay:${(-rnd() * 20).toFixed(1)}s" opacity="${(overcast ? 0.5 : 0.38) + rnd() * 0.25}"><ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(64 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(cx - 22 * s)}" cy="${f(cy - 9 * s)}" rx="${f(34 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(cx + 20 * s)}" cy="${f(cy - 7 * s)}" rx="${f(28 * s)}" ry="${f(11 * s)}" fill="${P.cloud}"/></g>`;
         }
-        els.moodSkySvg.innerHTML = `
-          <defs><radialGradient id="mSunGlow"><stop offset="0%" stop-color="var(--sun)" stop-opacity="0.6"/><stop offset="100%" stop-color="var(--sun)" stop-opacity="0"/></radialGradient></defs>
-          <path d="${arc(1)}" fill="none" stroke="var(--text-2)" stroke-width="1" stroke-dasharray="2 5" stroke-linecap="round" opacity="0.45"/>
-          ${sc ? `<path d="${arc(prog)}" fill="none" stroke="${up ? 'var(--sun)' : 'var(--text-2)'}" stroke-width="1.6" stroke-linecap="round" opacity="${up ? 0.85 : 0.7}"/>` : ''}
-          <line x1="10" y1="${BY}" x2="310" y2="${BY}" stroke="var(--text-2)" stroke-width="1" opacity="0.35"/>
-          <circle cx="${cx - rx}" cy="${BY}" r="2" fill="var(--text-2)" opacity="0.7"/><circle cx="${cx + rx}" cy="${BY}" r="2" fill="var(--text-2)" opacity="0.7"/>
-          ${body}${labels}`;
+        // 먼 산
+        let far = `M0 ${hz} `;
+        for (let x = 0, i = 0; x <= W + 40; x += 38 + rnd() * 26, i++) {
+          const mid = x > W * 0.3 && x < W * 0.7 ? 0.45 : 1;      // 가운데는 낮게 (해·달 자리)
+          far += `L${f(x)} ${f(hz - (i % 2 ? 26 + rnd() * 44 : 8 + rnd() * 18) * u * mid)} `;
+        }
+        far += `L${W} ${hz}Z`;
+        // 아파트: 가운데는 비워 해·달이 보이게
+        let towers = '', wins = '';
+        const cluster = (x0, x1) => {
+          for (let x = x0; x < x1;) {
+            const w = (17 + rnd() * 7) * Math.max(0.9, u), h = (46 + rnd() * 66) * u;
+            towers += `<rect x="${f(x)}" y="${f(hz - h)}" width="${f(w)}" height="${f(h + 2)}" rx="2"/>`;
+            for (let yy = 5; yy < h - 8; yy += 9) for (let xx = 3; xx < w - 5; xx += 6) if (rnd() < P.lit) wins += `<rect x="${f(x + xx)}" y="${f(hz - h + yy)}" width="3" height="4" rx="0.8" opacity="${(0.5 + rnd() * 0.45).toFixed(2)}"/>`;
+            x += w + 5 + rnd() * 11;
+          }
+        };
+        cluster(W * 0.01, W * 0.29); cluster(W * 0.71, W * 0.99);
+        let trees = '';
+        for (let x = -6; x < W + 10; x += 15 + rnd() * 8) trees += `<ellipse cx="${f(x)}" cy="${f(hz - rnd() * 5)}" rx="${f((10 + rnd() * 7) * u)}" ry="${f((12 + rnd() * 9) * u)}"/>`;
+        // 물에 비친 빛
+        let streaks = '';
+        const near = bodyOn ? clamp(1 - (hz - by) / (amp * 1.15), 0.25, 1) : 0.45;
+        if (body) for (let i = 0; i < 8; i++) {
+          const w = (118 - i * 13) * u * (0.8 + rnd() * 0.4);
+          streaks += `<rect x="${f(bx - w / 2 + (rnd() - 0.5) * 16)}" y="${f(hz + 16 * u + i * 12.5 * u)}" width="${f(Math.max(8, w))}" height="2.2" rx="1.1" fill="${P.streak}" opacity="${((0.55 - i * 0.05) * near * (overcast ? 0.5 : 1)).toFixed(2)}"/>`;
+        }
+        // 비·눈
+        let fall = '';
+        if (type === 'rain' || type === 'thunder') for (let i = 0; i < 26; i++) { const x = W * rnd(), y = textBottom + (H - textBottom) * rnd(); fall += `<line class="sc-rain" style="animation-delay:${(-rnd() * 0.75).toFixed(2)}s" x1="${f(x)}" y1="${f(y)}" x2="${f(x - 4)}" y2="${f(y + 13)}" stroke="#dbe8fb" stroke-width="1.2" stroke-linecap="round" opacity="${(0.3 + rnd() * 0.35).toFixed(2)}"/>`; }
+        if (type === 'snow') for (let i = 0; i < 24; i++) fall += `<circle class="sc-snow" style="animation-delay:${(-rnd() * 5).toFixed(2)}s" cx="${f(W * rnd())}" cy="${f(textBottom + (H - textBottom) * rnd())}" r="${(1.4 + rnd() * 1.6).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.4).toFixed(2)}"/>`;
+        // 흐린 날은 색을 가라앉힘
+        const tone = { partlyCloudy: 'saturate(0.92)', cloudy: 'saturate(0.62) brightness(0.94)', fog: 'saturate(0.45) brightness(0.98)', rain: 'saturate(0.5) brightness(0.85)', thunder: 'saturate(0.42) brightness(0.78)', snow: 'saturate(0.5) brightness(1.02)' }[type] || 'none';
+        const dimBody = { partlyCloudy: 0.9, cloudy: 0.55, fog: 0.5, rain: 0.4, thunder: 0.35, snow: 0.5 }[type] || 1;
+        box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="filter:${tone}">
+          <defs>
+            <linearGradient id="scTint" x1="0" y1="0" x2="0" y2="1">${P.tint.map(([c, o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>
+            <radialGradient id="scGlow"><stop offset="0" stop-color="#fff4d6" stop-opacity="0.9"/><stop offset="0.3" stop-color="${P.glow}" stop-opacity="0.5"/><stop offset="1" stop-color="${P.glow}" stop-opacity="0"/></radialGradient>
+            <linearGradient id="scLake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.lake[0]}"/><stop offset="0.3" stop-color="${P.lake[1]}"/><stop offset="1" stop-color="${P.end}"/></linearGradient>
+          </defs>
+          <rect width="${W}" height="${hz + 2}" fill="url(#scTint)"/>
+          <g opacity="${dimBody}">${body}</g>
+          ${clouds}
+          <path d="${far}" fill="${P.far}" opacity="0.85"/>
+          <g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g>
+          <g fill="${P.tree}">${trees}</g>
+          <rect y="${hz}" width="${W}" height="${H - hz}" fill="url(#scLake)"/>
+          <g transform="translate(0 ${2 * hz}) scale(1 -1)" opacity="0.22"><g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g></g>
+          ${streaks}
+          <rect y="${hz - 1}" width="${W}" height="3" fill="${P.tree}"/>
+          ${type === 'fog' ? `<rect y="${f(hz - 150 * u)}" width="${W}" height="${f(210 * u)}" fill="${state.activeTheme === 'day' ? '#fff' : '#b9c2da'}" opacity="0.22"/>` : ''}
+          ${fall}
+        </svg>`;
+      }
+
+      /** 날씨 캐릭터: 추천 옷차림을 입고, 필요하면 우산·마스크. kind: long | puffer | coat | jacket | sleeve | tee */
+      function buddySvg(kind, umbrella, mask) {
+        const SKIN = '#fbe6cc', DARK = '#2b334d';
+        const cold = kind === 'long' || kind === 'puffer';
+        const C = { long: '#5b7fd6', puffer: '#e07a5f', coat: '#b08968', jacket: '#6fa58a', sleeve: '#e9b872', tee: '#7fc4e8' }[kind];
+        const S = { long: '#4467bd', puffer: '#c2634b', coat: '#96724f', jacket: '#588a72', sleeve: '#cf9d55', tee: '#62a9cf' }[kind];
+        const hem = { long: 236, puffer: 198, coat: 214, jacket: 194, sleeve: 192, tee: 190 }[kind];
+        let legs = '', torso = '', arms = '', neck = '', hat = '';
+        // 다리·신발
+        if (kind === 'tee') legs = `<rect x="84" y="200" width="20" height="38" rx="9" fill="${SKIN}"/><rect x="118" y="200" width="20" height="38" rx="9" fill="${SKIN}"/><path d="M76 186h70l4 30h-32l-7-14-7 14H72z" fill="#3d4a6b"/>`;
+        else if (kind !== 'long') legs = `<path d="M78 ${hem - 10}h66l2 ${246 - hem}h-28l-7-${Math.min(24, 240 - hem)}-7 ${Math.min(24, 240 - hem)}H76z" fill="#3d4a6b"/>`;
+        legs += `<rect x="78" y="234" width="27" height="15" rx="7" fill="${DARK}"/><rect x="117" y="234" width="27" height="15" rx="7" fill="${DARK}"/>`;
+        // 몸통
+        torso = `<path d="M${kind === 'long' ? 62 : 66} ${hem}c-8-${Math.round((hem - 118) * 0.38)}-6-${Math.round((hem - 118) * 0.8)} 6-${hem - 118 - 4}c8-13 68-13 76 0c12 ${Math.round((hem - 118) * 0.2)} 14 ${Math.round((hem - 118) * 0.62)} 6 ${hem - 118 - 4}z" fill="${C}"/>`;
+        if (cold) { for (let y = 150; y < hem - 8; y += 30) torso += `<path d="M${61 + (y - 150) / 30}.5 ${y}q49 10 ${98 - (y - 150) / 15} 0" stroke="${S}" stroke-width="3" fill="none"/>`; torso += `<path d="M110 122v${hem - 122}" stroke="${S}" stroke-width="3"/>`; }
+        if (kind === 'coat') torso += `<path d="M110 126 92 150l18 10 18-10z" fill="${S}"/><path d="M110 160v${hem - 160}" stroke="${S}" stroke-width="3"/><circle cx="118" cy="176" r="3" fill="${S}"/><circle cx="118" cy="196" r="3" fill="${S}"/>`;
+        if (kind === 'jacket') torso += `<path d="M96 122h28l-4 ${hem - 124}h-20z" fill="#f4f1ea"/><path d="M96 122l4 ${hem - 124}M124 122l-4 ${hem - 124}" stroke="${S}" stroke-width="3" fill="none"/>`;
+        if (kind === 'sleeve') torso += `<path d="M84 ${hem - 9}h52" stroke="${S}" stroke-width="5" stroke-linecap="round"/><path d="M98 121q12 9 24 0" stroke="${S}" stroke-width="4" fill="none"/>`;
+        if (kind === 'tee') torso += `<path d="M98 121q12 9 24 0" stroke="${S}" stroke-width="4" fill="none"/>`;
+        // 팔 (오른팔은 우산을 들면 위로)
+        const armL = kind === 'tee'
+          ? `<rect x="42" y="128" width="24" height="34" rx="12" fill="${C}" transform="rotate(14 54 145)"/><rect x="38" y="152" width="18" height="46" rx="9" fill="${SKIN}" transform="rotate(10 47 175)"/>`
+          : `<rect x="40" y="128" width="26" height="70" rx="13" fill="${C}" transform="rotate(12 53 163)"/><circle cx="46" cy="202" r="11" fill="${cold ? '#f3f0ea' : SKIN}"/>`;
+        const armR = umbrella
+          ? (kind === 'tee' ? `<rect x="154" y="126" width="24" height="30" rx="12" fill="${C}" transform="rotate(-34 166 141)"/><rect x="170" y="112" width="18" height="40" rx="9" fill="${SKIN}" transform="rotate(-150 179 132)"/>` : `<rect x="152" y="96" width="26" height="62" rx="13" fill="${C}" transform="rotate(-158 165 127)"/>`) + `<circle cx="184" cy="100" r="11" fill="${cold ? '#f3f0ea' : SKIN}"/>`
+          : (kind === 'tee' ? `<rect x="154" y="128" width="24" height="34" rx="12" fill="${C}" transform="rotate(-14 166 145)"/><rect x="164" y="152" width="18" height="46" rx="9" fill="${SKIN}" transform="rotate(-10 173 175)"/>` : `<rect x="154" y="128" width="26" height="70" rx="13" fill="${C}" transform="rotate(-12 167 163)"/><circle cx="174" cy="202" r="11" fill="${cold ? '#f3f0ea' : SKIN}"/>`);
+        arms = armL + armR;
+        if (cold || kind === 'coat') neck = `<path d="M70 116q40 22 80 0v-11H70z" fill="#e8c26a"/>${kind === 'coat' ? '<rect x="126" y="118" width="16" height="40" rx="6" fill="#e8c26a"/>' : ''}`;
+        // 머리
+        if (cold) hat = `<path d="M66 66a44 44 0 0 1 88 0q-44-16-88 0z" fill="#e76f6f"/><rect x="64" y="60" width="92" height="12" rx="6" fill="#f3f0ea"/><circle cx="110" cy="24" r="9" fill="#f3f0ea"/>`;
+        else hat = `<path d="M67 62a43 43 0 0 1 86 0q-10-13-26-12-9 12-28 10-18 0-32 2z" fill="#5a4636"/>`;
+        const face = `<circle cx="110" cy="74" r="44" fill="${SKIN}"/>${hat}
+          <circle class="b-eye" cx="95" cy="82" r="4" fill="#2b2f3d"/><circle class="b-eye" cx="125" cy="82" r="4" fill="#2b2f3d"/>
+          <circle cx="84" cy="94" r="6" fill="#ff9d9d" opacity="0.6"/><circle cx="136" cy="94" r="6" fill="#ff9d9d" opacity="0.6"/>
+          ${mask ? '<path d="M88 88q22-8 44 0v15q-22 12-44 0z" fill="#f6f8fb" stroke="#d5dbe6" stroke-width="1.5"/><path d="M88 91 70 84M132 91l18-7" stroke="#d5dbe6" stroke-width="1.8" fill="none"/><path d="M97 96h26M97 101h26" stroke="#d5dbe6" stroke-width="1.3"/>' : '<path d="M102 96q8 7 16 0" stroke="#2b2f3d" stroke-width="2.6" fill="none" stroke-linecap="round"/>'}`;
+        const umb = umbrella ? `<path d="M96 34Q166-42 236 34Q218 22 201 34Q184 22 166 34Q148 22 131 34Q114 22 96 34Z" fill="#ff8f6b"/><path d="M166 -6v3" stroke="#d96a48" stroke-width="4" stroke-linecap="round"/><path d="M166 32V112" stroke="#8a93a8" stroke-width="3.5" stroke-linecap="round"/>` : '';
+        return `<svg viewBox="0 ${umbrella ? -14 : 8} 250 ${umbrella ? 272 : 250}" role="img">
+          <ellipse cx="110" cy="248" rx="62" ry="8" fill="#000" opacity="0.22"/>
+          <g class="b-body">${legs}${umb}${torso}${arms}${neck}${face}</g>
+        </svg>`;
+      }
+      function renderMoodBuddy(li, amNext, am, amOk, aqiBad) {
+        if ((state.settings.moodStyle || 'scene') !== 'buddy') { els.buddyFig.innerHTML = ''; return; }
+        const feel = li.outfit.feel;
+        const demo = MOOD_DEMO.buddy;
+        const kind = demo.length ? demo[0] : feel <= -5 ? 'long' : feel <= 0 ? 'puffer' : feel <= 5 ? 'coat' : feel <= 12 ? 'jacket' : feel <= 20 ? 'sleeve' : 'tee';
+        const umbToday = demo.length ? demo.includes('umb') : li.commute.level === 'bad';
+        els.buddyFig.innerHTML = buddySvg(kind, umbToday, demo.length ? demo.includes('mask') : aqiBad);
+        // 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만
+        const wear = `${li.outfit.label} 입어요`;
+        const when = amOk ? `${amNext ? '내일 ' : ''}출근길 ${Math.round(am.temp)}°, ` : '';
+        let say;
+        if (li.commute.label === '지금 필요') say = `지금 밖에 ${/눈/.test(li.commute.why) ? '눈' : '비'} 와요. 우산 꼭 챙겨요!`;
+        else if (umbToday) say = `오늘 우산 챙기고, ${wear}!`;
+        else if (li.commute.level === 'mid') say = `${when}${wear}. 내일은 우산도!`;
+        else say = `${when}${wear}!`;
+        if (aqiBad && say.length < 26) say += ' 마스크도요.';
+        els.buddySay.textContent = say;
       }
 
       let moodKey = '';
@@ -2794,9 +2965,11 @@
         if (!v || !els.pageMood) return;
         const t = v.todayIdx, day = v.days[t], ext = v.ext[t], nowMin = nowMinutes(), st = sunTimesOf(day);
         // 같은 분·같은 자료면 다시 만들지 않음 (차트를 문지를 때마다 불리므로)
-        const key = [state.payload.fetchedAt, state.activeCityId, Math.floor(Date.now() / 60000), cAm(), cPm(), state.activeTheme, !!state.loadError].join('|');
+        const style = state.settings.moodStyle === 'buddy' ? 'buddy' : 'scene';
+        const key = [state.payload.fetchedAt, state.activeCityId, Math.floor(Date.now() / 60000), cAm(), cPm(), state.activeTheme, !!state.loadError, style, els.pageMood.clientWidth, els.pageMood.clientHeight].join('|');
         if (!force && key === moodKey) return;
         moodKey = key;
+        els.pageMood.dataset.style = style;
         const cur = liveNow() || hourRec(ext, Math.floor(nowMin / 60)) || { temp: day.max, app: day.max, code: day.code };
         const info = getWeatherInfo(cur.code), parts = parseDateParts(day.date);
         els.moodDate.textContent = `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`;
@@ -2804,6 +2977,12 @@
         els.moodTemp.textContent = `${Math.round(cur.temp)}°`;
         els.moodIcon.innerHTML = createWeatherSVG(cur.code, 64, isNightAt(nowMin, st));
         els.moodCond.innerHTML = `${esc(info.label)} · 체감 <b>${Math.round(cur.app)}°</b>`;
+        // 다음 해 뜨고 지는 때까지 (누르면 해·지구·달)
+        const sc = sunCycle(Date.now());
+        if (sc) {
+          const m = Math.max(0, Math.round((sc.to - Date.now()) / 60000));
+          els.moodSun.textContent = ` · ${sc.up ? '일몰' : '일출'}까지 ${m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ''}` : `${m}분`}`;
+        } else els.moodSun.textContent = '';
         els.moodMax.textContent = `${Math.round(day.max)}°`;
         els.moodMin.textContent = `${Math.round(day.min)}°`;
         // 출근길: 저녁 6시가 지나면 내일 아침
@@ -2826,7 +3005,9 @@
         const old = v.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS;
         els.moodStamp.textContent = old ? `${stamp} 기준` : `${stamp} 갱신`;
         els.moodStamp.classList.toggle('stale', !!old);
-        renderMoodSky();
+        const aqi = getAqiGrade(day.pm25, day.pm10);
+        renderMoodBuddy(li, amNext, am, amOk, !!(aqi && aqi.level >= 3));
+        renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
       }
 
       function renderKPI(shouldRoll = true) {
@@ -4672,7 +4853,8 @@
         return { open };
       })();
       els.skyWidget.addEventListener('click', (e) => { e.stopPropagation(); triggerHaptic(6); SkySheet.open(); });
-      els.moodSky.addEventListener('click', () => { triggerHaptic(6); SkySheet.open(); });
+      els.moodSun.addEventListener('click', () => { triggerHaptic(6); SkySheet.open(); });
+      els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
         if (it && it.dataset.why) showToast(`${it.querySelector('.lv').textContent} · ${it.dataset.why}`);
@@ -5274,6 +5456,7 @@
         els.motionSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.motionMode));
         els.startSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.startPage === 'pro' ? 'pro' : 'mood')));
         els.themeSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.themeMode));
+        els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.moodStyle === 'buddy' ? 'buddy' : 'scene')));
         els.ratioSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.chartRatio));
         els.paletteSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.palette));
         els.locSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.locMode || 'off')));
@@ -5317,6 +5500,11 @@
       els.themeSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.themeMode = b.dataset.val; onThemeChanged();
+      });
+      els.moodStyleSegGroup.addEventListener('click', (e) => {
+        const b = e.target.closest('.seg-btn'); if (!b) return;
+        state.settings.moodStyle = b.dataset.val;
+        saveAppState(); syncSettingsUI(); renderMood(true);
       });
       els.startSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
@@ -5388,7 +5576,7 @@
       // 키보드: Enter·Space 로 누르기 (버튼이 아닌 요소들)
       document.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
-        const t = e.target.closest && e.target.closest('#metricTemp, #skyWidget, .city-item-info');
+        const t = e.target.closest && e.target.closest('#metricTemp, #skyWidget, #moodSun, .city-item-info');
         if (!t || t !== e.target) return;
         e.preventDefault(); t.click();
       });
