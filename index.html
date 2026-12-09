@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.07db305a.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.86642729.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.07db305a.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.86642729.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -305,17 +305,58 @@
     @keyframes buddyBob { 50% { transform: translateY(-3px); } }
     @keyframes buddyBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(0.12); } }
     [data-motion="off"] .buddy-fig .b-body, [data-motion="off"] .buddy-fig .b-eye, [data-motion="subtle"] .buddy-fig .b-body { animation: none; }
-    /* 풍경 움직임 */
-    .mood-scene .sc-cloud { animation: scCloud 26s ease-in-out infinite alternate; }
+    /* 풍경 움직임: 움직임 '풍부'에서 전부, '조금'에서는 별·구름·물빛·안개만, '끄기'면 정지 */
+    .mood-scene .px { transform: translate(calc(var(--tx, 0px) * var(--k)), calc(var(--ty, 0px) * var(--k))); }
+    .mood-scene .sc-drift { animation: scDrift linear infinite; }
     .mood-scene .sc-glow { transform-box: fill-box; transform-origin: center; animation: moodGlow 5.5s ease-in-out infinite; }
+    .mood-scene .sc-rays { transform-box: fill-box; transform-origin: center; animation: scSpin 90s linear infinite; }
+    .mood-scene .sc-tw { animation: scTwinkle ease-in-out infinite; }
+    .mood-scene .sc-shoot { opacity: 0; animation: scShoot linear infinite; }
+    .mood-scene .sc-fly { animation: scDrift linear infinite; }
+    .mood-scene .sc-blink { animation: scBlink 1.3s steps(1) infinite; }
+    .mood-scene .sc-flock { opacity: 0; animation: scFlock linear infinite; }
+    .mood-scene .sc-wing { transform-box: fill-box; transform-origin: center; animation: scFlap 0.55s ease-in-out infinite alternate; }
+    .mood-scene .sc-flick { animation: scFlick linear infinite; }
+    .mood-scene .sc-shim { transform-box: fill-box; transform-origin: center; animation: scShim ease-in-out infinite alternate; }
+    .mood-scene .sc-spark { transform-box: fill-box; transform-origin: center; opacity: 0; animation: scSpark 3s ease-in-out infinite; }
+    .mood-scene .sc-ripple { transform-box: fill-box; transform-origin: center; opacity: 0; animation: scRipple ease-out infinite; }
+    .mood-scene .sc-flash { opacity: 0; animation: scFlash 7.5s linear infinite; }
+    .mood-scene .sc-fogband { animation: scFog 20s ease-in-out infinite alternate; }
     .mood-scene .sc-rain { animation: scRain 0.75s linear infinite; }
     .mood-scene .sc-snow { animation: scSnow 5s linear infinite; }
-    @keyframes scCloud { to { transform: translateX(16px); } }
+    @keyframes scDrift { from { transform: translateX(var(--x0)); } to { transform: translateX(var(--x1)); } }
     @keyframes moodGlow { 50% { transform: scale(1.1); opacity: 0.8; } }
+    @keyframes scSpin { to { transform: rotate(360deg); } }
+    @keyframes scTwinkle { 0%, 100% { opacity: 0.9; } 50% { opacity: 0.15; } }
+    @keyframes scShoot { 0% { opacity: 0; transform: translate(0, 0); } 1% { opacity: 1; } 6% { opacity: 0; transform: translate(-150px, 86px); } 100% { opacity: 0; transform: translate(-150px, 86px); } }
+    @keyframes scBlink { 0% { opacity: 1; } 18% { opacity: 0; } }
+    @keyframes scFlock { 0% { opacity: 1; transform: translate(var(--x0), 0); } 55% { opacity: 1; transform: translate(var(--x1), -18px); } 56%, 100% { opacity: 0; transform: translate(var(--x1), -18px); } }
+    @keyframes scFlap { to { transform: scaleY(0.25); } }
+    @keyframes scFlick { 0%, 46% { opacity: 0.9; } 48%, 94% { opacity: 0.06; } 96%, 100% { opacity: 0.9; } }
+    @keyframes scShim { from { transform: scaleX(1); } to { transform: scaleX(0.72); opacity: 0.25; } }
+    @keyframes scSpark { 0%, 100% { opacity: 0; transform: scale(0.4); } 45% { opacity: 0.95; transform: scale(1.15); } 60% { opacity: 0; transform: scale(0.4); } }
+    @keyframes scRipple { 0% { opacity: 0.7; transform: scale(0.2); } 100% { opacity: 0; transform: scale(1.7); } }
+    @keyframes scFlash { 0%, 86% { opacity: 0; } 87% { opacity: 0.35; } 88% { opacity: 0.05; } 90% { opacity: 0.28; } 93%, 100% { opacity: 0; } }
+    @keyframes scFog { to { transform: translateX(34px); } }
     @keyframes scRain { from { transform: translate(6px, -46px); opacity: 0; } 20% { opacity: 1; } to { transform: translate(-6px, 46px); opacity: 0; } }
     @keyframes scSnow { from { transform: translate(0, -60px); opacity: 0; } 15% { opacity: 1; } to { transform: translate(10px, 60px); opacity: 0; } }
-    [data-motion="off"] .mood-scene .sc-cloud, [data-motion="off"] .mood-scene .sc-glow, [data-motion="off"] .mood-scene .sc-rain, [data-motion="off"] .mood-scene .sc-snow,
-    [data-motion="subtle"] .mood-scene .sc-cloud, [data-motion="subtle"] .mood-scene .sc-glow { animation: none; }
+    [data-motion="subtle"] .mood-scene .r-only, [data-motion="off"] .mood-scene .r-only { display: none; }
+    [data-motion="subtle"] .mood-scene .r-only-anim, [data-motion="subtle"] .mood-scene .sc-glow, [data-motion="subtle"] .mood-scene .sc-ripple { animation: none; }
+    [data-motion="subtle"] .mood-scene .sc-ripple { display: none; }
+    [data-motion="off"] .mood-scene * { animation: none !important; }
+    [data-motion="off"] .mood-scene .sc-ripple { display: none; }
+    /* 캐릭터 움직임 */
+    .buddy-fig { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .buddy-fig .b-armr { transform-box: fill-box; transform-origin: 32% 5%; animation: buddyWave 9s ease-in-out infinite; }
+    .buddy-fig .b-umb { transform-box: fill-box; transform-origin: 63% 90%; animation: buddySway 4.2s ease-in-out infinite alternate; }
+    .buddy-fig.hop svg { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); transform-origin: 50% 100%; }
+    .buddy-say.swap { animation: saySwap 0.32s ease; }
+    @keyframes buddyWave { 0%, 76%, 100% { transform: rotate(0); } 80% { transform: rotate(-64deg); } 83% { transform: rotate(-46deg); } 86% { transform: rotate(-64deg); } 89% { transform: rotate(-46deg); } 92% { transform: rotate(-60deg); } }
+    @keyframes buddySway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
+    @keyframes buddyHop { 0% { transform: none; } 18% { transform: scale(1.05, 0.93); } 50% { transform: translateY(-18px) scale(0.97, 1.04); } 80% { transform: scale(1.03, 0.97); } 100% { transform: none; } }
+    @keyframes saySwap { from { opacity: 0; transform: translateY(5px) scale(0.96); } }
+    [data-motion="subtle"] .buddy-fig .b-armr, [data-motion="subtle"] .buddy-fig .b-umb { animation: none; }
+    [data-motion="off"] .buddy-fig *, [data-motion="off"] .buddy-fig svg, [data-motion="off"] .buddy-say { animation: none !important; }
     @keyframes moodIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
     .page-mood.enter > :not(.mood-scene) { animation: moodIn 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
     .page-mood.enter > .mood-now { animation-delay: 0.06s; }
@@ -1463,7 +1504,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.46';
+      const APP_VERSION = 'v3.47';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2790,7 +2831,7 @@
       function renderMoodScene() {
         const v = state.view, box = els.moodScene;
         if (!v || !box) return;
-        if ((state.settings.moodStyle || 'scene') !== 'scene') { box.innerHTML = ''; return; }
+        if ((state.settings.moodStyle || 'scene') !== 'scene') { box.innerHTML = ''; box.dataset.key = ''; return; }
         const pr = els.pageMood.getBoundingClientRect();
         const W = Math.round(pr.width), H = Math.round(pr.height);
         if (W < 50 || H < 50) return;
@@ -2801,6 +2842,12 @@
         const textBottom = els.moodCond.getBoundingClientRect().bottom - pr.top;
         const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
         const f = (n) => n.toFixed(1);
+        // 5분 안에서는 같은 그림 → 다시 만들지 않아 움직임이 이어짐. 다시 만들 때도 시각 기준 지연값이라 끊기지 않음
+        const skey = [W, H, state.activeTheme, type, state.settings.motionMode, Math.floor(now / 300000), Math.round(textBottom)].join('|');
+        if (box.dataset.key === skey && box.firstChild) return;
+        box.dataset.key = skey;
+        const ph = (D, off = 0) => (-((now / 1000 + off) % D)).toFixed(1);      // 시각에 맞춘 애니메이션 위치(초)
+        const night = state.activeTheme === 'night', dayT = state.activeTheme === 'day', dusk = state.activeTheme === 'sunset' || state.activeTheme === 'dawn';
         // 해·달 위치: 왼쪽(뜸) → 오른쪽(짐), 높이는 글 아래 ~ 지평선 사이. 뜨고 지는 자리는 아파트 사이 빈 곳
         const amp = Math.max(36, hz - textBottom - 46);
         const X0 = 0.35, X1 = 0.65;
@@ -2811,7 +2858,14 @@
           const q = pos((now - sc.from) / Math.max(1, sc.to - sc.from));
           bx = q.x; by = q.y; bodyOn = true;
           const r = 22 * Math.max(0.85, u);
-          body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(r * 5)}" fill="url(#scGlow)"/><circle cx="${f(bx)}" cy="${f(by)}" r="${f(r)}" fill="${state.activeTheme === 'day' ? '#ffd66b' : '#ffe9b8'}"/>`;
+          let rays = '';
+          if (dayT && !['cloudy', 'fog', 'rain', 'snow', 'thunder'].includes(type)) for (let k = 0; k < 12; k++) {
+            const a = k * Math.PI / 6, r0 = r * 1.55, r1x = r * (k % 2 ? 2.05 : 2.4);
+            rays += `<line x1="${f(bx + Math.cos(a) * r0)}" y1="${f(by + Math.sin(a) * r0)}" x2="${f(bx + Math.cos(a) * r1x)}" y2="${f(by + Math.sin(a) * r1x)}"/>`;
+          }
+          body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(r * 5)}" fill="url(#scGlow)"/>` +
+            (rays ? `<g class="sc-rays r-only" stroke="#ffd66b" stroke-width="2.2" stroke-linecap="round" opacity="0.55">${rays}</g>` : '') +
+            `<circle cx="${f(bx)}" cy="${f(by)}" r="${f(r)}" fill="${dayT ? '#ffd66b' : '#ffe9b8'}"/>`;
         } else {
           const mo = moonNow();
           if (mo && mo.up && mo.rise != null && mo.set != null) {
@@ -2831,8 +2885,34 @@
         const overcast = nCloud >= 4;
         let clouds = '';
         for (let i = 0; i < nCloud; i++) {
-          const cx = W * (0.08 + 0.84 * rnd()), cy = textBottom + 26 + (hz - 90 * u - textBottom - 26) * rnd(), s = (0.75 + rnd() * 0.7) * u;
-          clouds += `<g class="sc-cloud" style="animation-delay:${(-rnd() * 20).toFixed(1)}s" opacity="${(overcast ? 0.5 : 0.38) + rnd() * 0.25}"><ellipse cx="${f(cx)}" cy="${f(cy)}" rx="${f(64 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(cx - 22 * s)}" cy="${f(cy - 9 * s)}" rx="${f(34 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(cx + 20 * s)}" cy="${f(cy - 7 * s)}" rx="${f(28 * s)}" ry="${f(11 * s)}" fill="${P.cloud}"/></g>`;
+          const x0 = W * (0.08 + 0.84 * rnd()), cy = textBottom + 26 + (hz - 90 * u - textBottom - 26) * rnd(), s = (0.75 + rnd() * 0.7) * u;
+          const cw = 90 * s, speed = (overcast ? 4.5 : 3) * (0.7 + rnd() * 0.6), D = (W + 2 * cw) / speed;
+          clouds += `<g class="sc-drift" style="transform:translateX(${f(x0)}px);--x0:${f(-cw)}px;--x1:${f(W + cw)}px;animation-duration:${D.toFixed(0)}s;animation-delay:${ph(D, i * 53)}s" opacity="${((overcast ? 0.5 : 0.38) + rnd() * 0.25).toFixed(2)}">` +
+            `<ellipse cx="0" cy="${f(cy)}" rx="${f(64 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(-22 * s)}" cy="${f(cy - 9 * s)}" rx="${f(34 * s)}" ry="${f(13 * s)}" fill="${P.cloud}"/><ellipse cx="${f(20 * s)}" cy="${f(cy - 7 * s)}" rx="${f(28 * s)}" ry="${f(11 * s)}" fill="${P.cloud}"/></g>`;
+        }
+        // 별: 밤·새벽. 흐리면 거의 안 보임. 셋 중 하나는 반짝임
+        let stars = '';
+        if (night || state.activeTheme === 'dawn') {
+          const n = overcast ? 8 : state.activeTheme === 'dawn' ? 16 : 38, top = hz - 70 * u;
+          for (let i = 0; i < n; i++) {
+            const tw = i % 3 === 0;
+            stars += `<circle${tw ? ` class="sc-tw" style="animation-duration:${(2.4 + rnd() * 2.6).toFixed(1)}s;animation-delay:${(-rnd() * 5).toFixed(1)}s"` : ''} cx="${f(W * rnd())}" cy="${f(6 + (top - 6) * Math.pow(rnd(), 1.4))}" r="${(i % 5 ? 0.8 : 1.3) + rnd() * 0.4}" fill="#fff" opacity="${((overcast ? 0.25 : 0.4) + rnd() * 0.45).toFixed(2)}"/>`;
+          }
+        }
+        // 별똥별(맑은 밤) · 비행기 불빛(밤·새벽) · 새 떼(낮·노을·새벽)
+        let movers = '';
+        if (night && !overcast) for (let k = 0; k < 2; k++) {
+          const sx = W * (0.55 + 0.4 * rnd()), sy = 14 + (hz * 0.35) * rnd(), D = 13 + k * 6;
+          movers += `<g class="sc-shoot r-only" style="animation-duration:${D}s;animation-delay:${ph(D, k * 7)}s"><line x1="${f(sx)}" y1="${f(sy)}" x2="${f(sx + 46)}" y2="${f(sy - 26)}" stroke="url(#scTail)" stroke-width="1.6" stroke-linecap="round"/><circle cx="${f(sx)}" cy="${f(sy)}" r="1.5" fill="#fff"/></g>`;
+        }
+        if ((night || state.activeTheme === 'dawn') && type !== 'thunder' && type !== 'fog') {
+          const py = 22 + (hz * 0.28) * rnd(), D = 95;
+          movers += `<g class="sc-fly r-only" style="--x0:-20px;--x1:${W + 20}px;animation-duration:${D}s;animation-delay:${ph(D, 11)}s"><circle cx="0" cy="${f(py)}" r="1.1" fill="#fff" opacity="0.7"/><circle class="sc-blink" cx="2.4" cy="${f(py)}" r="1.4" fill="#ff6a6a"/></g>`;
+        }
+        if ((dayT || dusk) && !['rain', 'snow', 'thunder', 'fog'].includes(type)) {
+          const fy = textBottom + 18 + (hz - textBottom - 90 * u) * 0.35, D = 62, ink = dayT ? '#3d4c6c' : '#2a1b33';
+          const bird = (x, y, d) => `<path class="sc-wing" style="animation-delay:${d}s" d="M${x - 6} ${y} Q${x - 3} ${y - 4} ${x} ${y} Q${x + 3} ${y - 4} ${x + 6} ${y}" fill="none" stroke="${ink}" stroke-width="1.5" stroke-linecap="round" opacity="0.7"/>`;
+          movers += `<g class="sc-flock r-only" style="--x0:-40px;--x1:${W + 40}px;animation-duration:${D}s;animation-delay:${ph(D, 23)}s">${bird(0, fy, 0)}${bird(-16, fy + 9, -0.2)}${bird(-30, fy + 3, -0.35)}</g>`;
         }
         // 먼 산
         let far = `M0 ${hz} `;
@@ -2840,14 +2920,18 @@
           const mid = x > W * 0.3 && x < W * 0.7 ? 0.45 : 1;      // 가운데는 낮게 (해·달 자리)
           far += `L${f(x)} ${f(hz - (i % 2 ? 26 + rnd() * 44 : 8 + rnd() * 18) * u * mid)} `;
         }
-        far += `L${W} ${hz}Z`;
+        far += `L${W + 20} ${hz}Z`;
         // 아파트: 가운데는 비워 해·달이 보이게
-        let towers = '', wins = '';
+        let towers = '', wins = '', nFlick = 0;
         const cluster = (x0, x1) => {
           for (let x = x0; x < x1;) {
             const w = (17 + rnd() * 7) * Math.max(0.9, u), h = (46 + rnd() * 66) * u;
             towers += `<rect x="${f(x)}" y="${f(hz - h)}" width="${f(w)}" height="${f(h + 2)}" rx="2"/>`;
-            for (let yy = 5; yy < h - 8; yy += 9) for (let xx = 3; xx < w - 5; xx += 6) if (rnd() < P.lit) wins += `<rect x="${f(x + xx)}" y="${f(hz - h + yy)}" width="3" height="4" rx="0.8" opacity="${(0.5 + rnd() * 0.45).toFixed(2)}"/>`;
+            for (let yy = 5; yy < h - 8; yy += 9) for (let xx = 3; xx < w - 5; xx += 6) if (rnd() < P.lit) {
+              const fl = !dayT && nFlick < 10 && rnd() < 0.1;
+              if (fl) nFlick++;
+              wins += `<rect${fl ? ` class="sc-flick r-only-anim" style="animation-duration:${(8 + rnd() * 10).toFixed(1)}s;animation-delay:${(-rnd() * 18).toFixed(1)}s"` : ''} x="${f(x + xx)}" y="${f(hz - h + yy)}" width="3" height="4" rx="0.8" opacity="${(0.5 + rnd() * 0.45).toFixed(2)}"/>`;
+            }
             x += w + 5 + rnd() * 11;
           }
         };
@@ -2859,7 +2943,32 @@
         const near = bodyOn ? clamp(1 - (hz - by) / (amp * 1.15), 0.25, 1) : 0.45;
         if (body) for (let i = 0; i < 8; i++) {
           const w = (118 - i * 13) * u * (0.8 + rnd() * 0.4);
-          streaks += `<rect x="${f(bx - w / 2 + (rnd() - 0.5) * 16)}" y="${f(hz + 16 * u + i * 12.5 * u)}" width="${f(Math.max(8, w))}" height="2.2" rx="1.1" fill="${P.streak}" opacity="${((0.55 - i * 0.05) * near * (overcast ? 0.5 : 1)).toFixed(2)}"/>`;
+          streaks += `<rect class="sc-shim" style="animation-duration:${(2.2 + rnd() * 2).toFixed(1)}s;animation-delay:${(-rnd() * 4).toFixed(1)}s" x="${f(bx - w / 2 + (rnd() - 0.5) * 16)}" y="${f(hz + 16 * u + i * 12.5 * u)}" width="${f(Math.max(8, w))}" height="2.2" rx="1.1" fill="${P.streak}" opacity="${((0.55 - i * 0.05) * near * (overcast ? 0.5 : 1)).toFixed(2)}"/>`;
+        }
+        let water = '';
+        if (dayT && bodyOn && !overcast) for (let i = 0; i < 7; i++) {
+          const x = bx + (rnd() - 0.5) * 120 * u, y = hz + 14 * u + rnd() * 70 * u;
+          water += `<path class="sc-spark r-only" style="animation-delay:${(-rnd() * 3).toFixed(1)}s" d="M${f(x)} ${f(y - 3)}L${f(x + 0.8)} ${f(y - 0.8)}L${f(x + 3)} ${f(y)}L${f(x + 0.8)} ${f(y + 0.8)}L${f(x)} ${f(y + 3)}L${f(x - 0.8)} ${f(y + 0.8)}L${f(x - 3)} ${f(y)}L${f(x - 0.8)} ${f(y - 0.8)}Z" fill="#fff"/>`;
+        }
+        if (type === 'rain' || type === 'thunder') for (let i = 0; i < 9; i++) {
+          const x = W * (0.05 + 0.9 * rnd()), y = hz + 10 * u + rnd() * 80 * u;
+          water += `<ellipse class="sc-ripple" style="animation-duration:${(1.3 + rnd() * 0.9).toFixed(2)}s;animation-delay:${(-rnd() * 2).toFixed(2)}s" cx="${f(x)}" cy="${f(y)}" rx="9" ry="2.2" fill="none" stroke="${P.streak}" stroke-width="1"/>`;
+        }
+        // 천둥: 하늘이 번쩍이고 번개
+        let storm = '';
+        if (type === 'thunder') {
+          const lx = W * (0.25 + 0.5 * rnd()), ly = textBottom + 20;
+          let d = `M${f(lx)} ${f(ly)}`, x = lx, y = ly;
+          while (y < hz - 40 * u) { x += (rnd() - 0.5) * 26; y += 14 + rnd() * 16; d += ` L${f(x)} ${f(y)}`; }
+          storm = `<rect class="sc-flash r-only" x="-20" y="-20" width="${W + 40}" height="${hz + 20}" fill="#fff"/><path class="sc-flash r-only" d="${d}" fill="none" stroke="#fff6cf" stroke-width="2.2" stroke-linejoin="round"/>`;
+        }
+        // 안개: 두 겹이 천천히 흐름
+        let fog = '';
+        if (type === 'fog') {
+          const fc = dayT ? '#fff' : '#b9c2da';
+          fog = `<rect y="${f(hz - 150 * u)}" width="${W}" height="${f(210 * u)}" fill="${fc}" opacity="0.18"/>` +
+            `<ellipse class="sc-fogband" cx="${f(W * 0.35)}" cy="${f(hz - 30 * u)}" rx="${f(W * 0.6)}" ry="${f(26 * u)}" fill="${fc}" opacity="0.22"/>` +
+            `<ellipse class="sc-fogband" style="animation-delay:-9s;animation-duration:26s" cx="${f(W * 0.7)}" cy="${f(hz + 10 * u)}" rx="${f(W * 0.55)}" ry="${f(20 * u)}" fill="${fc}" opacity="0.2"/>`;
         }
         // 비·눈
         let fall = '';
@@ -2873,22 +2982,55 @@
           <defs>
             <linearGradient id="scTint" x1="0" y1="0" x2="0" y2="1">${P.tint.map(([c, o, a]) => `<stop offset="${o}" stop-color="${c}" stop-opacity="${a}"/>`).join('')}</linearGradient>
             <radialGradient id="scGlow"><stop offset="0" stop-color="#fff4d6" stop-opacity="0.9"/><stop offset="0.3" stop-color="${P.glow}" stop-opacity="0.5"/><stop offset="1" stop-color="${P.glow}" stop-opacity="0"/></radialGradient>
+            <linearGradient id="scTail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
             <linearGradient id="scLake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.lake[0]}"/><stop offset="0.3" stop-color="${P.lake[1]}"/><stop offset="1" stop-color="${P.end}"/></linearGradient>
           </defs>
-          <rect width="${W}" height="${hz + 2}" fill="url(#scTint)"/>
-          <g opacity="${dimBody}">${body}</g>
-          ${clouds}
-          <path d="${far}" fill="${P.far}" opacity="0.85"/>
-          <g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g>
-          <g fill="${P.tree}">${trees}</g>
-          <rect y="${hz}" width="${W}" height="${H - hz}" fill="url(#scLake)"/>
-          <g transform="translate(0 ${2 * hz}) scale(1 -1)" opacity="0.22"><g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g></g>
-          ${streaks}
-          <rect y="${hz - 1}" width="${W}" height="3" fill="${P.tree}"/>
-          ${type === 'fog' ? `<rect y="${f(hz - 150 * u)}" width="${W}" height="${f(210 * u)}" fill="${state.activeTheme === 'day' ? '#fff' : '#b9c2da'}" opacity="0.22"/>` : ''}
+          <rect x="-20" y="-20" width="${W + 40}" height="${hz + 22}" fill="url(#scTint)"/>
+          <g class="px" style="--k:0.3">${stars}<g opacity="${dimBody}">${body}</g>${movers}</g>
+          ${storm}
+          <g class="px" style="--k:0.55">${clouds}</g>
+          <g class="px" style="--k:0.7"><path d="M-20 ${hz} ${far.slice(far.indexOf('L'))}" fill="${P.far}" opacity="0.85"/></g>
+          <g class="px" style="--k:1">
+            <g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g>
+            <g fill="${P.tree}">${trees}</g>
+            <rect x="-20" y="${hz}" width="${W + 40}" height="${H - hz + 20}" fill="url(#scLake)"/>
+            <g transform="translate(0 ${2 * hz}) scale(1 -1)" opacity="0.22"><g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g></g>
+            ${streaks}${water}
+            <rect x="-20" y="${hz - 1}" width="${W + 40}" height="3" fill="${P.tree}"/>
+          </g>
+          ${fog}
           ${fall}
         </svg>`;
       }
+
+      /** 휴대폰을 기울이면 풍경의 먼 층은 조금, 가까운 층은 많이 움직임 (움직임 '풍부'·요약 화면에서만) */
+      const Tilt = (() => {
+        let on = false, raf = null, b0 = null, g0 = null, tx = 0, ty = 0, gx = 0, gy = 0;
+        function onOri(e) {
+          if (e.beta == null || e.gamma == null) return;
+          if (b0 == null) { b0 = e.beta; g0 = e.gamma; }
+          b0 += (e.beta - b0) * 0.004; g0 += (e.gamma - g0) * 0.004;      // 들고 있는 자세로 천천히 영점
+          gx = -clamp((e.gamma - g0) / 18, -1, 1) * 10;
+          gy = -clamp((e.beta - b0) / 18, -1, 1) * 6;
+          if (!raf) raf = requestAnimationFrame(step);
+        }
+        function step() {
+          raf = null;
+          tx += (gx - tx) * 0.14; ty += (gy - ty) * 0.14;
+          els.moodScene.style.setProperty('--tx', `${tx.toFixed(2)}px`);
+          els.moodScene.style.setProperty('--ty', `${ty.toFixed(2)}px`);
+          if (Math.abs(gx - tx) > 0.05 || Math.abs(gy - ty) > 0.05) raf = requestAnimationFrame(step);
+        }
+        function sync() {
+          const want = !!window.DeviceOrientationEvent && !document.hidden && state.settings.motionMode === 'rich' && !prefersReducedMotion &&
+            (state.settings.moodStyle || 'scene') === 'scene' && typeof Pager !== 'undefined' && Pager.cur === 0;
+          if (want === on) return;
+          on = want;
+          if (on) window.addEventListener('deviceorientation', onOri, { passive: true });
+          else { window.removeEventListener('deviceorientation', onOri); b0 = g0 = null; gx = gy = 0; if (!raf) raf = requestAnimationFrame(step); }
+        }
+        return { sync };
+      })();
 
       /** 날씨 캐릭터: 추천 옷차림을 입고, 필요하면 우산·마스크. kind: long | puffer | coat | jacket | sleeve | tee */
       function buddySvg(kind, umbrella, mask) {
@@ -2916,7 +3058,7 @@
         const armR = umbrella
           ? (kind === 'tee' ? `<rect x="154" y="126" width="24" height="30" rx="12" fill="${C}" transform="rotate(-34 166 141)"/><rect x="170" y="112" width="18" height="40" rx="9" fill="${SKIN}" transform="rotate(-150 179 132)"/>` : `<rect x="152" y="96" width="26" height="62" rx="13" fill="${C}" transform="rotate(-158 165 127)"/>`) + `<circle cx="184" cy="100" r="11" fill="${cold ? '#f3f0ea' : SKIN}"/>`
           : (kind === 'tee' ? `<rect x="154" y="128" width="24" height="34" rx="12" fill="${C}" transform="rotate(-14 166 145)"/><rect x="164" y="152" width="18" height="46" rx="9" fill="${SKIN}" transform="rotate(-10 173 175)"/>` : `<rect x="154" y="128" width="26" height="70" rx="13" fill="${C}" transform="rotate(-12 167 163)"/><circle cx="174" cy="202" r="11" fill="${cold ? '#f3f0ea' : SKIN}"/>`);
-        arms = armL + armR;
+        arms = armL + (umbrella ? '' : `<g class="b-armr">${armR}</g>`);
         if (cold || kind === 'coat') neck = `<path d="M70 116q40 22 80 0v-11H70z" fill="#e8c26a"/>${kind === 'coat' ? '<rect x="126" y="118" width="16" height="40" rx="6" fill="#e8c26a"/>' : ''}`;
         // 머리
         if (cold) hat = `<path d="M66 66a44 44 0 0 1 88 0q-44-16-88 0z" fill="#e76f6f"/><rect x="64" y="60" width="92" height="12" rx="6" fill="#f3f0ea"/><circle cx="110" cy="24" r="9" fill="#f3f0ea"/>`;
@@ -2928,11 +3070,18 @@
         const umb = umbrella ? `<path d="M96 34Q166-42 236 34Q218 22 201 34Q184 22 166 34Q148 22 131 34Q114 22 96 34Z" fill="#ff8f6b"/><path d="M166 -6v3" stroke="#d96a48" stroke-width="4" stroke-linecap="round"/><path d="M166 32V112" stroke="#8a93a8" stroke-width="3.5" stroke-linecap="round"/>` : '';
         return `<svg viewBox="0 ${umbrella ? -14 : 8} 250 ${umbrella ? 272 : 250}" role="img">
           <ellipse cx="110" cy="248" rx="62" ry="8" fill="#000" opacity="0.22"/>
-          <g class="b-body">${legs}${umb}${torso}${arms}${neck}${face}</g>
+          <g class="b-body">${legs}${torso}${arms}${umbrella ? `<g class="b-umb">${umb}${armR}</g>` : ''}${neck}${face}</g>
         </svg>`;
       }
-      function renderMoodBuddy(li, amNext, am, amOk, aqiBad) {
-        if ((state.settings.moodStyle || 'scene') !== 'buddy') { els.buddyFig.innerHTML = ''; return; }
+      let buddyLines = [], buddyIdx = 0, buddyKey = '';
+      function setBuddyLine(i, animate) {
+        if (!buddyLines.length) return;
+        buddyIdx = ((i % buddyLines.length) + buddyLines.length) % buddyLines.length;
+        els.buddySay.textContent = buddyLines[buddyIdx];
+        if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
+      }
+      function renderMoodBuddy(li, amNext, am, amOk, aqiBad, tips = [], nowMin = 0) {
+        if ((state.settings.moodStyle || 'scene') !== 'buddy') { els.buddyFig.innerHTML = ''; buddyKey = ''; return; }
         const feel = li.outfit.feel;
         const demo = MOOD_DEMO.buddy;
         const kind = demo.length ? demo[0] : feel <= -5 ? 'long' : feel <= 0 ? 'puffer' : feel <= 5 ? 'coat' : feel <= 12 ? 'jacket' : feel <= 20 ? 'sleeve' : 'tee';
@@ -2947,8 +3096,18 @@
         else if (li.commute.level === 'mid') say = `${when}${wear}. 내일은 우산도!`;
         else say = `${when}${wear}!`;
         if (aqiBad && say.length < 26) say += ' 마스크도요.';
-        els.buddySay.textContent = say;
+        // 말풍선은 몇 마디를 돌아가며: 핵심 한마디 → 브리핑 → 인사
+        const h = nowMin / 60;
+        const hi = h < 5 ? '아직 새벽이에요. 조금 더 자요' : h < 11 ? '좋은 아침이에요!' : h < 17 ? '오늘도 힘내요!' : h < 22 ? '오늘 하루 수고했어요!' : '푹 자요, 내일 봐요!';
+        const lines = [say, ...tips.filter(x => x && x.length <= 30).map(x => `${x}.`.replace(/\.\.$/, '.')), hi];
+        const key = lines.join('|') + kind + umbToday;
+        if (key !== buddyKey) { buddyKey = key; buddyLines = lines; setBuddyLine(0, false); }
       }
+      // 저절로 다음 마디 (요약 화면이 보이고 캐릭터 모습일 때만)
+      setInterval(() => {
+        if (document.hidden || buddyLines.length < 2 || state.settings.motionMode === 'off' || (state.settings.moodStyle || 'scene') !== 'buddy' || typeof Pager === 'undefined' || Pager.cur !== 0) return;
+        setBuddyLine(buddyIdx + 1, true);
+      }, 7000);
 
       let moodKey = '';
       function renderMood(force = false) {
@@ -2998,7 +3157,7 @@
         els.moodStamp.textContent = old ? `${stamp} 기준` : `${stamp} 갱신`;
         els.moodStamp.classList.toggle('stale', !!old);
         const aqi = getAqiGrade(day.pm25, day.pm10);
-        renderMoodBuddy(li, amNext, am, amOk, !!(aqi && aqi.level >= 3));
+        renderMoodBuddy(li, amNext, am, amOk, !!(aqi && aqi.level >= 3), Array.isArray(tips) ? tips : [tips], nowMin);
         renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
       }
 
@@ -4747,6 +4906,11 @@
       })();
       els.skyWidget.addEventListener('click', (e) => { e.stopPropagation(); triggerHaptic(6); SkySheet.open(); });
       els.moodSun.addEventListener('click', () => { triggerHaptic(6); SkySheet.open(); });
+      els.buddyFig.addEventListener('click', () => {
+        triggerHaptic(8);
+        if (state.settings.motionMode !== 'off') { els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop'); }
+        setBuddyLine(buddyIdx + 1, true);
+      });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
@@ -4885,6 +5049,7 @@
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) resetPtr();
         particleEngine.setPaused(document.hidden || Pager.cur === 2);
+        Tilt.sync();
       });
       function slideCards(dir) {
         if (state.settings.motionMode === 'off') return;
@@ -4928,7 +5093,18 @@
           mapNav.querySelectorAll('[data-go]').forEach(b => b.classList.toggle('active', Number(b.dataset.go) === cur));
         }
         function playMoodIn() {
+          Tilt.sync();
           if (still()) return;
+          const el = els.moodTemp, target = parseInt(el.textContent, 10);
+          if (Number.isFinite(target) && state.settings.motionMode === 'rich') {
+            const from = target - 6, t0 = performance.now();
+            const tick = (t) => {
+              const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3);
+              el.textContent = `${Math.round(from + (target - from) * e)}°`;
+              if (k < 1) requestAnimationFrame(tick);
+            };
+            requestAnimationFrame(tick);
+          }
           pages[0].classList.remove('enter'); void pages[0].offsetWidth; pages[0].classList.add('enter');
         }
         function go(i, opt = {}) {
@@ -4953,6 +5129,7 @@
           if (cur === 0) { renderMood(true); playMoodIn(); }
           if (cur === LAST) Radar.enter(); else if (prev === LAST) Radar.leave();
           particleEngine.setPaused(cur === LAST || document.hidden);
+          Tilt.sync();
         }
 
         // ---- 손가락을 따라 움직이는 넘기기 ----
@@ -5408,7 +5585,7 @@
       els.moodStyleSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.moodStyle = b.dataset.val;
-        saveAppState(); syncSettingsUI(); renderMood(true);
+        saveAppState(); syncSettingsUI(); renderMood(true); Tilt.sync();
       });
       els.startSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
