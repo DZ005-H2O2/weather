@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.0a1f69c1.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.51dacf32.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.0a1f69c1.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.51dacf32.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -63,6 +63,9 @@
       --wind-fill: color-mix(in srgb, var(--wind) 12%, transparent);
       --indoor: #e9c88f;
       --pres: #b9a6ff;
+      --m1: #5fd6b0;
+      --m2: #ffab66;
+      --m3: #c9a0ff;
       --pres-drop: #ff8a80;
       --band: rgba(233, 200, 143, 0.07);
       --band-line: rgba(233, 200, 143, 0.30);
@@ -138,6 +141,9 @@
       --hum: #23977f;
       --indoor: #b4842f;
       --pres: #6f58c9;
+      --m1: #0f9d78;
+      --m2: #d9731c;
+      --m3: #8a4fd0;
       --pres-drop: #d6453d;
       --band: rgba(180, 132, 47, 0.08);
       --band-line: rgba(180, 132, 47, 0.32);
@@ -432,7 +438,7 @@
     }
     .seg-mini button.active { background: var(--surface-3); color: var(--text-1); }
 
-    .tabs-right { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; font-size: 11px; color: var(--text-3); }
+    .tabs-right { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; padding-left: 8px; font-size: 11px; color: var(--text-3); }
     .legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
     .legend-dot { width: 7px; height: 7px; border-radius: 50%; }
     .legend-dash { width: 12px; height: 0; border-top: 2px dashed currentColor; }
@@ -766,6 +772,23 @@
     .snow-flake { fill: var(--text-1); animation: snowFall 4s linear infinite; }
     @keyframes snowFall { from { transform: translate(0, 0); opacity: 0; } 10% { opacity: 0.9; } 30% { transform: translate(2px, calc(var(--fall) * 0.3)); } 60% { transform: translate(-2px, calc(var(--fall) * 0.6)); } 90% { opacity: 0.9; } to { transform: translate(1px, var(--fall)); opacity: 0; } }
     @keyframes rainStreak { from { transform: translate(0, 0); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } to { transform: translate(-4px, var(--fall)); opacity: 0; } }
+    /* 일기도 시트 */
+    .radar-sheet { height: 88dvh; max-height: 88dvh; }
+    .radar-sheet a.mini-action-btn { text-decoration: none; display: inline-flex; align-items: center; }
+    .radar-layers { display: flex; gap: 6px; flex-shrink: 0; overflow-x: auto; scrollbar-width: none; }
+    .radar-layers::-webkit-scrollbar { display: none; }
+    .radar-layers .preset-chip { flex: 1; white-space: nowrap; }
+    .radar-frame { flex: 1; min-height: 0; position: relative; border-radius: 14px; overflow: hidden; background: var(--surface-2); }
+    .radar-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
+    .radar-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; padding: 0 20px; }
+    .radar-msg span { font-size: 11.5px; font-weight: 500; color: var(--text-3); }
+    /* 모델 비교 */
+    .model-chip { border: 1px solid var(--card-border); background: transparent; color: var(--text-2); font: inherit; font-size: 10.5px; font-weight: 600; height: 22px; padding: 0 8px; border-radius: 11px; cursor: pointer; white-space: nowrap; flex-shrink: 0; transition: background 0.15s ease, transform 0.12s ease; }
+    .model-chip.on { background: var(--surface-3); color: var(--text-1); border-color: transparent; }
+    .model-chip:active { transform: scale(0.95); }
+    .model-legend { gap: 3px; font-weight: 700; font-size: 10.5px; }
+    .model-sep { color: var(--text-3); font-weight: 400; }
+    .model-spread { font-size: 10.5px; font-weight: 700; color: var(--aqi-bad); white-space: nowrap; }
     /* 해·지구·달 시트 */
     .sky-widget { cursor: pointer; border-radius: 10px; transition: transform 0.12s ease; }
     .sky-widget:active { transform: scale(0.95); }
@@ -936,6 +959,9 @@
       </div>
       <div class="header-actions">
         <button class="compare-pill" id="compareBadgeBtn" type="button" title="비교 도시 변경"><span id="compareBadgeTxt">비교</span></button>
+        <button class="icon-btn" id="openRadarBtn" type="button" title="일기도 · 레이더" aria-label="일기도 · 레이더">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M9 4.5 3.5 6.5v13L9 17.5l6 2 5.5-2v-13L15 6.5z"/><path d="M9 4.5v13M15 6.5v13"/></svg>
+        </button>
         <button class="icon-btn" id="openSettingsBtn" type="button" title="설정" aria-label="설정">
           <svg class="ico" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>
         </button>
@@ -1045,7 +1071,7 @@
       <div class="chart-panel hum-panel" id="humPanel">
         <div class="panel-header">
           <div class="seg-mini" id="bottomSeg" role="tablist" aria-label="아래 차트">
-            <button type="button" data-kind="hum" role="tab">습도</button><button type="button" data-kind="pres" role="tab">기압</button>
+            <button type="button" data-kind="hum" role="tab">습도</button><button type="button" data-kind="pres" role="tab">기압</button><button type="button" data-kind="wind" role="tab">바람</button>
           </div>
           <div class="panel-legend" id="humLegend"></div>
         </div>
@@ -1092,6 +1118,24 @@
             <div class="preset-chips" id="presetChips"></div>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 일기도 · 레이더 시트 (지도는 열 때만 불러옴) -->
+    <div class="sheet-backdrop" id="radarBackdrop" aria-hidden="true" inert>
+      <div class="bottom-sheet radar-sheet" role="dialog" aria-label="일기도 · 레이더">
+        <div class="sheet-grab"><div class="sheet-handle"></div></div>
+        <div class="sheet-header">
+          <span class="sheet-title">일기도 · 레이더</span>
+          <div class="sky-head-btns">
+            <a class="mini-action-btn" id="radarExt" href="https://www.windy.com/" target="_blank" rel="noopener">Windy에서 열기</a>
+            <button class="icon-btn" id="closeRadarBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          </div>
+        </div>
+        <div class="radar-layers" id="radarLayers" role="tablist" aria-label="지도 레이어">
+          <button class="preset-chip" data-ov="rain" type="button" role="tab">비·레이더</button><button class="preset-chip" data-ov="wind" type="button" role="tab">바람</button><button class="preset-chip" data-ov="pressure" type="button" role="tab">기압</button><button class="preset-chip" data-ov="clouds" type="button" role="tab">구름</button>
+        </div>
+        <div class="radar-frame" id="radarFrame"></div>
       </div>
     </div>
 
@@ -1266,10 +1310,10 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.37';
+      const APP_VERSION = 'v3.38';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
-      const CACHE_PREFIX = 'kr_weather_pro_cache_v6_';
+      const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
       const X_PAD = 16;
       const WEEKDAYS_KO = ['일', '월', '화', '수', '목', '금', '토'];
       const FRESH_MS = 10 * 60 * 1000;
@@ -1313,7 +1357,9 @@
         dynamicHumidityScale: true,
         commuteAm: 8,              // 출근 시각 (5~11시): 아침 기온 · 옷차림 · 우산 기준
         commutePm: 18,             // 퇴근 시각 (15~22시)
-        bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) — 차트 위 탭으로 바꿈
+        bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
+        modelCompare: false,       // 7일 차트에 ECMWF·GFS·JMA 기온 겹쳐 보기 (켰을 때만 추가로 받아 옴)
+        radarLayer: 'rain',        // 일기도 시트에서 마지막으로 본 레이어        // 아래 차트: 'hum'(습도) | 'pres'(기압) — 차트 위 탭으로 바꿈
         showRainOnTemp: true,
         showDustHaze: false,       // 기온 차트 위쪽에 시간별 미세먼지 안개(옵션)      // 기온 차트(시간 흐름) 바닥에 시간별 강수 막대 + 많이 오면 비 내리는 효과
         showZeroLine: true,
@@ -2054,7 +2100,7 @@
         const forecastUrl =
           `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
           `&daily=weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,wind_speed_10m_max,wind_direction_10m_dominant,sunrise,sunset,uv_index_max` +
-          `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,uv_index,pressure_msl` +
+          `&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,precipitation_probability,precipitation,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,uv_index,pressure_msl` +
           `&minutely_15=precipitation,weather_code&forecast_minutely_15=16` +
           `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
           `&wind_speed_unit=ms&timezone=auto&past_days=1&forecast_days=${clamp(futureDays() + 1, 2, 16)}`;
@@ -2104,6 +2150,7 @@
               precip: r1(at('precipitation', i, 0)),
               wind: r1(at('wind_speed_10m', i, 0)),
               wdir: H.wind_direction_10m && H.wind_direction_10m[i] != null ? Number(H.wind_direction_10m[i]) : null,
+              gust: H.wind_gusts_10m && H.wind_gusts_10m[i] != null ? r1(Number(H.wind_gusts_10m[i])) : null,
               code: at('weather_code', i, 0),
               uv: H.uv_index && H.uv_index[i] != null ? r1(Number(H.uv_index[i])) : null,
               pres: H.pressure_msl && H.pressure_msl[i] != null ? r1(Number(H.pressure_msl[i])) : null,
@@ -2713,7 +2760,31 @@
           ];
           const cmp = state.compareCityId ? getCityById(state.compareCityId) : null;
           if (v && v.cmpDays && cmp) items.push(`<span class="legend-item" style="color:var(--compare)"><span class="legend-dash"></span>${esc(cmp.name)}</span>`);
-          els.tabsRight.innerHTML = items.join('');
+          // 모델 비교: 켜면 범례가 모델 이름으로 바뀜
+          ensureModels();
+          const on = !!state.settings.modelCompare, md = modelsNow();
+          const chip = `<button type="button" class="model-chip${on ? ' on' : ''}" data-models aria-pressed="${on}" title="ECMWF · GFS · JMA 예보 겹쳐 보기">${on ? '모델' : '모델 비교'}</button>`;
+          if (on) {
+            const names = md ? MODELS.filter(m => md.byModel[m.id]).map(m => `<span class="model-name" style="color:${m.c}">${m.name}</span>`).join('<span class="model-sep">·</span>')
+              : `<span class="legend-item">${modelsBusy ? '모델 불러오는 중…' : navigator.onLine === false ? '오프라인' : '모델 자료 없음'}</span>`;
+            // 편차: 선택한 날 기준. '선택 따라가기'가 꺼져 있으면(선택이 늘 오늘) 앞으로 가장 벌어지는 날을 요일과 함께
+            let sp = null, spDay = '';
+            if (md && v) {
+              if (state.settings.followSelection) sp = modelSpread(v.days[state.selectedIndex].date);
+              else v.days.forEach((d, i) => {
+                const x = i >= v.todayIdx ? modelSpread(d.date) : null;
+                if (x != null && (sp == null || x > sp + 0.05)) { sp = x; spDay = i === v.todayIdx ? '오늘' : i === v.todayIdx + 1 ? '내일' : WEEKDAYS_KO[new Date(Number(d.date.slice(0, 4)), Number(d.date.slice(5, 7)) - 1, Number(d.date.slice(8, 10))).getDay()]; }
+              });
+            }
+            const half = sp != null && sp >= 3 ? sp / 2 : null;
+            const num = half == null ? '' : `±${half.toFixed(half >= 9.5 || Math.abs(half - Math.round(half)) < 0.05 ? 0 : 1)}°`;
+            const build = (txt) => `<span class="legend-item model-legend">${names}</span>${half == null ? '' : `<span class="model-spread tnum" title="모델 간 최고·최저기온 차이의 절반">${txt}</span>`}${chip}`;
+            els.tabsRight.innerHTML = build(`${spDay ? spDay + ' ' : ''}편차 ${num}`);
+            if (half != null && els.tabsRight.scrollWidth > els.tabsRight.clientWidth + 1) els.tabsRight.innerHTML = build(`${spDay ? spDay + ' ' : ''}${num}`);   // 좁으면 '편차' 생략
+          } else {
+            els.tabsRight.innerHTML = items.join('') + chip;
+            if (els.tabsRight.scrollWidth > els.tabsRight.clientWidth + 1) els.tabsRight.innerHTML = items.slice(1).join('') + chip;   // 좁으면 첫 범례 생략
+          }
         } else {
           const p = parseDateParts(v.days[hIdx()].date);
           const dateLabel = `<span class="stepper-label tnum">오늘 ${p.m}/${p.d} (${p.weekday})</span>`;
@@ -2843,6 +2914,73 @@
           <text x="${W - 3}" y="${(zeroY - 4).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="600" fill="var(--freeze)" opacity="0.85" class="svg-label tnum">0°</text>`;
       }
 
+      // ---- 예보 모델 비교 (켰을 때만 받아 옴) ----
+      const MODELS = [
+        { id: 'ecmwf_ifs025', name: 'ECMWF', c: 'var(--m1)' },
+        { id: 'gfs_seamless', name: 'GFS', c: 'var(--m2)' },
+        { id: 'jma_seamless', name: 'JMA', c: 'var(--m3)' }
+      ];
+      async function fetchModels(city, fdays) {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${city.lat}&longitude=${city.lon}` +
+          `&hourly=temperature_2m&models=${MODELS.map(m => m.id).join(',')}&timezone=auto&past_days=1&forecast_days=${clamp(fdays + 1, 2, 16)}`;
+        const ctrl = new AbortController(), timer = setTimeout(() => ctrl.abort(), 10000);
+        try {
+          const res = await fetch(url, { signal: ctrl.signal });
+          if (!res.ok) throw new Error(`Models HTTP ${res.status}`);
+          const H = (await res.json()).hourly || {};
+          const byModel = {};
+          MODELS.forEach(m => {
+            const arr = H[`temperature_2m_${m.id}`];
+            if (!Array.isArray(arr)) return;
+            const days = {};
+            (H.time || []).forEach((iso, i) => {
+              if (arr[i] == null) return;
+              (days[iso.slice(0, 10)] = days[iso.slice(0, 10)] || []).push({ hour: Number(iso.slice(11, 13)), temp: Number(arr[i]) });
+            });
+            if (Object.keys(days).length) byModel[m.id] = days;
+          });
+          if (!Object.keys(byModel).length) throw new Error('Models: empty');
+          return { cityId: city.id, fetchedAt: Date.now(), fdays, byModel };
+        } finally { clearTimeout(timer); }
+      }
+      let modelsBusy = null, modelsFailAt = 0;
+      /** 지금 도시의 모델 자료 (없거나 꺼져 있으면 null) */
+      const modelsNow = () => (state.settings.modelCompare && state.models && state.models.cityId === state.activeCityId ? state.models : null);
+      function ensureModels() {
+        if (!state.settings.modelCompare || !state.view) return;
+        const id = state.activeCityId, need = futureDays();
+        const good = (p) => p && p.cityId === id && isFresh(p) && p.fdays >= need;
+        if (good(state.models)) return;
+        const cached = getCache(`models_${id}`);
+        if (good(cached)) { state.models = cached; return; }
+        if (cached && cached.cityId === id && !modelsNow()) state.models = cached;      // 새로 받는 동안 예전 것
+        if (modelsBusy === id || Date.now() - modelsFailAt < 60000 || navigator.onLine === false) return;
+        modelsBusy = id;
+        fetchModels(getCityById(id), need).then(p => {
+          setCache(`models_${id}`, p);
+          if (state.activeCityId !== id) return;
+          state.models = p;
+          if (state.settings.modelCompare && state.view) { state.prevTempGeom = null; renderTabs(); renderCharts(false); }
+        }).catch(() => {
+          modelsFailAt = Date.now();
+          if (state.settings.modelCompare) showToast('모델 비교 자료를 받지 못했어요');
+        }).finally(() => { modelsBusy = null; if (state.view) renderTabs(); });
+      }
+      /** 모델별 그 날 최고·최저 (자료가 12시간 이상 있을 때만) */
+      function modelDay(m, date) {
+        const md = modelsNow(), hs = md && md.byModel[m.id] && md.byModel[m.id][date];
+        if (!hs || hs.length < 12) return null;
+        const ts = hs.map(h => h.temp);
+        return { max: Math.max(...ts), min: Math.min(...ts) };
+      }
+      /** 선택한 날의 모델 간 최대 차이(°) */
+      function modelSpread(date) {
+        const ds = MODELS.map(m => modelDay(m, date)).filter(Boolean);
+        if (ds.length < 2) return null;
+        const rng = (k) => Math.max(...ds.map(d => d[k])) - Math.min(...ds.map(d => d[k]));
+        return Math.max(rng('max'), rng('min'));
+      }
+
       // ---- 8일 · 기온 ----
       function computeTempGeom() {
         const v = state.view, days = v.days;
@@ -2854,6 +2992,8 @@
         if (state.settings.showApparentCurve) days.forEach(d => all.push(d.appMax, d.appMin));
         if (state.settings.showDewCurve) days.forEach(d => all.push(d.dew));
         if (v.cmpDays) v.cmpDays.forEach(d => { if (d) all.push(d.max, d.min); });
+        const mDays = modelsNow() ? MODELS.map(m => ({ m, ds: days.map((d, i) => (i >= v.todayIdx ? modelDay(m, d.date) : null)) })).filter(x => x.ds.some(Boolean)) : [];
+        mDays.forEach(x => x.ds.forEach(d => { if (d) all.push(d.max, d.min); }));
         const rawMax = Math.max(...all), rawMin = Math.min(...all);
         const span = Math.max(4, rawMax - rawMin);
         const yMax = rawMax + span * 0.08, yMin = rawMin - span * 0.08;
@@ -2865,12 +3005,17 @@
           appMaxYs: days.map(d => yOf(d.appMax)), appMinYs: days.map(d => yOf(d.appMin)),
           dewYs: days.map(d => yOf(d.dew)),
           cmpMaxYs: v.cmpDays ? v.cmpDays.map(d => (d ? yOf(d.max) : null)) : null,
-          cmpMinYs: v.cmpDays ? v.cmpDays.map(d => (d ? yOf(d.min) : null)) : null
+          cmpMinYs: v.cmpDays ? v.cmpDays.map(d => (d ? yOf(d.min) : null)) : null,
+          modelPaths: mDays.flatMap(({ m, ds }) => ['max', 'min'].map(k => {
+            const pts = ds.map((d, i) => (d ? { x: xs[i], y: yOf(d[k]) } : null)).filter(Boolean);
+            return pts.length > 1 ? { c: m.c, d: fullPath(pts) } : null;
+          })).filter(Boolean)
         };
       }
 
       function drawWeekTemp(g, guideX, prog = 1) {
         const { W, H, xs, maxYs, minYs, appMaxYs, appMinYs, dewYs, cmpMaxYs, cmpMinYs, zeroY } = g;
+        const modelSvg = (g.modelPaths || []).map(mp => `<path d="${mp.d}" fill="none" stroke="${mp.c}" stroke-width="1.2" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.9"/>`).join('');
         const v = state.view, days = v.days, n = days.length, last = n - 1, t = v.todayIdx;
         const maxPts = xs.map((x, i) => ({ x, y: maxYs[i] }));
         const minPts = xs.map((x, i) => ({ x, y: minYs[i] }));
@@ -2888,6 +3033,7 @@
           aux += `<path d="${fullPath(ptsOf(xs, cmpMaxYs))}" fill="none" stroke="var(--compare)" stroke-width="1.5" stroke-dasharray="5 3" opacity="0.8"/>`;
           aux += `<path d="${fullPath(ptsOf(xs, cmpMinYs))}" fill="none" stroke="var(--compare)" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.6"/>`;
         }
+        aux += modelSvg;
 
         const smart = state.settings.smartLabels;
         const marks = days.map((d, i) => {
@@ -2947,6 +3093,9 @@
           if (state.settings.showDewCurve) vals.push(h.dew);
         }));
         if (cmpHourly) days.forEach(d => (cmpHourly[d.date] || []).forEach(h => vals.push(h.temp)));
+        const md = modelsNow();
+        const mHours = md ? MODELS.map(m => ({ m, hs: days.flatMap((d, i) => (i >= v.todayIdx && md.byModel[m.id] && md.byModel[m.id][d.date] || []).map(h => ({ i, hour: h.hour, temp: h.temp }))) })).filter(x => x.hs.length > 1) : [];
+        mHours.forEach(x => x.hs.forEach(h => vals.push(h.temp)));
         const rawMax = Math.max(...vals), rawMin = Math.min(...vals);
         const span = Math.max(4, rawMax - rawMin);
         const yMax = rawMax + span * 0.08, yMin = rawMin - span * 0.08;
@@ -2984,6 +3133,7 @@
         }
         return {
           flow: true, W, H, topPad, plotH, rainH, xs: getXCoords(W, n), cw, pts, pastEnd, farStart, cmpPts, marks, nowPt,
+          modelPaths: mHours.map(({ m, hs }) => ({ c: m.c, d: fullPath(hs.map(h => ({ x: xAt(h.i, h.hour), y: yOf(h.temp) }))) })),
           zeroY: (0 >= yMin && 0 <= yMax) ? yOf(0) : null
         };
       }
@@ -3028,6 +3178,7 @@
         if (state.settings.showApparentCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.ay })))}" fill="none" stroke="var(--apparent)" stroke-width="1.1" stroke-dasharray="2 3"/>`;
         if (state.settings.showDewCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.dy })))}" fill="none" stroke="var(--dew)" stroke-width="1.1" stroke-dasharray="1 3" stroke-linecap="round"/>`;
         if (cmpPts && cmpPts.length > 1) aux += `<path d="${fullPath(cmpPts)}" fill="none" stroke="var(--compare)" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.75"/>`;
+        aux += (g.modelPaths || []).map(mp => `<path d="${mp.d}" fill="none" stroke="${mp.c}" stroke-width="1.15" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.9"/>`).join('');
 
         const smart = state.settings.smartLabels;
         const freezeOn = state.settings.showZeroLine;
@@ -3409,7 +3560,102 @@
         return null;
       }
 
-      const bottomKind = () => (state.settings.bottomPanel === 'pres' ? 'pres' : 'hum');
+      const bottomKind = () => (['pres', 'wind'].includes(state.settings.bottomPanel) ? state.settings.bottomPanel : 'hum');
+      // ---- 아래 차트: 바람 (풍속 곡선 + 돌풍 + 풍향 화살표) ----
+      const ARROW_D = 'M0 -5 L3.3 3.6 L0 2 L-3.3 3.6 Z';      // 위쪽을 가리키는 화살촉
+      const windArrow = (x, y, dir, op = 0.85) => (dir == null || !Number.isFinite(dir) ? '' :
+        `<path d="${ARROW_D}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)}) rotate(${Math.round(dir + 180)})" fill="var(--text-2)" opacity="${op}"/>`);
+      function windScale(src, topPad, baseY) {
+        const hi = Math.max(6, ...src.map(p => Math.max(p.v, p.g || 0))) * 1.12;
+        const yOf = (val) => baseY - (val / hi) * (baseY - topPad);
+        return { yOf, hi, strong: src.some(p => p.v >= 9 || (p.g || 0) >= 9) };
+      }
+      function windRefLine(sc, W) {
+        if (!sc.strong) return '';
+        const y = sc.yOf(9);
+        return `<line x1="${X_PAD}" y1="${y.toFixed(1)}" x2="${W - X_PAD}" y2="${y.toFixed(1)}" stroke="var(--aqi-bad)" stroke-width="0.8" stroke-dasharray="2 3" opacity="0.6"/>
+          <text x="${W - X_PAD - 3}" y="${(y - 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="var(--aqi-bad)" opacity="0.85" class="svg-label tnum">강풍 9m/s</text>`;
+      }
+      function windEmpty(W, H) {
+        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        els.humSvg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 12}" text-anchor="middle" font-size="11.5" fill="var(--text-3)">바람 자료가 없습니다</text>`;
+      }
+
+      function drawWeekWind() {
+        const v = state.view, n = v.days.length, t = v.todayIdx;
+        const { W, H } = panelSize(els.humPanel, 76);
+        const topPad = 46, baseY = H - 20, arrowY = H - 8;
+        const cw = colWidth(W, n), nowH = nowMinutes() / 60;
+        const src = [];
+        v.ext.forEach((e, i) => e.hours.forEach(h => src.push({ i, hour: h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: X_PAD + cw * (i + (h.hour + 0.5) / 24) })));
+        if (src.length < 6) { windEmpty(W, H); return; }
+        const sc = windScale(src, topPad, baseY);
+        const pts = src.map(p => ({ ...p, y: sc.yOf(p.v) }));
+        const gPts = src.filter(p => p.g != null).map(p => ({ x: p.x, y: sc.yOf(Math.max(p.g, p.v)) }));
+        let nowK = -1;
+        pts.forEach((p, k) => { if (p.i < t || (p.i === t && p.hour <= nowH)) nowK = k; });
+        const hasToday = nowK >= 0 && pts[nowK].i === t;
+        // 날마다 가장 센 시각: 숫자 + 그때 풍향 화살표
+        let tags = '', arrows = '';
+        const step = n > 10 ? 2 : 1;
+        for (let i = 0; i < n; i++) {
+          const day = pts.filter(p => p.i === i);
+          if (!day.length) continue;
+          const pk = day.reduce((a, b) => (b.v > a.v ? b : a));
+          const cx = X_PAD + cw * (i + 0.5), op = i < t ? 0.55 : i - t >= 4 ? 0.75 : 1;
+          arrows += windArrow(cx, arrowY, pk.dir, op * 0.85);
+          if (i % step) continue;
+          const strong = pk.v >= 9;
+          tags += `<circle cx="${pk.x.toFixed(1)}" cy="${pk.y.toFixed(1)}" r="2.2" fill="${strong ? 'var(--aqi-bad)' : 'var(--wind)'}" opacity="${op}"/>` +
+            label(clamp(pk.x, X_PAD + 12, W - X_PAD - 12), pk.y - 6, pk.v.toFixed(pk.v >= 10 ? 0 : 1), i === state.selectedIndex ? 11.5 : 10, strong ? 'var(--aqi-bad)' : 'var(--wind)', i === state.selectedIndex || strong ? 700 : 600, op);
+        }
+        const from = Math.max(0, nowK);
+        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        els.humSvg.innerHTML = `
+          <defs><linearGradient id="windGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>
+          ${selColumn(W, H, state.selectedIndex, n)}
+          ${windRefLine(sc, W)}
+          ${gPts.length > 1 ? `<path d="${buildSmoothPath(gPts, 0, gPts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" opacity="0.6"/>` : ''}
+          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGrad)"/>
+          ${nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--wind)" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : ''}
+          <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          ${tags}
+          ${hasToday ? `<circle cx="${pts[nowK].x.toFixed(1)}" cy="${pts[nowK].y.toFixed(1)}" r="3.6" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>` : ''}
+          ${arrows}`;
+      }
+
+      function drawHoursWind() {
+        const v = state.view, idx = hIdx(), ext = v.ext[idx];
+        const { W, H } = panelSize(els.humPanel, 76);
+        const topPad = 46, baseY = H - 20, arrowY = H - 8;
+        const hrs = ext.hours;
+        if (hrs.length < 6) { windEmpty(W, H); return; }
+        const src = hrs.map(h => ({ hour: h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: xOfHour(W, h.hour) }));
+        const sc = windScale(src, topPad, baseY);
+        const pts = src.map(p => ({ ...p, y: sc.yOf(p.v) }));
+        let selI = 0;
+        pts.forEach((p, k) => { if (Math.abs(p.hour - state.selHour) < Math.abs(pts[selI].hour - state.selHour)) selI = k; });
+        const sp = pts[selI], step = pts.length > 1 ? pts[1].x - pts[0].x : 10, bw = Math.max(2, step * 0.5);
+        const gusts = pts.map(p => (p.g == null || p.g <= p.v ? '' :
+          `<rect class="anim-bar" x="${(p.x - bw / 2).toFixed(1)}" y="${sc.yOf(p.g).toFixed(1)}" width="${bw.toFixed(1)}" height="${(baseY - sc.yOf(p.g)).toFixed(1)}" rx="${Math.min(2.5, bw / 2).toFixed(1)}" fill="var(--wind)" opacity="${p.g >= 9 ? 0.3 : 0.16}"/>`)).join('');
+        const arrows = pts.filter(p => p.hour % 3 === 0).map(p => windArrow(p.x, arrowY, p.dir, p.hour === sp.hour ? 1 : 0.7)).join('');
+        const dn = dirKo(sp.dir);
+        const txt = `${sp.v.toFixed(1)}m/s${sp.g != null ? ` · 돌풍 ${sp.g.toFixed(1)}` : ''}${dn ? ` · ${dn}풍` : ''}`;
+        const lx = clamp(sp.x, X_PAD + 62, W - X_PAD - 62);
+        const top = Math.min(sp.y, sp.g != null ? sc.yOf(sp.g) : sp.y);
+        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        els.humSvg.innerHTML = `
+          <defs><linearGradient id="windGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>
+          ${windRefLine(sc, W)}
+          ${gusts}
+          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGradH)"/>
+          <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--wind)" stroke-width="2.2" stroke-linecap="round"/>
+          <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${baseY}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>
+          ${label(lx, top - 8, txt, 11.5, 'var(--wind)', 700)}
+          ${arrows}`;
+      }
+
       // ---- 아래 차트: 기압 추이 (습도와 탭으로 바꿔 봄) ----
       const PRES_DROP = -2.5;   // 3시간에 이만큼(hPa) 이상 떨어지면 '급하강'
       /** 시간 순 기압 점들 → 눈금·경로·급하강 구간 */
@@ -3521,9 +3767,6 @@
           ${label(lx, sp.y - 8, `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', 700)}`;
       }
 
-      const windArrow = (x, y, dir, size = 1, fill = 'var(--text-2)') => (dir == null || !Number.isFinite(dir) ? '' :
-        `<g transform="translate(${x.toFixed(1)},${y.toFixed(1)}) rotate(${((dir + 180) % 360).toFixed(0)}) scale(${size})"><path d="M0 -5.5 L3.6 4 L0 2.2 L-3.6 4 Z" fill="${fill}"/></g>`);
-
 
 
       function renderHumHeader() {
@@ -3537,7 +3780,12 @@
           b.setAttribute('aria-selected', b.dataset.kind === kind);
         });
         let items;
-        if (kind === 'pres') {
+        if (kind === 'wind') {
+          items = [`<span class="legend-item"><span class="legend-dot" style="background:var(--wind)"></span>풍속 m/s</span>`,
+            state.mode === 'hours' ? `<span class="legend-item"><span style="width:6px;height:10px;border-radius:2px;background:var(--wind);opacity:0.3"></span>돌풍</span>`
+              : `<span class="legend-item"><svg width="13" height="4" viewBox="0 0 13 4"><path d="M1 2H12" stroke="var(--wind)" stroke-width="1.4" stroke-dasharray="1.5 3" stroke-linecap="round"/></svg>돌풍</span>`,
+            `<span class="legend-item"><svg width="9" height="11" viewBox="-5 -6 10 11"><path d="${ARROW_D}" fill="var(--text-2)"/></svg>부는 쪽</span>`];
+        } else if (kind === 'pres') {
           items = [`<span class="legend-item"><span class="legend-dot" style="background:var(--pres)"></span>기압 hPa</span>`,
             `<span class="legend-item"><span class="legend-dot" style="background:var(--pres-drop);opacity:0.6;border-radius:2px"></span>급하강</span>`];
         } else {
@@ -3581,15 +3829,16 @@
         if (state.mode === 'hours') {
           if (!state.view.ext[hIdx()].hours.length) return;
           drawHoursTemp();
-          if (bottomKind() === 'pres') drawHoursPres(); else drawHoursHum();
+          ({ pres: drawHoursPres, wind: drawHoursWind, hum: drawHoursHum })[bottomKind()]();
           maybeDrawIn();
           return;
         }
         const flow = state.settings.weekChart === 'flow';
         const drawT = flow ? drawWeekFlow : drawWeekTemp;
         const bk = bottomKind();
-        const drawB = bk === 'pres' ? () => drawWeekPres() : drawWeekHum;
-        const targetT = flow ? computeFlowGeom() : computeTempGeom(), targetH = bk === 'pres' ? null : computeHumGeom();
+        const drawB = bk === 'pres' ? () => drawWeekPres() : bk === 'wind' ? () => drawWeekWind() : drawWeekHum;
+        ensureModels();
+        const targetT = flow ? computeFlowGeom() : computeTempGeom(), targetH = bk === 'hum' ? computeHumGeom() : null;
         const targetX = targetT.xs[state.selectedIndex];
         if (state.scrubberX === null) state.scrubberX = targetX;
         const motionOff = state.settings.motionMode === 'off';
@@ -3823,6 +4072,21 @@
       els.chartTabs.addEventListener('click', (e) => {
         const b = e.target.closest('[data-mode]');
         if (b) { setMode(b.dataset.mode); return; }
+        if (e.target.closest('[data-models]')) {
+          const on = !state.settings.modelCompare;
+          state.settings.modelCompare = on;
+          triggerHaptic(6);
+          if (on && state.compareCityId) {            // 도시 비교와 같이 켜면 선이 너무 많아짐
+            state.compareCityId = null;
+            showToast('모델 비교를 켜서 도시 비교는 껐어요');
+            saveAppState(); renderHeader(); loadActiveCity(false, false);
+            return;
+          }
+          if (on && navigator.onLine === false) showToast('오프라인이라 받아 둔 모델 자료만 보여요');
+          saveAppState();
+          state.prevTempGeom = null; state.drawInNext = on;
+          renderTabs(); renderCharts(false);
+        }
       });
       els.chartTabs.addEventListener('pointerdown', (e) => e.stopPropagation());
       // 아래 차트: 습도 ↔ 기압
@@ -3837,10 +4101,11 @@
       });
 
       // ---- 시트 ----
-      const allBackdrops = [els.cityBackdrop, els.settingsBackdrop, $('skyBackdrop')];
+      const allBackdrops = [els.cityBackdrop, els.settingsBackdrop, $('skyBackdrop'), $('radarBackdrop')];
       function hideSheet(b) {
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
+        b.dispatchEvent(new Event('sheethide'));
       }
       function openSheet(b) {
         if (b.classList.contains('open')) return;
@@ -3873,6 +4138,55 @@
       els.compareBadgeBtn.addEventListener('click', openCitySheet);
       els.openSettingsBtn.addEventListener('click', () => { syncSettingsUI(); applyTheme(); openSheet(els.settingsBackdrop); });
       els.retryBtn.addEventListener('click', () => loadActiveCity(true, false));
+
+      // ---- 일기도 · 레이더 시트: Windy 지도를 열 때만 불러옴 ----
+      const RadarSheet = (() => {
+        const bd = $('radarBackdrop'), frame = $('radarFrame'), layers = $('radarLayers'), ext = $('radarExt');
+        const LAYERS = ['rain', 'wind', 'pressure', 'clouds'];
+        const layer = () => (LAYERS.includes(state.settings.radarLayer) ? state.settings.radarLayer : 'rain');
+        let unloadTimer = null;
+        function urls() {
+          const c = getCityById(state.activeCityId), lat = Number(c.lat).toFixed(3), lon = Number(c.lon).toFixed(3), ov = layer();
+          return {
+            embed: `https://embed.windy.com/embed2.html?lat=${lat}&lon=${lon}&detailLat=${lat}&detailLon=${lon}&zoom=7&level=surface&overlay=${ov}` +
+              `&product=ecmwf&menu=&message=true&marker=true&calendar=now&pressure=true&type=map&location=coordinates&detail=` +
+              `&metricWind=${encodeURIComponent('m/s')}&metricTemp=${encodeURIComponent('°C')}&radarRange=-1`,
+            site: `https://www.windy.com/?${ov},${lat},${lon},7`
+          };
+        }
+        function load() {
+          clearTimeout(unloadTimer);
+          const u = urls();
+          ext.href = u.site;
+          layers.querySelectorAll('[data-ov]').forEach(b => { const on = b.dataset.ov === layer(); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+          if (navigator.onLine === false) {
+            frame.innerHTML = '<div class="radar-msg">오프라인에서는 일기도를 볼 수 없습니다<span>연결되면 자동으로 불러옵니다</span></div>';
+            return;
+          }
+          const cur = frame.querySelector('iframe');
+          if (cur && cur.dataset.src === u.embed) return;
+          frame.innerHTML = '<div class="radar-msg loading">일기도 불러오는 중…</div>';
+          const f = document.createElement('iframe');
+          f.title = '일기도 · 레이더 (Windy)'; f.dataset.src = u.embed; f.src = u.embed;
+          f.setAttribute('allow', 'fullscreen');
+          f.addEventListener('load', () => { const m = frame.querySelector('.radar-msg'); if (m) m.remove(); });
+          frame.appendChild(f);
+        }
+        function open() { load(); openSheet(bd); }
+        layers.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-ov]');
+          if (!b || b.dataset.ov === layer()) return;
+          state.settings.radarLayer = b.dataset.ov;
+          saveAppState(); triggerHaptic(6); load();
+        });
+        // 닫으면 지도를 내려서 배터리·데이터를 쓰지 않게
+        bd.addEventListener('sheethide', () => { clearTimeout(unloadTimer); unloadTimer = setTimeout(() => { frame.innerHTML = ''; }, 400); });
+        window.addEventListener('online', () => { if (bd.classList.contains('open')) load(); });
+        window.addEventListener('offline', () => { if (bd.classList.contains('open')) load(); });
+        $('closeRadarBtn').addEventListener('click', () => closeSheet(bd));
+        $('openRadarBtn').addEventListener('click', () => { triggerHaptic(6); open(); });
+        return { open };
+      })();
 
       // ---- 해·지구·달 시트: 위에서 본 궤도 + 달 모양 + 위상 달력, 날짜를 밀면 달이 공전 ----
       const SkySheet = (() => {
@@ -4094,6 +4408,7 @@
           state.selectedIndex = idx; state.selOffset = idx - v.todayIdx; moved = true;
           triggerHaptic(8);
           if (state.settings.followSelection) renderKPI(true);
+          if (state.settings.modelCompare) renderTabs();
           updateStripSelection(); renderCharts(false);
         } else {
           const cw = (rect.width - X_PAD * 2) / 8;
@@ -4412,7 +4727,7 @@
         if (del) {
           const id = del.dataset.delCity;
           state.favorites = state.favorites.filter(c => c.id !== id);
-          removeCache(id);
+          removeCache(id); removeCache(`models_${id}`);
           const wasActive = state.activeCityId === id, wasCmp = state.compareCityId === id;
           if (wasActive) state.activeCityId = state.favorites[0].id;
           if (wasCmp) state.compareCityId = null;
@@ -4427,6 +4742,7 @@
         const btn = e.target.closest('[data-cmp-city]');
         if (!btn) return;
         state.compareCityId = btn.dataset.cmpCity || null;
+        if (state.compareCityId && state.settings.modelCompare) { state.settings.modelCompare = false; showToast('도시 비교를 켜서 모델 비교는 껐어요'); }
         saveAppState(); renderCitySheet(); loadActiveCity(false, false);
       });
       els.presetChips.addEventListener('click', (e) => {
