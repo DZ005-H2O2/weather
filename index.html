@@ -10,14 +10,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.2963ce58.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.82135a87.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.2963ce58.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.82135a87.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -1517,7 +1517,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.48';
+      const APP_VERSION = 'v3.49';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2052,7 +2052,7 @@
       const particleEngine = (() => {
         const ctx = els.weatherCanvas.getContext ? els.weatherCanvas.getContext('2d') : null;
         let W = 380, H = 760, rafId = null, particles = [];
-        let curType = null, curMode = null, curWind = 3.5, lastFrame = 0, paused = false;
+        let curType = null, curMode = null, curWind = 3.5, lastFrame = 0, paused = false, curRain = 1;
 
         function resize() {
           if (!ctx) return;
@@ -2081,7 +2081,7 @@
           if (curMode === 'off') return;
           const mult = curMode === 'subtle' ? 0.45 : 1;
           let count = 0;
-          if (curType === 'rain' || curType === 'thunder') count = Math.round(40 * mult);
+          if (curType === 'rain' || curType === 'thunder') count = Math.round(44 * curRain * mult);
           else if (curType === 'snow') count = Math.round(32 * mult);
           else if (curType === 'rays') count = curMode === 'subtle' ? 2 : 4;
           else if (curType === 'cloud') count = Math.round(7 * mult) || 3;
@@ -2139,9 +2139,11 @@
               p.x += vx; p.y += vy;
               if (p.y > H + 14) { p.y = -14; p.x = Math.random() * W; }
               if (p.x > W + 20) p.x = -10;
-              ctx.strokeStyle = isDay ? `rgba(84,112,214,${(p.alpha * 0.6).toFixed(2)})` : `rgba(180,200,255,${(p.alpha * 0.7).toFixed(2)})`;
-              ctx.lineWidth = 1.1;
-              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - vx * 1.5, p.y - vy * 1.3); ctx.stroke();
+              // 밝은 배경(낮)에는 짙은 남회색, 어두운 배경에는 밝은 하늘색 → 비 오는 회색 하늘에서도 보이게
+              ctx.strokeStyle = isDay ? `rgba(44,60,92,${(0.18 + p.alpha * 0.75).toFixed(2)})` : `rgba(200,215,255,${(0.2 + p.alpha * 0.85).toFixed(2)})`;
+              ctx.lineWidth = curRain >= 1.25 ? 1.35 : 1.15;
+              const len = curRain < 0.8 ? 0.8 : 1.3;      // 이슬비는 짧게
+              ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.lineTo(p.x - vx * 1.5 * len, p.y - vy * len); ctx.stroke();
             }
           }
         }
@@ -2155,7 +2157,9 @@
               : wt === 'cloudy' ? 'cloud' : wt === 'partlyCloudy' ? (light ? 'rays' : 'cloud') : light ? 'rays' : 'none';
             const mode = state.settings.motionMode;
             curWind = wind || 2.5;
-            if (type !== curType || mode !== curMode) { curType = type; curMode = mode; spawn(); }
+            // 비 세기(날씨 코드)에 따라 빗줄기 수: 이슬비 0.6 · 약한 비 0.9 · 보통 1.25 · 강한 비·소나기 1.7
+            const rain = [51, 53, 55, 56, 57].includes(code) ? 0.6 : [61, 66, 80].includes(code) ? 0.9 : [63, 81].includes(code) ? 1.25 : [65, 67, 82, 95, 96, 99].includes(code) ? 1.7 : 1;
+            if (type !== curType || mode !== curMode || rain !== curRain) { curType = type; curMode = mode; curRain = rain; spawn(); }
             if (!particles.length) {
               if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
               ctx.clearRect(0, 0, W, H);
@@ -2948,8 +2952,8 @@
         }
         // 별: 밤·새벽. 흐리면 거의 안 보임. 셋 중 하나는 반짝임
         let stars = '';
-        if (night || state.activeTheme === 'dawn') {
-          const n = overcast ? 8 : state.activeTheme === 'dawn' ? 16 : 38, top = hz - 70 * u;
+        if ((night || state.activeTheme === 'dawn') && !overcast) {      // 흐리거나 비·눈이면 별 없음
+          const n = state.activeTheme === 'dawn' ? 16 : 38, top = hz - 70 * u;
           for (let i = 0; i < n; i++) {
             const tw = i % 3 === 0;
             stars += `<circle${tw ? ` class="sc-tw" style="animation-duration:${(2.4 + rnd() * 2.6).toFixed(1)}s;animation-delay:${(-rnd() * 5).toFixed(1)}s"` : ''} cx="${f(W * rnd())}" cy="${f(6 + (top - 6) * Math.pow(rnd(), 1.4))}" r="${(i % 5 ? 0.8 : 1.3) + rnd() * 0.4}" fill="#fff" opacity="${((overcast ? 0.25 : 0.4) + rnd() * 0.45).toFixed(2)}"/>`;
@@ -2961,7 +2965,7 @@
           const sx = W * (0.55 + 0.4 * rnd()), sy = 14 + (hz * 0.35) * rnd(), D = 13 + k * 6;
           movers += `<g class="sc-shoot r-only" style="animation-duration:${D}s;animation-delay:${ph(D, k * 7)}s"><line x1="${f(sx)}" y1="${f(sy)}" x2="${f(sx + 46)}" y2="${f(sy - 26)}" stroke="url(#scTail)" stroke-width="1.6" stroke-linecap="round"/><circle cx="${f(sx)}" cy="${f(sy)}" r="1.5" fill="#fff"/></g>`;
         }
-        if ((night || state.activeTheme === 'dawn') && type !== 'thunder' && type !== 'fog') {
+        if ((night || state.activeTheme === 'dawn') && !['rain', 'snow', 'thunder', 'fog'].includes(type)) {
           const py = 22 + (hz * 0.28) * rnd(), D = 95;
           movers += `<g class="sc-fly r-only" style="--x0:-20px;--x1:${W + 20}px;animation-duration:${D}s;animation-delay:${ph(D, 11)}s"><circle cx="0" cy="${f(py)}" r="1.1" fill="#fff" opacity="0.7"/><circle class="sc-blink" cx="2.4" cy="${f(py)}" r="1.4" fill="#ff6a6a"/></g>`;
         }
