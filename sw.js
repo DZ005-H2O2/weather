@@ -1,7 +1,7 @@
 // 날씨 추이 Pro - 앱 화면(HTML·아이콘)과 글꼴만 캐시. 날씨 데이터는 앱이 localStorage 로 관리.
-const CACHE = 'wx-pro-shell-v3.42';
+const CACHE = 'wx-pro-shell-v3.43';
 const FONT_CACHE = 'wx-pro-fonts-v1';            // 앱 버전이 올라가도 지우지 않음
-const FONT_URL = './fonts/pretendard-subset.f21b96d5.woff2';
+const FONT_URL = './fonts/pretendard-subset.8871c26f.woff2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([
