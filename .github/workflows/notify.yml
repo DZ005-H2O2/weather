@@ -31,5 +31,8 @@ jobs:
           LAT: '37.2007'
           LON: '127.0706'
           PLACE: '동탄'
+          # 출퇴근 시각: 저장소 Settings > Secrets and variables > Actions > Variables 에서 바꿀 수 있음 (앱 설정과는 따로)
+          COMMUTE_AM: ${{ vars.COMMUTE_AM || '8' }}
+          COMMUTE_PM: ${{ vars.COMMUTE_PM || '18' }}
           MODE: ${{ github.event.inputs.mode || 'auto' }}
           ALWAYS: ${{ github.event.inputs.always || '' }}
