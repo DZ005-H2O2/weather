@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.4d635620.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.0f0836e0.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.4d635620.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.0f0836e0.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -316,8 +316,11 @@
     .page-mood > .mood-rain-front { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
     .page-mood[data-style="buddy"] > .mood-rain-front { display: block; }
     .page-mood[data-style="buddy"] > :is(.mood-head, .mood-now, .mood-cond, .mood-card) { z-index: 3; }
-    .buddy-say { position: absolute; left: calc(var(--pad-x) + 14px); bottom: var(--say-bot, 40%); max-width: min(var(--say-max, 58%), 240px); padding: 9px 15px; border-radius: 18px; background: #fff; color: #1b2340; font-size: 14px; font-weight: 700; line-height: 1.38; word-break: keep-all; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.22); pointer-events: auto; z-index: 2; }
-    .buddy-say::after { content: ''; position: absolute; right: -5px; bottom: 14px; width: 13px; height: 13px; background: #fff; transform: rotate(45deg); border-radius: 3px; }
+    /* 말풍선: 아래 카드와 같은 반투명 유리, 꼬리는 겹치지 않게 바깥 삼각형(겹치면 그 부분만 진해짐) */
+    .buddy-say { position: absolute; left: calc(var(--pad-x) + 14px); top: var(--say-top, 40%); max-width: min(var(--say-max, 58%), 240px); padding: 9px 15px; border-radius: 18px;
+      background: var(--mood-glass); border: 1px solid var(--mood-glass-line); color: var(--text-1); -webkit-backdrop-filter: blur(12px) saturate(1.1); backdrop-filter: blur(12px) saturate(1.1);
+      font-size: 14px; font-weight: 700; line-height: 1.38; word-break: keep-all; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.16); pointer-events: auto; z-index: 2; }
+    .buddy-say::after { content: ''; position: absolute; right: -9px; top: calc(50% - 7px); width: 9px; height: 14px; background: var(--mood-glass); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); clip-path: polygon(0 0, 100% 50%, 0 100%); }
     .buddy-fig { position: absolute; right: calc(var(--pad-x) - 2px); bottom: var(--bd-bot, 30%); height: var(--bd-h, 50%); display: block; pointer-events: auto; }
     .buddy-fig svg, .buddy-fig .buddy-img { display: block; height: 100%; width: auto; overflow: visible; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     .buddy-fig .buddy-img { transform-origin: 58% 100%; animation: buddyBreath 5.4s ease-in-out infinite, buddyFadeIn 0.45s ease backwards; }
@@ -379,7 +382,7 @@
     .buddy-fig { cursor: pointer; -webkit-tap-highlight-color: transparent; }
     .buddy-fig .b-armr { transform-box: fill-box; transform-origin: 32% 5%; animation: buddyWave 9s ease-in-out infinite; }
     .buddy-fig .b-umb { transform-box: fill-box; transform-origin: 63% 90%; animation: buddySway 4.2s ease-in-out infinite alternate; }
-    .buddy-fig.hop :is(svg, .buddy-img) { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); transform-origin: 50% 100%; }
+    .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); transform-origin: 50% 100%; }      /* 부모에 걸어 루프 중에도 한 번만 */
     .buddy-say.swap { animation: saySwap 0.32s ease; }
     @keyframes buddyWave { 0%, 76%, 100% { transform: rotate(0); } 80% { transform: rotate(-64deg); } 83% { transform: rotate(-46deg); } 86% { transform: rotate(-64deg); } 89% { transform: rotate(-46deg); } 92% { transform: rotate(-60deg); } }
     @keyframes buddySway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
@@ -1576,7 +1579,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.56';
+      const APP_VERSION = 'v3.57';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -3299,7 +3302,14 @@
         img.onerror = () => { buddyImgFail.add(name); if (buddyImgName === name) fallback(); };
         img.src = CHAR_DIR + name + '.webp';
       }
-      /** 캐릭터를 오른쪽 아래, 발이 카드 윗선 뒤로 살짝 들어가게. 말풍선은 왼쪽, 카드 바로 위 */
+      /** 캐릭터를 오른쪽 아래, 발이 카드 윗선 뒤로 살짝 들어가게. 말풍선은 캐릭터 얼굴·어깨 왼쪽 */
+      let sayGeo = null;
+      function placeSay() {
+        if (!sayGeo) return;
+        const sh = els.buddySay.offsetHeight || 40;
+        const top = clamp(sayGeo.anchor - sh / 2, sayGeo.textBot + 4, sayGeo.cardTop - sh - 10);
+        els.moodBuddy.style.setProperty('--say-top', `${Math.round(top)}px`);
+      }
       function layoutBuddy() {
         const pg = els.pageMood, card = pg && pg.querySelector('.mood-card');
         if (!card || pg.dataset.style !== 'buddy') { particleEngine.setFront(null); return; }
@@ -3317,12 +3327,14 @@
         const st = els.moodBuddy.style;
         st.setProperty('--bd-h', `${Math.round(h)}px`);
         st.setProperty('--bd-bot', `${Math.round(pr.height - cardTop - sink)}px`);
-        st.setProperty('--say-bot', `${Math.round(pr.height - cardTop + 12)}px`);
-        // 말풍선은 캐릭터 몸(우산 컷은 우산 손잡이) 왼쪽까지만
-        const figW = h * ratio, figLeft = pr.width - (parseFloat(getComputedStyle(els.buddyFig).right) || 0) - figW;
-        const bodyLeft = figLeft + figW * (svg ? 0.12 : /_umb$/.test(name) ? 0.13 : 0.25);
+        // 말풍선: 얼굴·어깨 높이(우산 컷은 우산 아래 가슴 높이), 캐릭터 몸 왼쪽까지만
+        const umb = /_umb$/.test(name);
+        const figW = h * ratio, figTop = cardTop + sink - h, figLeft = pr.width - (parseFloat(getComputedStyle(els.buddyFig).right) || 0) - figW;
+        const bodyLeft = figLeft + figW * (svg ? 0.12 : umb ? 0.1 : 0.25);
         const sayLeft = parseFloat(getComputedStyle(els.buddySay).left) || 30;
-        st.setProperty('--say-max', `${Math.round(Math.max(130, bodyLeft - sayLeft - 8))}px`);
+        st.setProperty('--say-max', `${Math.round(Math.max(130, bodyLeft - sayLeft - 10))}px`);
+        sayGeo = { anchor: figTop + h * (svg ? 0.3 : umb ? 0.36 : 0.23), textBot, cardTop };
+        placeSay();
         // 입자 앞쪽 레이어: 그림 속 몸통 부분(가장자리 빈 곳 빼고)
         requestAnimationFrame(() => {
           const fr = els.buddyFig.getBoundingClientRect();
@@ -3335,6 +3347,7 @@
         if (!buddyLines.length) return;
         buddyIdx = ((i % buddyLines.length) + buddyLines.length) % buddyLines.length;
         els.buddySay.textContent = buddyLines[buddyIdx];
+        placeSay();      // 한마디 길이가 바뀌면 높이도 바뀜
         if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
       }
       function renderMoodBuddy(li, amNext, am, amOk, aqiBad, tips = [], nowMin = 0) {
@@ -5171,7 +5184,7 @@
         if (state.settings.motionMode !== 'off') { els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop'); }
         setBuddyLine(buddyIdx + 1, true);
       });
-      els.buddyFig.addEventListener('animationend', (e) => { if (e.animationName === 'buddyHop') els.buddyFig.classList.remove('hop'); });
+      els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') els.buddyFig.classList.remove('hop'); });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
@@ -6047,6 +6060,7 @@
             const w = els.appShell.clientWidth;
             if (w !== lastW) { lastW = w; if (state.view) { renderKPI(false); renderTabs(); } }      // 가로 폭이 바뀌면 칩 문구도 다시 고름
             renderMood();      // 주소창이 접혀 높이가 바뀌면 풍경을 새 크기로 (키에 크기가 들어 있어 같으면 건너뜀)
+            if (!els.pageMood.classList.contains('away')) layoutBuddy();
             renderCharts(false); fitBriefing();
           });
         });
