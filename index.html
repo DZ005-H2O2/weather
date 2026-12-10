@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.24f89419.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.4d635620.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.24f89419.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.4d635620.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -321,6 +321,9 @@
     .buddy-fig { position: absolute; right: calc(var(--pad-x) - 2px); bottom: var(--bd-bot, 30%); height: var(--bd-h, 50%); display: block; pointer-events: auto; }
     .buddy-fig svg, .buddy-fig .buddy-img { display: block; height: 100%; width: auto; overflow: visible; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     .buddy-fig .buddy-img { transform-origin: 58% 100%; animation: buddyBreath 5.4s ease-in-out infinite, buddyFadeIn 0.45s ease backwards; }
+    .buddy-fig .buddy-loop { position: absolute; left: 0; top: 0; opacity: 0; animation: none; transition: opacity 0.6s ease; }
+    .buddy-fig .buddy-loop.on { opacity: 1; }
+    .buddy-fig.looping .buddy-img:not(.buddy-loop) { opacity: 0; animation: none; transition: opacity 0.6s ease; }      /* 루프가 오면 정지 그림은 살며시 사라짐 */
     @keyframes buddyBreath { 0%, 100% { transform: none; } 50% { transform: scale(1.006, 1.013) rotate(0.35deg); } }
     @keyframes buddyFadeIn { from { opacity: 0; } }
     /* 시간대·날씨에 맞춰 그림 톤을 배경에 붙임 */
@@ -1573,7 +1576,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.55';
+      const APP_VERSION = 'v3.56';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -3261,17 +3264,38 @@
       const CHAR_DIR = 'chars/c1/';
       const CHAR_MASK = new Set(['long', 'puffer', 'coat', 'jacket']);      // 마스크 컷이 있는 옷
       const CHAR_RATIO = 287 / 640;                                         // 그림 가로:세로
-      let buddyImgName = '';
-      const buddyImgFail = new Set();
+      let buddyImgName = '', buddyLoopTimer = null;
+      const buddyImgFail = new Set(), buddyLoopFail = new Set();
+      const CHAR_LOOP = new Set(['long', 'puffer', 'coat', 'jacket', 'sleeve', 'tee']);      // 눈 깜빡임·머리카락 루프가 있는 기본 6벌
+      /** 기본 옷차림이면 정지 그림을 먼저 보이고, 루프(움직이는 WebP)를 받아 오면 겹쳐서 바꿈. 움직임 끔·데이터 절약이면 정지 그대로 */
+      function syncBuddyLoop() {
+        clearTimeout(buddyLoopTimer);
+        const fig = els.buddyFig, name = buddyImgName, cur = fig.querySelector('.buddy-loop');
+        const want = fig.dataset.kind === 'img' && CHAR_LOOP.has(name) && !buddyLoopFail.has(name) && state.settings.motionMode !== 'off' &&
+          !prefersReducedMotion && !(navigator.connection && navigator.connection.saveData) && (state.settings.moodStyle || 'scene') === 'buddy';
+        if (!want) { if (cur) cur.remove(); fig.classList.remove('looping'); return; }
+        if (cur && cur.dataset.name === name) return;
+        if (cur) { cur.remove(); fig.classList.remove('looping'); }
+        buddyLoopTimer = setTimeout(() => {      // 첫 화면을 그린 다음에 받아 옴
+          const v = new Image();
+          v.className = 'buddy-img buddy-loop'; v.alt = ''; v.decoding = 'async'; v.draggable = false; v.dataset.name = name;
+          v.onload = () => {
+            if (buddyImgName !== name || fig.dataset.kind !== 'img' || fig.querySelector('.buddy-loop')) return;
+            fig.appendChild(v); void v.offsetWidth; v.classList.add('on'); fig.classList.add('looping');
+          };
+          v.onerror = () => buddyLoopFail.add(name);
+          v.src = `${CHAR_DIR}loop/${name}.webp`;
+        }, 700);
+      }
       function showBuddy(kind, umb, mask) {
         const name = umb ? `${kind}_umb` : mask && CHAR_MASK.has(kind) ? `${kind}_mask` : kind;
-        if (name === buddyImgName && els.buddyFig.firstElementChild) return;
+        if (name === buddyImgName && els.buddyFig.firstElementChild) return syncBuddyLoop();
         buddyImgName = name;
-        const fallback = () => { els.buddyFig.innerHTML = buddySvg(kind, umb, mask); els.buddyFig.dataset.kind = 'svg'; layoutBuddy(); };
+        const fallback = () => { els.buddyFig.classList.remove('looping'); els.buddyFig.innerHTML = buddySvg(kind, umb, mask); els.buddyFig.dataset.kind = 'svg'; layoutBuddy(); syncBuddyLoop(); };
         if (buddyImgFail.has(name)) return fallback();
         const img = new Image();
         img.className = 'buddy-img'; img.alt = ''; img.decoding = 'async'; img.draggable = false;
-        img.onload = () => { if (buddyImgName !== name) return; els.buddyFig.replaceChildren(img); els.buddyFig.dataset.kind = 'img'; layoutBuddy(); };
+        img.onload = () => { if (buddyImgName !== name) return; els.buddyFig.classList.remove('looping'); els.buddyFig.replaceChildren(img); els.buddyFig.dataset.kind = 'img'; layoutBuddy(); syncBuddyLoop(); };
         img.onerror = () => { buddyImgFail.add(name); if (buddyImgName === name) fallback(); };
         img.src = CHAR_DIR + name + '.webp';
       }
@@ -5829,7 +5853,7 @@
         state.settings.motionMode = b.dataset.val;
         saveAppState(); syncSettingsUI(); applyTheme();
         if (state.view) { renderKPI(false); renderCharts(false); }
-        fitBriefing();
+        fitBriefing(); syncBuddyLoop();
       });
       els.themeSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
