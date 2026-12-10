@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.36e57492.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.8b1dcb82.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.36e57492.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.8b1dcb82.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -709,6 +709,36 @@
       stroke-linejoin: round;
     }
 
+    /* 테두리 그림체: 날씨 아이콘과 같은 진한 테두리 + 단색 채움을 칩·생활 지수·해달에도 (설정 '날씨 아이콘: 테두리'일 때) */
+    :root { --ox-ink: #2f3645; --ox-rim: rgba(228, 234, 245, 0.9); }
+    [data-theme="night"], [data-theme="sunset"], [data-theme="dawn"] { --ox-ink: #0c111e; }
+    html[data-icons="outline"] .chip-ico svg.ico, html[data-icons="outline"] .life-item svg.ico { stroke: var(--ox-ink); stroke-width: 1.55; }
+    html[data-icons="outline"] #chipPrecipWrap .drop path { fill: #5fb0f2; }
+    html[data-icons="outline"] #chipPrecipWrap .splash path { stroke: #2f8fe6; }
+    html[data-icons="outline"] #chipUvWrap svg circle { fill: #ffad3b; }
+    html[data-icons="outline"] .chip-dot { box-shadow: 0 0 0 1.5px var(--ox-ink); }
+    html[data-icons="outline"] #windCompass > circle { fill: #f6f8fb; stroke: var(--ox-ink); stroke-opacity: 1; stroke-width: 1.4; }
+    html[data-icons="outline"] #windCompass > path { stroke: var(--ox-ink); stroke-opacity: 1; }
+    html[data-icons="outline"] #windWobble path:first-child { fill: #ff8a5c; stroke: var(--ox-ink); stroke-width: 1.2; stroke-linejoin: round; }
+    html[data-icons="outline"] #windWobble path:last-child { stroke: var(--ox-ink); }
+    html[data-icons="outline"] .life-item .of { fill: var(--of-c, #8fb6ea); }
+    html[data-icons="outline"] .life-item .umb path:first-child { fill: #a9bbd6; }
+    html[data-icons="outline"] .life-item.lv-mid .umb path:first-child { fill: #ffc46b; }
+    html[data-icons="outline"] .life-item.lv-bad .umb path:first-child { fill: #ff9b5e; }
+    html[data-icons="outline"] .life-item .rain path { stroke: #2f8fe6; }
+    html[data-icons="outline"] .life-item .car path:first-child { fill: #8fb6ea; }
+    html[data-icons="outline"] .life-item .car circle { fill: var(--ox-ink); }
+    html[data-icons="outline"] #skySunG circle { stroke: var(--ox-ink); stroke-width: 1.1; }
+    .ox-line { display: none; }
+    html[data-icons="outline"] .ox-line { display: inline; stroke: var(--ox-ink); stroke-width: 1.1; }
+    html[data-icons="outline"] .ob-body { stroke: #0c111e; stroke-width: 2; }
+    .ob-line { display: none; }
+    html[data-icons="outline"] .ob-line { display: inline; }
+    /* 밤·노을·새벽(어두운 배경): 진한 테두리 바깥에 얇은 밝은 테두리를 둘러 스티커처럼 떠 보이게 */
+    html[data-icons="outline"]:not([data-theme="day"]) :is(.w-outline, .chip-ico svg, .life-item svg.ico, .chip-dot, #skySunG, #skyMoonG),
+    html[data-icons="outline"] .sky-sheet .ob-body {
+      filter: drop-shadow(0.8px 0 0 var(--ox-rim)) drop-shadow(-0.8px 0 0 var(--ox-rim)) drop-shadow(0 0.8px 0 var(--ox-rim)) drop-shadow(0 -0.8px 0 var(--ox-rim));
+    }
     /* 날씨 아이콘 애니메이션 */
     .w-svg { display: block; overflow: visible; }
     .w-sun-rays { transform-origin: 12px 12px; animation: sunSpin 14s linear infinite; }
@@ -1535,7 +1565,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.53';
+      const APP_VERSION = 'v3.54';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2340,7 +2370,7 @@
           const r = mo.up ? (sc && sc.up ? 5.5 : 7) : 5.5;
           skyPos.moon = pos;
           holes.push([pos.x, pos.y, r + 0.9]);
-          moonSvg = `<g id="skyMoonG"><g class="${mo.up ? 'moon-glow' : ''}" opacity="${mo.up ? 1 : 0.6}">${moonDisc(r1(pos.x), r1(pos.y), r, phase.phase)}</g></g>`;
+          moonSvg = `<g id="skyMoonG"><g class="${mo.up ? 'moon-glow' : ''}" opacity="${mo.up ? 1 : 0.6}">${moonDisc(r1(pos.x), r1(pos.y), r, phase.phase)}<circle class="ox-line" cx="${r1(pos.x)}" cy="${r1(pos.y)}" r="${r}" fill="none"/></g></g>`;
           events.push({ t: mTo, txt: mo.up ? '월몰' : '월출' });
         }
 
@@ -2400,6 +2430,7 @@
         document.documentElement.setAttribute('data-theme', stage);
         document.documentElement.setAttribute('data-motion', state.settings.motionMode);
         document.documentElement.setAttribute('data-palette', state.settings.palette || 'redblue');
+        document.documentElement.dataset.icons = state.settings.iconStyle === 'flat' ? 'flat' : 'outline';
         const sky = skyKind(), skyChanged = document.documentElement.dataset.wx !== sky;
         document.documentElement.dataset.wx = sky;
         $('metaThemeColor').setAttribute('content', (BAR_COLOR[stage] && BAR_COLOR[stage][sky]) || THEME_META[stage].color);
@@ -2731,11 +2762,12 @@
 
       // ---- 생활 지수 ----
       /** 옷차림 아이콘: 롱패딩(후드·긴 누빔) · 패딩(후드·짧은 누빔) · 코트 · 티셔츠 */
+      // 테두리형 아이콘에서 채울 부분(class="of")과 옷 종류별 색. 단색형에서는 채우지 않음
       function outfitIcon(feel) {
-        if (feel <= -5) return '<path d="M9.5 6.9C8.8 4.3 10.2 1.9 12 1.9s3.2 2.4 2.5 5"/><path d="M10.4 6Q12 8.2 13.6 6"/><path d="M9.5 6.9 8.3 7.7Q7.5 9.6 8.3 11.6Q7.4 14 8.3 16.4Q7.4 19.2 8.3 22Q12 22.8 15.7 22Q16.6 19.2 15.7 16.4Q16.6 14 15.7 11.6Q16.5 9.6 15.7 7.7L14.5 6.9"/><path d="M8.3 7.7Q6.2 8.5 5.6 10.5L4.6 17l2 .4 1.5-5M15.7 7.7q2.1.8 2.7 2.8l1 6.5-2 .4-1.5-5"/><path d="M12 7.9v14.5M8.3 11.6h7.4M8.3 16.4h7.4"/>';
-        if (feel <= 0) return '<path d="M9.4 7.6C8.7 5 10.1 2.8 12 2.8s3.3 2.2 2.6 4.8"/><path d="M10.3 6.8Q12 9 13.7 6.8"/><path d="M9.4 7.6 7.6 8.6Q6.7 10.9 7.6 13.2Q6.6 15.8 7.6 18.4Q12 19.3 16.4 18.4Q17.4 15.8 16.4 13.2Q17.3 10.9 16.4 8.6L14.6 7.6"/><path d="M7.6 8.6Q5.4 9.4 4.8 11.4l-.9 5 2 .4 1.3-3.6M16.4 8.6q2.2.8 2.8 2.8l.9 5-2 .4-1.3-3.6"/><path d="M12 8.7v10.1M7.6 13.2h8.8"/>';
-        if (feel <= 12) return '<path d="M8.5 3.5h7l4 3.5-1.5 4-2-1V21h-8V10l-2 1L4.5 7z"/><path d="M9.5 3.5 12 7l2.5-3.5M12 7v14"/>';
-        return '<path d="M9 3.5 12 5l3-1.5 4.5 3-1.8 3.8-2.2-1V20h-7V9.3l-2.2 1L4.5 6.5z"/>';
+        if (feel <= -5) return '<path class="of" style="--of-c:#7d9fe8" d="M9.5 6.9C8.8 4.3 10.2 1.9 12 1.9s3.2 2.4 2.5 5"/><path d="M10.4 6Q12 8.2 13.6 6"/><path class="of" style="--of-c:#7d9fe8" d="M9.5 6.9 8.3 7.7Q7.5 9.6 8.3 11.6Q7.4 14 8.3 16.4Q7.4 19.2 8.3 22Q12 22.8 15.7 22Q16.6 19.2 15.7 16.4Q16.6 14 15.7 11.6Q16.5 9.6 15.7 7.7L14.5 6.9"/><path class="of" style="--of-c:#7d9fe8" d="M8.3 7.7Q6.2 8.5 5.6 10.5L4.6 17l2 .4 1.5-5M15.7 7.7q2.1.8 2.7 2.8l1 6.5-2 .4-1.5-5"/><path d="M12 7.9v14.5M8.3 11.6h7.4M8.3 16.4h7.4"/>';
+        if (feel <= 0) return '<path class="of" style="--of-c:#ef8a6a" d="M9.4 7.6C8.7 5 10.1 2.8 12 2.8s3.3 2.2 2.6 4.8"/><path d="M10.3 6.8Q12 9 13.7 6.8"/><path class="of" style="--of-c:#ef8a6a" d="M9.4 7.6 7.6 8.6Q6.7 10.9 7.6 13.2Q6.6 15.8 7.6 18.4Q12 19.3 16.4 18.4Q17.4 15.8 16.4 13.2Q17.3 10.9 16.4 8.6L14.6 7.6"/><path class="of" style="--of-c:#ef8a6a" d="M7.6 8.6Q5.4 9.4 4.8 11.4l-.9 5 2 .4 1.3-3.6M16.4 8.6q2.2.8 2.8 2.8l.9 5-2 .4-1.3-3.6"/><path d="M12 8.7v10.1M7.6 13.2h8.8"/>';
+        if (feel <= 12) return '<path class="of" style="--of-c:#c9a074" d="M8.5 3.5h7l4 3.5-1.5 4-2-1V21h-8V10l-2 1L4.5 7z"/><path d="M9.5 3.5 12 7l2.5-3.5M12 7v14"/>';
+        return '<path class="of" style="--of-c:#7fc4e8" d="M9 3.5 12 5l3-1.5 4.5 3-1.8 3.8-2.2-1V20h-7V9.3l-2.2 1L4.5 6.5z"/>';
       }
       function outfitFor(feel) {
         const T = [[-5, '롱패딩'], [0, '패딩'], [5, '코트'], [9, '자켓'], [12, '가디건'], [17, '긴팔'], [20, '얇은 긴팔'], [23, '반팔·셔츠']];
@@ -4881,7 +4913,7 @@
           <circle cx="${S.x - 420}" cy="${S.y}" r="${420 + EA.x - S.x}" fill="none" stroke="#fff" stroke-opacity="0.16" stroke-dasharray="3 5"/>
           ${[-30, 0, 30].map(dy => `<path d="M ${S.x + 36} ${S.y + dy * 0.55} L ${EA.x - 34} ${EA.y + dy}" stroke="#ffd166" stroke-opacity="0.1" stroke-width="9" stroke-linecap="round"/>`).join('')}
           <circle cx="${S.x}" cy="${S.y}" r="62" fill="url(#obSun)"/>
-          <circle cx="${S.x}" cy="${S.y}" r="21" fill="#ffc94d"/>
+          <circle class="ob-body" cx="${S.x}" cy="${S.y}" r="21" fill="#ffc94d"/>
           <text x="${S.x}" y="${S.y + 40}" fill="#ffd98a" font-size="11" font-weight="700" text-anchor="middle">해</text>
           <circle cx="${EA.x}" cy="${EA.y}" r="${R}" fill="none" stroke="#c9d3ea" stroke-opacity="0.3" stroke-dasharray="2 4"/>
           ${arc(EA, R + 11, -1.05, -2.15, 'rgba(201,211,234,0.75)')}
@@ -4902,10 +4934,12 @@
             <circle cx="${EA.x}" cy="${EA.y}" r="${ER}" fill="url(#obEarth)"/>
             <path d="M ${EA.x - 8} ${EA.y - 10} q 6 4 3 9 q 6 3 4 8" fill="none" stroke="#7ad28a" stroke-width="3" stroke-linecap="round" opacity="0.75"/>
             ${night(EA, ER)}
+            <circle class="ob-body ob-line" cx="${EA.x}" cy="${EA.y}" r="${ER}" fill="none"/>
             <circle cx="${k.x.toFixed(1)}" cy="${k.y.toFixed(1)}" r="2.8" fill="#ffb020" stroke="#fff" stroke-width="1"/>
             <text x="${lx.toFixed(1)}" y="${(ly + 3.5).toFixed(1)}" fill="#fff" font-size="9.5" font-weight="700" text-anchor="${Math.cos(a) < -0.3 ? 'end' : Math.cos(a) > 0.3 ? 'start' : 'middle'}" opacity="0.9">${esc(cityName)}</text>
             <circle cx="${M.x.toFixed(1)}" cy="${M.y.toFixed(1)}" r="8" fill="url(#obMoon)"/>
-            ${night(M, 8)}`;
+            ${night(M, 8)}
+            <circle class="ob-body ob-line" cx="${M.x.toFixed(1)}" cy="${M.y.toFixed(1)}" r="8" fill="none"/>`;
           return ph;
         }
 
@@ -5745,6 +5779,7 @@
       els.iconSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.iconStyle = b.dataset.val;
+        document.documentElement.dataset.icons = b.dataset.val === 'flat' ? 'flat' : 'outline';
         saveAppState(); syncSettingsUI();
         renderAll(false); renderMood(true);
       });
