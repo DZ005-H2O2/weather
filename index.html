@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.0f0836e0.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.18d320d4.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.0f0836e0.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.18d320d4.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -295,6 +295,8 @@
     .mood-stats { display: flex; gap: 0; padding: clamp(9px, 1.5dvh, 13px) 0; border-bottom: 1px solid var(--mood-glass-line); }
     .mood-stats > div { display: flex; flex-direction: column; gap: 3px; padding: 0 16px; border-left: 1px solid var(--mood-glass-line); min-width: 0; }
     .mood-stats > div:first-child { padding-left: 0; border-left: 0; }
+    .mood-stats > div:last-child { padding-right: 0; }
+    @media (max-width: 389px) { .mood-stats > div { padding: 0 12px; } }      /* 영하 두 자릿수 세 칸도 들어가게 */
     .mood-stats .k { font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
     .mood-stats .v { font-size: clamp(19px, 5.4vw, 22px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
     .mood-stats .v small { font-size: 11.5px; font-weight: 500; color: var(--text-2); letter-spacing: 0; margin-left: 5px; }
@@ -857,7 +859,7 @@
     .btn-secondary, .btn-primary { flex: 1; height: 40px; border-radius: 12px; font-size: 13px; font-weight: 600; cursor: pointer; border: 0; }
     .btn-secondary { background: var(--surface-2); color: var(--text-2); }
     .btn-primary { background: var(--min); color: #0c1222; }
-    [data-theme="day"] .btn-primary { color: #fff; }
+    [data-theme="day"] :is(.btn-primary, .update-bar) { color: #fff; }
 
     .toast {
       position: absolute; top: 50px; left: 50%;
@@ -992,7 +994,7 @@
     .radar-frame iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
     .radar-msg { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-2); text-align: center; padding: 0 20px; }
     .radar-msg span { font-size: 11.5px; font-weight: 500; color: var(--text-3); }
-    .radar-msg[data-retry] { cursor: pointer; }
+    .radar-msg[data-retry] { cursor: pointer; z-index: 1; background: var(--surface-2); }      /* 응답 없는 지도 위로 올라와야 눌림 */
     /* 해·지구·달 시트 */
     .sky-widget { cursor: pointer; border-radius: 10px; transition: transform 0.12s ease; }
     .sky-widget:active { transform: scale(0.95); }
@@ -1362,7 +1364,7 @@
             <div class="search-results" id="searchResults"></div>
           </div>
           <div class="sheet-section">
-            <span class="sheet-sec-title">즐겨찾기 (요약 카드 좌우 스와이프로 전환 · ▲▼ 순서 변경)</span>
+            <span class="sheet-sec-title">즐겨찾기 (맨 위 도시 이름 줄을 좌우로 밀어 전환 · ▲▼ 순서 변경)</span>
             <div id="favoritesList" style="display:flex;flex-direction:column;gap:6px;"></div>
           </div>
           <div class="sheet-section">
@@ -1579,7 +1581,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.57';
+      const APP_VERSION = 'v3.58';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -2093,7 +2095,7 @@
             <line x1="18.8" y1="5.2" x2="17.4" y2="6.6"/><line x1="6.6" y1="17.4" x2="5.2" y2="18.8"/>
           </g>
           <circle cx="12" cy="12" r="4.5" fill="var(--sun)"/>`;
-        const moon = moonDisc(12, 12, 6.6, getLunarPhaseInfo(new Date()).phase);
+        const moon = isNight && (type === 'clear' || type === 'mostlyClear' || type === 'partlyCloudy') ? moonDisc(12, 12, 6.6, Astro.phase(Date.now())) : '';
         const cloud = `<path d="M7.2 17.5h9.8a3.6 3.6 0 0 0 .5-7.16A5 5 0 0 0 7.9 9a3.8 3.8 0 0 0-.7 8.5z" fill="#d3d9e4"/>`;
         let inner;
         if (type === 'clear' || type === 'mostlyClear') inner = isNight ? moon : sun;
@@ -2105,16 +2107,6 @@
         else inner = `<g class="w-cloud-float" transform="translate(0,-2.5)">${cloud}</g><g class="w-fog" stroke="#9aa6ba" stroke-width="1.6" stroke-linecap="round"><line x1="6" y1="18" x2="18" y2="18"/><line x1="8" y1="20.8" x2="16" y2="20.8"/></g>`;
         return `<svg class="w-svg" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
       }
-
-      const ICONS = {
-        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/>',
-        moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
-        sunrise: '<path d="M3 18.5h18M6.5 18.5a5.5 5.5 0 0 1 11 0M12 3.5v5M9.5 6l2.5-2.5L14.5 6"/>',
-        sunset: '<path d="M3 18.5h18M6.5 18.5a5.5 5.5 0 0 1 11 0M12 3.5v5M9.5 6l2.5 2.5L14.5 6"/>',
-        left: '<path d="M14.5 6l-6 6 6 6"/>',
-        right: '<path d="M9.5 6l6 6-6 6"/>'
-      };
-      const icon = (name) => `<svg class="ico" viewBox="0 0 24 24">${ICONS[name]}</svg>`;
 
       // =========================================================================
       // 5. 배경 (별 · 날씨 입자)
@@ -2158,6 +2150,9 @@
         // 캐릭터 앞을 스치는 입자(약 28%)는 캐릭터 위 캔버스에 그림 → 앞뒤 입체감
         const fcv = els.moodCanvasFront, fctx = fcv && fcv.getContext ? fcv.getContext('2d') : null;
         let front = null, frontOn = false;
+        // 이동량은 그린 횟수가 아니라 흐른 시간으로 → 60·90·120Hz 화면에서 속도가 같음. 기준 = 한 걸음에 걸리는 시간(ms), 작을수록 빠름
+        const STEP_RICH = 1000 / 120, STEP_SUBTLE = 1000 / 30;
+        const wipe = () => { if (ctx) ctx.clearRect(0, 0, W, H); if (fctx) fctx.clearRect(0, 0, W, H); };
 
         function resize() {
           if (!ctx) return;
@@ -2216,9 +2211,10 @@
         }
         function loop(now) {
           if (paused) { rafId = null; return; }
-          if (curMode === 'off' || !ctx || !particles.length) { rafId = null; if (ctx) ctx.clearRect(0, 0, W, H); return; }
+          if (curMode === 'off' || !ctx || !particles.length) { rafId = null; wipe(); return; }
           rafId = requestAnimationFrame(loop);
-          if (curMode === 'subtle' && now - lastFrame < 30) return;
+          if (now - lastFrame < (curMode === 'subtle' ? 30 : 12)) return;      // '풍부'도 초당 60번까지만 그림 (배터리)
+          const k = Math.min(50, now - lastFrame) / (curMode === 'subtle' ? STEP_SUBTLE : STEP_RICH);
           lastFrame = now;
           ctx.clearRect(0, 0, W, H);
           const useFront = frontOn && front && fctx && cv === els.moodCanvas && (curType === 'rain' || curType === 'snow');
@@ -2238,13 +2234,13 @@
               continue;
             }
             if (curType === 'cloud') {
-              p.x += 0.12 * p.speed * wf;
+              p.x += 0.12 * p.speed * wf * k;
               if (p.x - p.w > W) { p.x = -p.w; p.y = Math.random() * H * 0.8; }
               ctx.drawImage(cloudSprite(!isDay), p.x - p.w, p.y - p.w * 0.36, p.w * 2, p.w * 0.72);
               continue;
             }
             if (curType === 'fog') {
-              p.x += 0.08 * p.speed;
+              p.x += 0.08 * p.speed * k;
               if (p.x - p.w * 2 > W) p.x = -p.w * 2;
               const y = (H * (0.2 + 0.2 * particles.indexOf(p))) % H;
               ctx.drawImage(cloudSprite(!isDay), p.x - p.w * 2, y - 30, p.w * 4, 60);
@@ -2252,7 +2248,7 @@
             }
             const c = useFront && p.front && p.x > front.x && p.x < front.x + front.w && p.y > front.y && p.y < front.y + front.h ? fctx : back;
             if (curType === 'snow') {
-              p.phase += 0.025; p.x += Math.sin(p.phase) * 0.6 + wf * 0.3; p.y += 0.9 * p.speed;
+              p.phase += 0.025 * k; p.x += (Math.sin(p.phase) * 0.6 + wf * 0.3) * k; p.y += 0.9 * p.speed * k;
               if (p.y > H + 6) { p.y = -6; p.x = Math.random() * W; }
               if (p.x > W + 6) p.x = -4;
               const sr = c === back ? p.r : p.r * 1.35;      // 앞쪽 눈송이는 조금 크게
@@ -2260,7 +2256,7 @@
               c.beginPath(); c.arc(p.x, p.y, sr, 0, Math.PI * 2); c.fill();
             } else {
               const vx = wf * 1.4, vy = 7 * p.speed + wf;
-              p.x += vx; p.y += vy;
+              p.x += vx * k; p.y += vy * k;
               if (p.y > H + 14) { p.y = -14; p.x = Math.random() * W; }
               if (p.x > W + 20) p.x = -10;
               // 밝은 배경(낮)에는 짙은 남회색, 어두운 배경에는 밝은 하늘색 → 비 오는 회색 하늘에서도 보이게
@@ -2287,7 +2283,7 @@
             pickTarget();
             if (!particles.length) {
               if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-              ctx.clearRect(0, 0, W, H);
+              wipe();      // 캐릭터 앞 캔버스의 빗줄기도 함께 지움
             } else if (!rafId) rafId = requestAnimationFrame(loop);
           },
           /** 요약 화면(풍경)을 보고 있는지 알려 줌 */
@@ -2302,7 +2298,7 @@
           },
           stop() {
             if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-            if (ctx) ctx.clearRect(0, 0, W, H);
+            wipe();
             curType = null;
           }
         };
@@ -2450,7 +2446,8 @@
       function applyTheme() {
         const mode = state.settings.themeMode;
         const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
-        const stage = mode === 'auto' ? computeAutoStage() : mode === 'system' ? (sysDark ? 'night' : 'day') : mode;
+        const want = mode === 'auto' ? computeAutoStage() : mode === 'system' ? (sysDark ? 'night' : 'day') : mode;
+        const stage = THEME_META[want] ? want : computeAutoStage();      // 저장된 값이 이상해도 화면은 뜨게
         const changed = stage !== state.activeTheme;
         state.activeTheme = stage;
         document.documentElement.setAttribute('data-theme', stage);
@@ -2605,6 +2602,12 @@
       }
       const isFresh = (p) => !!p && Date.now() - p.fetchedAt < FRESH_MS;
 
+      /** 비교 도시 자료가 지금 보는 마지막 날까지 있는지 (시간대가 다르면 하루 차이는 괜찮음) */
+      function cmpLongEnough() {
+        const a = state.comparePayload && state.comparePayload.days, b = state.view && state.view.days;
+        return !!(a && a.length && b && b.length) && Date.parse(a[a.length - 1].date) >= Date.parse(b[b.length - 1].date) - 86400000;
+      }
+
       let loadSeq = 0;
       let loadCtrl = null;
 
@@ -2625,7 +2628,7 @@
         rebuildView();
         renderAll(state.hasDrawnOnce);
 
-        const allFresh = state.view && !state.view.shifted && !state.view.short && isFresh(state.payload) && (!cmpCity || isFresh(state.comparePayload));
+        const allFresh = state.view && !state.view.shifted && !state.view.short && isFresh(state.payload) && (!cmpCity || (isFresh(state.comparePayload) && cmpLongEnough()));
         if (!forceNetwork && allFresh) { setSync('ok'); state.isSyncing = false; return; }
 
         state.isSyncing = true;
@@ -2674,7 +2677,11 @@
         const slots = p.minutely.map(m => ({ end: Date.parse(`${m.t}:00Z`), mm: m.mm, code: m.code })).filter(m => Number.isFinite(m.end) && m.end > now);
         if (!slots.length || slots[0].end - now > 2 * Q) return null;      // 받아 둔 자료가 너무 오래됨
         const wet = (m) => m.mm >= 0.1;
-        const hourCode = (ms) => { const h = hourRec(v.ext[v.todayIdx], new Date(ms).getUTCHours()); return h ? h.code : 0; };
+        const hourCode = (ms) => {      // 자정을 넘는 칸은 내일 새벽 자료에서
+          const d = new Date(ms), di = v.days.findIndex(x => x.date === d.toISOString().slice(0, 10));
+          const h = hourRec(v.ext[di >= 0 ? di : v.todayIdx], d.getUTCHours());
+          return h ? h.code : 0;
+        };
         const snowAt = (m) => isSnowCode(m.code != null && m.code >= 51 ? m.code : hourCode(m.end));
         const cur = liveNow();
         const raining = (cur && cur.precip >= 0.1) || wet(slots[0]);
@@ -2762,7 +2769,7 @@
           const p = Math.min(1, (now - t0) / dur);
           const e = 1 - Math.pow(1 - p, 3);
           const cur = {};
-          for (const k of Object.keys(target)) cur[k] = start[k] + (target[k] - start[k]) * e;
+          for (const k of Object.keys(target)) cur[k] = Number.isFinite(start[k]) ? start[k] + (target[k] - start[k]) * e : target[k];
           setKPINumbers(cur);
           state.kpiVals = cur;
           if (p < 1) rollRaf = requestAnimationFrame(step);
@@ -2804,9 +2811,11 @@
       function lifeIndex(idx) {
         const v = state.view, day = v.days[idx], hrs = v.ext[idx].hours;
         const am0 = cAm() - 1, am1 = cAm() + 1, pm1 = cPm() + 2;       // 출근 전후 1시간 · 퇴근 1시간 전~2시간 뒤
-        const morning = hrs.filter(h => h.hour >= am0 && h.hour <= am1);
-        const feel = morning.length ? Math.min(...morning.map(h => h.app)) : day.appMin;
-        const outfit = { label: outfitFor(feel), level: 'info', feel, why: `출근 ${am0}~${am1 + 1}시 체감 ${Math.round(feel)}° 기준` };
+        // 옷차림: 저녁 6시가 지나면 이미 지난 오늘 아침 대신 내일 아침 (옆에 보이는 '내일 출근길' 기온과 같은 날)
+        const oNext = idx === v.todayIdx && Math.floor(nowMinutes() / 60) >= 18 && !!v.ext[idx + 1], oi = oNext ? idx + 1 : idx;
+        const morning = v.ext[oi].hours.filter(h => h.hour >= am0 && h.hour <= am1);
+        const feel = morning.length ? Math.min(...morning.map(h => h.app)) : v.days[oi].appMin;
+        const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, why: `${oNext ? '내일 ' : ''}출근 ${am0}~${am1 + 1}시 체감 ${Math.round(feel)}° 기준` };
 
         // 우산: ① 지금 오는 중 → 지금 필요 ② 오늘 남은 시간에 비 → 오늘 챙기기
         //       ③ 오늘은 없고 내일(출근~퇴근 시간대) 비 → 내일 챙기기 ④ 없음 → 필요 없음
@@ -3029,7 +3038,7 @@
         const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
         const f = (n) => n.toFixed(1);
         // 5분 안에서는 같은 그림 → 다시 만들지 않아 움직임이 이어짐. 다시 만들 때도 시각 기준 지연값이라 끊기지 않음
-        const skey = [W, H, state.activeTheme, type, state.settings.motionMode, Math.floor(now / 300000), Math.round(textBottom)].join('|');
+        const skey = [W, H, state.activeCityId, state.activeTheme, type, state.settings.motionMode, Math.floor(now / 300000), Math.round(textBottom)].join('|');
         if (box.dataset.key === skey && box.firstChild) return;
         box.dataset.key = skey;
         const ph = (D, off = 0) => (-((now / 1000 + off) % D)).toFixed(1);      // 시각에 맞춘 애니메이션 위치(초)
@@ -3196,6 +3205,20 @@
       /** 휴대폰을 기울이면 풍경의 먼 층은 조금, 가까운 층은 많이 움직임 (움직임 '풍부'·요약 화면에서만) */
       const Tilt = (() => {
         let on = false, raf = null, b0 = null, g0 = null, tx = 0, ty = 0, gx = 0, gy = 0;
+        // 아이폰은 화면을 누르는 순간에 허락을 받아야 기울기 값이 옴 (안드로이드는 바로 됨). 거절하면 다시 묻지 않음
+        const DOE = window.DeviceOrientationEvent, NO_KEY = 'kr_weather_tilt_no';
+        let needAsk = !!DOE && typeof DOE.requestPermission === 'function', asking = false;
+        const refused = () => { try { return localStorage.getItem(NO_KEY) === '1'; } catch { return false; } };
+        /** 반드시 누르기(click) 안에서 부를 것. again: 설정에서 '풍부하게'를 직접 고르면 거절했어도 다시 물음 */
+        function ask(again = false) {
+          if (!needAsk || asking || state.settings.motionMode !== 'rich' || prefersReducedMotion || (!again && refused())) return;
+          asking = true;
+          DOE.requestPermission().then((r) => {
+            try { if (r === 'granted') localStorage.removeItem(NO_KEY); else localStorage.setItem(NO_KEY, '1'); } catch { /* ignore */ }
+            if (r === 'granted') { needAsk = false; if (on) window.removeEventListener('deviceorientation', onOri); on = false; sync(); }
+          }).catch(() => { /* 누르기로 인정되지 않음 → 다음에 누를 때 다시 */ }).finally(() => { asking = false; });
+        }
+        els.pageMood.addEventListener('click', () => ask());
         function onOri(e) {
           if (e.beta == null || e.gamma == null) return;
           if (b0 == null) { b0 = e.beta; g0 = e.gamma; }
@@ -3219,7 +3242,7 @@
           if (on) window.addEventListener('deviceorientation', onOri, { passive: true });
           else { window.removeEventListener('deviceorientation', onOri); b0 = g0 = null; gx = gy = 0; if (!raf) raf = requestAnimationFrame(step); }
         }
-        return { sync };
+        return { sync, ask };
       })();
 
       /** 날씨 캐릭터: 추천 옷차림을 입고, 필요하면 우산·마스크. kind: long | puffer | coat | jacket | sleeve | tee */
@@ -3274,16 +3297,16 @@
       function syncBuddyLoop() {
         clearTimeout(buddyLoopTimer);
         const fig = els.buddyFig, name = buddyImgName, cur = fig.querySelector('.buddy-loop');
-        const want = fig.dataset.kind === 'img' && CHAR_LOOP.has(name) && !buddyLoopFail.has(name) && state.settings.motionMode !== 'off' &&
+        const want = () => buddyImgName === name && fig.dataset.kind === 'img' && CHAR_LOOP.has(name) && !buddyLoopFail.has(name) && state.settings.motionMode !== 'off' &&
           !prefersReducedMotion && !(navigator.connection && navigator.connection.saveData) && (state.settings.moodStyle || 'scene') === 'buddy';
-        if (!want) { if (cur) cur.remove(); fig.classList.remove('looping'); return; }
+        if (!want()) { if (cur) cur.remove(); fig.classList.remove('looping'); return; }
         if (cur && cur.dataset.name === name) return;
         if (cur) { cur.remove(); fig.classList.remove('looping'); }
         buddyLoopTimer = setTimeout(() => {      // 첫 화면을 그린 다음에 받아 옴
           const v = new Image();
           v.className = 'buddy-img buddy-loop'; v.alt = ''; v.decoding = 'async'; v.draggable = false; v.dataset.name = name;
           v.onload = () => {
-            if (buddyImgName !== name || fig.dataset.kind !== 'img' || fig.querySelector('.buddy-loop')) return;
+            if (!want() || fig.querySelector('.buddy-loop')) return;      // 받는 사이에 움직임을 끄거나 옷이 바뀌었으면 그만둠
             fig.appendChild(v); void v.offsetWidth; v.classList.add('on'); fig.classList.add('looping');
           };
           v.onerror = () => buddyLoopFail.add(name);
@@ -3362,7 +3385,7 @@
         const when = amOk ? `${amNext ? '내일 ' : ''}출근길 ${Math.round(am.temp)}°, ` : '';
         let say;
         if (li.commute.label === '지금 필요') say = `지금 밖에 ${/눈/.test(li.commute.why) ? '눈' : '비'} 와요. 우산 꼭 챙겨요!`;
-        else if (umbToday) say = `오늘 우산 챙기고, ${wear}!`;
+        else if (umbToday) say = amNext ? `${when}${wear}. 오늘은 우산도!` : `오늘 우산 챙기고, ${wear}!`;
         else if (li.commute.level === 'mid') say = `${when}${wear}. 내일은 우산도!`;
         else say = `${when}${wear}!`;
         if (aqiBad && say.length < 26) say += ' 마스크도요.';
@@ -3380,7 +3403,7 @@
         setBuddyLine(buddyIdx + 1, true);
       }, 7000);
 
-      let moodKey = '';
+      let moodKey = '', moodTempNow = NaN, moodRollRaf = 0;
       function renderMood(force = false) {
         const v = state.view;
         if (!v || !els.pageMood) return;
@@ -3396,7 +3419,9 @@
         const info = getWeatherInfo(cur.code), parts = parseDateParts(day.date);
         els.moodDate.textContent = `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`;
         els.moodLine.textContent = moodLine(info.type, cur.app, nowMin);
-        els.moodTemp.textContent = `${Math.round(cur.temp)}°`;
+        cancelAnimationFrame(moodRollRaf);      // 굴러가던 이전 도시 숫자가 덮어쓰지 않게
+        moodTempNow = Math.round(cur.temp);
+        els.moodTemp.textContent = `${moodTempNow}°`;
         els.moodIcon.innerHTML = createWeatherSVG(cur.code, 64, isNightAt(nowMin, st));
         els.moodCond.innerHTML = `${esc(info.label)} · 체감 <b>${Math.round(cur.app)}°</b>`;
         // 다음 해 뜨고 지는 때까지 (누르면 해·지구·달)
@@ -3418,7 +3443,7 @@
         // 챙길 것만: 옷차림은 늘, 우산은 필요할 때, 세차는 좋은 날이거나 미뤄야 할 때
         const li = lifeIndex(t), pts = [];
         const icoOf = (el) => { const s = el.querySelector('svg'); return s ? s.outerHTML : ''; };
-        pts.push({ cls: `lv-${li.outfit.level}${li.outfit.feel <= 0 ? ' cold' : ''}`, ico: `<svg class="ico" viewBox="0 0 24 24" style="stroke-width:1.6">${outfitIcon(li.outfit.feel)}</svg>`, txt: li.outfit.label, why: li.outfit.why });
+        pts.push({ cls: `lv-${li.outfit.level}${li.outfit.feel <= 0 ? ' cold' : ''}`, ico: `<svg class="ico" viewBox="0 0 24 24" style="stroke-width:1.6">${outfitIcon(li.outfit.feel)}</svg>`, txt: `${li.outfit.next ? '내일 ' : ''}${li.outfit.label}`, why: li.outfit.why });
         if (li.commute.level !== 'good') pts.push({ cls: `pt-umb lv-${li.commute.level}`, ico: icoOf(els.lifeCommute), txt: li.commute.k === '우산' ? `우산 ${li.commute.label}` : `${li.commute.k} 우산 ${li.commute.label}`, why: li.commute.why });
         if (li.wash.level === 'good') pts.push({ cls: 'pt-wash lv-good', ico: icoOf(els.lifeWash), txt: '세차하기 좋은 날', why: li.wash.why });
         else if (li.wash.level === 'bad' && li.commute.level === 'good') pts.push({ cls: 'pt-wash lv-info', ico: icoOf(els.lifeWash), txt: '세차는 미루기', why: li.wash.why });
@@ -3882,7 +3907,9 @@
         let nowPt = null;
         const th = v.ext[v.todayIdx].hours;
         if (th.length) {
-          const a = hourRec(v.ext[v.todayIdx], Math.floor(nowH)), b = hourRec(v.ext[v.todayIdx], Math.ceil(nowH));
+          const tm = v.ext[v.todayIdx + 1];
+          const a = hourRec(v.ext[v.todayIdx], Math.floor(nowH));
+          const b = Math.ceil(nowH) >= 24 && tm && tm.hours.length ? hourRec(tm, 0) : hourRec(v.ext[v.todayIdx], Math.ceil(nowH));      // 23시대는 내일 0시로 이어짐
           const f = nowH - Math.floor(nowH);
           const temp = a.temp + (b.temp - a.temp) * f;   // 곡선 위에 놓이도록 시간값 보간
           nowPt = { x: X_PAD + cw * (v.todayIdx + (nowH + 0.5) / 24), y: yOf(temp) };
@@ -4618,7 +4645,7 @@
         const targetX = targetT.xs[state.selectedIndex];
         if (state.scrubberX === null) state.scrubberX = targetX;
         const motionOff = state.settings.motionMode === 'off';
-        const firstDraw = !state.hasDrawnOnce && !motionOff;
+        const firstDraw = !state.hasDrawnOnce && !motionOff && Pager.cur === 1;      // 요약 화면으로 열면 안 보이는 차트를 620ms 동안 다시 그리지 않음
         const prevT = state.prevTempGeom, prevH = state.prevHumGeom;
         const sameShape = bk === 'hum' && !!prevT && !!prevH && !prevT.flow && !flow && prevT.W === targetT.W && prevT.xs.length === targetT.xs.length && !!targetH && prevH.indoor === targetH.indoor;
         const canMorph = animateMorph && !motionOff && sameShape;
@@ -4836,6 +4863,7 @@
         popPending = false; clearTimeout(popTimer);
         const d = e.state && typeof e.state.d === 'number' ? e.state.d : 0;
         while (layers.length > d) layers.pop().close();
+        if (d > layers.length) history.go(layers.length - d);      // '앞으로 가기'로 닫힌 층의 자리에 오면 되돌아감 (다음 뒤로가기가 먹통이 되지 않게)
         Pager.afterPop();
       });
 
@@ -4916,7 +4944,7 @@
       const openCitySheet = () => { renderCitySheet(); openSheet(els.cityBackdrop); };
       els.openCityBtn.addEventListener('click', openCitySheet);
       els.compareBadgeBtn.addEventListener('click', openCitySheet);
-      els.openSettingsBtn.addEventListener('click', () => { syncSettingsUI(); applyTheme(); openSheet(els.settingsBackdrop); });
+      els.openSettingsBtn.addEventListener('click', () => { syncSettingsUI(); refreshTheme(); openSheet(els.settingsBackdrop); });
       els.retryBtn.addEventListener('click', () => loadActiveCity(true, false));
 
       // ---- 일기도 화면: Windy 지도는 이 화면에 들어올 때만 불러옴 ----
@@ -4925,7 +4953,7 @@
         let shown = false;
         const LAYERS = ['rain', 'wind', 'pressure', 'clouds'];
         const layer = () => (LAYERS.includes(state.settings.radarLayer) ? state.settings.radarLayer : 'rain');
-        let unloadTimer = null;
+        let unloadTimer = null, slowTimer = null;
         function urls() {
           const c = getCityById(state.activeCityId), lat = Number(c.lat).toFixed(3), lon = Number(c.lon).toFixed(3), ov = layer();
           return {
@@ -4941,17 +4969,19 @@
           ext.href = u.site;
           layers.querySelectorAll('[data-ov]').forEach(b => { const on = b.dataset.ov === layer(); b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
           if (navigator.onLine === false) {
+            clearTimeout(slowTimer);
             frame.innerHTML = '<div class="radar-msg">오프라인에서는 일기도를 볼 수 없습니다<span>연결되면 자동으로 불러옵니다</span></div>';
             return;
           }
           const cur = frame.querySelector('iframe');
           if (cur && cur.dataset.src === u.embed) return;
+          clearTimeout(slowTimer);      // 앞서 부르던 지도의 '못 불러왔어요'가 새 지도 위에 뜨지 않게
           frame.innerHTML = '<div class="radar-msg loading">일기도 불러오는 중…</div>';
           const f = document.createElement('iframe');
           f.title = '일기도 · 레이더 (Windy)'; f.dataset.src = u.embed; f.src = u.embed;
           f.setAttribute('allow', 'fullscreen');
           // 연결은 됐는데 응답이 없을 때(지하철·약한 LTE) '불러오는 중'이 계속 남지 않게
-          const slow = setTimeout(() => {
+          const slow = slowTimer = setTimeout(() => {
             const m = frame.querySelector('.radar-msg');
             if (m) { m.classList.remove('loading'); m.innerHTML = '일기도를 불러오지 못했어요<span>눌러서 다시 시도</span>'; m.dataset.retry = '1'; }
           }, 12000);
@@ -4985,7 +5015,7 @@
         const q = (id) => document.getElementById(id);
         const E = { bd: q('skyBackdrop'), wrap: q('orbitWrap'), svg: q('orbitSvg'), date: q('orbitDate'), rel: q('orbitRel'), range: q('skyRange'),
           big: q('moonBig'), name: q('moonName'), sub: q('moonSub'), rs: q('moonRS'), next: q('moonNext'), cal: q('moonCal'), calTitle: q('calTitle') };
-        const st = { base: Date.now(), off: 0, calY: 0, calM: 0, calKey: '', name: '', tween: 0, rsCache: {}, evCache: {} };
+        const st = { base: Date.now(), off: 0, calY: 0, calM: 0, calKey: '', name: '', tween: 0, openTimer: 0, rsCache: {}, evCache: {} };
         const offSec = () => (state.payload && typeof state.payload.utcOffsetSec === 'number' ? state.payload.utcOffsetSec : deviceOffsetSec());
         const parts = (ms) => { const d = new Date(ms + offSec() * 1000); return { y: d.getUTCFullYear(), m: d.getUTCMonth(), d: d.getUTCDate(), wd: d.getUTCDay(), h: d.getUTCHours() + d.getUTCMinutes() / 60 }; };
         const dayStart = (y, m, d) => Date.UTC(y, m, d) - offSec() * 1000;
@@ -5050,16 +5080,15 @@
         }
 
         function rsOf(y, m, d) {
-          const key = `${state.activeCityId}|${y}-${m}-${d}`;
+          const c = getCityById(state.activeCityId), key = `${Number(c.lat).toFixed(2)},${Number(c.lon).toFixed(2)},${offSec()}|${y}-${m}-${d}`;
           if (!st.rsCache[key]) {
-            const c = getCityById(state.activeCityId);
             st.rsCache[key] = Astro.moonRiseSet(dayStart(y, m, d), Number(c.lat), Number(c.lon));
           }
           return st.rsCache[key];
         }
         /** 그 달의 삭·상현·보름·하현 (날짜 → 이름) */
         function eventsOf(y, m) {
-          const key = `${y}-${m}`;
+          const key = `${offSec()}|${y}-${m}`;      // 삭·보름 날짜는 시간대마다 하루 다를 수 있음
           if (st.evCache[key]) return st.evCache[key];
           const from = dayStart(y, m, 1), to = dayStart(y, m + 1, 1), out = {};
           [[0, '삭'], [0.25, '상현'], [0.5, '보름'], [0.75, '하현']].forEach(([tg, nm]) => {
@@ -5075,7 +5104,7 @@
 
         function renderCal(selMs) {
           const sp = parts(selMs), now = Date.now(), tp = parts(now);
-          const key = `${st.calY}-${st.calM}|${sp.y}-${sp.m}-${sp.d}|${tp.d}|${state.activeCityId}`;
+          const key = `${st.calY}-${st.calM}|${sp.y}-${sp.m}-${sp.d}|${tp.d}|${state.activeCityId}|${offSec()}`;
           if (key === st.calKey) return;
           st.calKey = key;
           E.calTitle.textContent = `${st.calY}년 ${st.calM + 1}월`;
@@ -5122,11 +5151,12 @@
         function syncCalMonth() { const p = parts(st.base + st.off * DAY); st.calY = p.y; st.calM = p.m; }
 
         function tweenTo(target, dur) {
-          cancelAnimationFrame(st.tween);
+          clearTimeout(st.openTimer); cancelAnimationFrame(st.tween);
           const from = st.off, t0 = performance.now();
           if (state.settings.motionMode === 'off' || dur <= 0 || Math.abs(target - from) < 1e-3) { st.off = target; syncCalMonth(); render(); return; }
           const ease = (x) => 1 - Math.pow(1 - x, 3);
           const step = (now) => {
+            if (!E.bd.classList.contains('open')) return;      // 닫은 시트를 계속 그리지 않음
             const x = Math.min(1, (now - t0) / dur);
             st.off = from + (target - from) * ease(x);
             if (x >= 1) { st.off = target; syncCalMonth(); render(); return; }
@@ -5145,14 +5175,15 @@
           st.name = '';
           syncCalMonth(); render(true);
           openSheet(E.bd);
-          if (st.off) setTimeout(() => tweenTo(0, 1300), 180);   // 지난 삭에서 오늘 자리까지 달이 공전해 옴
+          clearTimeout(st.openTimer);
+          if (st.off) st.openTimer = setTimeout(() => { if (E.bd.classList.contains('open')) tweenTo(0, 1300); }, 180);   // 지난 삭에서 오늘 자리까지 달이 공전해 옴
         }
 
         // 날짜 이동: 슬라이더 · 궤도 끌기 · 달력 누르기 · 오늘 버튼
-        E.range.addEventListener('input', () => { cancelAnimationFrame(st.tween); st.off = Number(E.range.value); syncCalMonth(); render(); });
+        E.range.addEventListener('input', () => { clearTimeout(st.openTimer); cancelAnimationFrame(st.tween); st.off = Number(E.range.value); syncCalMonth(); render(); });
         let drag = null;
         E.wrap.addEventListener('pointerdown', (e) => {
-          cancelAnimationFrame(st.tween);
+          clearTimeout(st.openTimer); cancelAnimationFrame(st.tween);
           drag = { x: e.clientX, y: e.clientY, off: st.off, id: e.pointerId, on: false };
         });
         E.wrap.addEventListener('pointermove', (e) => {
@@ -5233,6 +5264,7 @@
         downX = e.clientX; downY = e.clientY; tapId = e.pointerId;
         endScrub();
         if (!state.view || e.target.closest('#chartTabs, #bottomSeg')) return;
+        if (state.mode === 'week' && !state.settings.followSelection) return;      // 문지를 것이 없는 화면: 잠깐 얹었다 밀어도 화면이 넘어가게
         holdTimer = setTimeout(() => {
           holdTimer = null;
           if (tapId !== e.pointerId || Pager.dragging()) return;
@@ -5251,10 +5283,11 @@
       });
       els.chartCard.addEventListener('contextmenu', (e) => e.preventDefault());      // 길게 눌러도 메뉴가 뜨지 않게
       els.chartCard.addEventListener('pointerup', (e) => {
-        if (!state.view || e.pointerId !== tapId) return;
-        tapId = null;
+        if (e.pointerId !== tapId) return;
+        tapId = null;      // 자료가 없는 순간에 손을 떼도 다음 터치가 막히지 않게 먼저 비움
         const wasScrub = scrubbing;
         endScrub();
+        if (!state.view) return;
         if (wasScrub) { suppressClickUntil = Date.now() + 300; return; }
         // pointerup은 화면 넘기기의 touchend보다 먼저 오므로, 넘기는 중이었는지는 Pager에 직접 물음
         if (Pager.dragging() || Math.abs(e.clientX - downX) > 10 || Math.abs(e.clientY - downY) > 10 || Date.now() < suppressClickUntil) return;
@@ -5321,7 +5354,7 @@
       });
       // 당기는 중에 앱이 가려지면(알림창·앱 전환) touchend 없이 멈출 수 있음
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) resetPtr();
+        if (document.hidden) { resetPtr(); tapId = null; endScrub(); }
         particleEngine.setPaused(document.hidden || Pager.cur === 2);
         Tilt.sync();
       });
@@ -5369,15 +5402,16 @@
         function playMoodIn() {
           Tilt.sync();
           if (still()) return;
-          const el = els.moodTemp, target = parseInt(el.textContent, 10);
+          const el = els.moodTemp, target = moodTempNow;
+          cancelAnimationFrame(moodRollRaf);
           if (Number.isFinite(target) && state.settings.motionMode === 'rich') {
             const from = target - 6, t0 = performance.now();
             const tick = (t) => {
               const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3);
               el.textContent = `${Math.round(from + (target - from) * e)}°`;
-              if (k < 1) requestAnimationFrame(tick);
+              if (k < 1) moodRollRaf = requestAnimationFrame(tick);
             };
-            requestAnimationFrame(tick);
+            moodRollRaf = requestAnimationFrame(tick);
           }
           pages[0].classList.remove('enter'); void pages[0].offsetWidth; pages[0].classList.add('enter');
         }
@@ -5524,14 +5558,15 @@
       }
 
       let lastSearchResults = [];
+      const within = (ms) => (window.AbortSignal && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});      // 응답 없는 서버를 끝없이 기다리지 않게
       /** Open-Meteo 지명 검색은 한글 이름이 등록된 도시만 찾음(예: 하와이·발리·팔마 X) → 없으면 OpenStreetMap 검색으로 한 번 더 */
       async function geocodeOpenMeteo(q) {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ko&format=json`);
+        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=ko&format=json`, within(8000));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return ((await res.json()).results || []).map(r => ({ name: r.name, sub: [r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lon: r.longitude }));
       }
       async function geocodeOsm(q) {
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=6&accept-language=ko&addressdetails=1`);
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=jsonv2&limit=6&accept-language=ko&addressdetails=1`, within(8000));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return (await res.json()).map(r => {
           const a = r.address || {};
@@ -5573,6 +5608,16 @@
           </div>`).join('');
       }
 
+      /** 같은 곳인 즐겨찾기: 500m 안이거나, 이름이 같고 5km 안 ('서울' 기본 도시와 검색·공유로 온 '서울'). 움직이는 '현재 위치'는 빼고 */
+      function sameFavorite(lat, lon, name = '') {
+        const base = (n) => String(n || '').split('(')[0].trim(), nm = base(name);
+        return state.favorites.find(c => {
+          if (c.id === 'gps_current') return false;
+          const d = distKm({ lat: Number(c.lat), lon: Number(c.lon) }, { lat, lon });
+          return d <= 0.5 || (!!nm && base(c.name) === nm && d <= 5);
+        }) || null;
+      }
+
       /** 주소 끝 #위도,경도,이름 (또는 #도시이름) 으로 열면 그 도시를 추가하고 보여줌 */
       function applyHashCity() {
         let h = '';
@@ -5584,7 +5629,7 @@
           const lat = Number(m[1]), lon = Number(m[2]);
           if (Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
             const id = `city_${lat.toFixed(2)}_${lon.toFixed(2)}`;
-            city = state.favorites.find(c => c.id === id) || { id, name: (m[3] || '공유한 도시').slice(0, 20), lat, lon };
+            city = state.favorites.find(c => c.id === id) || sameFavorite(lat, lon, m[3]) || { id, name: (m[3] || '공유한 도시').slice(0, 20), lat, lon };
           }
         } else {
           city = [...state.favorites, ...PRESET_CITIES, ...DEFAULT_FAVORITES].find(c => c.id === h || c.name === h) || null;
@@ -5596,7 +5641,7 @@
         saveAppState();
         return true;
       }
-      window.addEventListener('hashchange', () => { if (applyHashCity()) loadActiveCity(false, true); });
+      window.addEventListener('hashchange', () => { if (applyHashCity()) { lastAutoLocate = Date.now(); loadActiveCity(false, true); } });
 
       function shareLink() {
         const c = getCityById(state.activeCityId);
@@ -5621,7 +5666,7 @@
           try { await navigator.share({ title: `${name} 날씨 · 날씨 추이 Pro`, text, url }); return; }
           catch (e) { if (e && e.name === 'AbortError') return; }      // 사용자가 닫음
         }
-        showToast((await copyText(url)) ? '링크를 복사했어요' : '공유할 수 없어요 · 설정의 공유에서 복사해 주세요');
+        showToast((await copyText(url)) ? '링크를 복사했어요' : '공유할 수 없어요 · 도시 이름을 눌러 공유에서 복사해 주세요');
       });
 
       /** 메신저에 붙여 넣기 좋은 한 줄 요약 (저녁 6시 이후 오늘을 보고 있으면 내일 기준) */
@@ -5696,7 +5741,8 @@
         if (!btn) return;
         const r = lastSearchResults[Number(btn.dataset.addSearch)];
         if (!r) return;
-        const id = `city_${Number(r.lat).toFixed(2)}_${Number(r.lon).toFixed(2)}`;
+        const same = sameFavorite(Number(r.lat), Number(r.lon), r.name);
+        const id = same ? same.id : `city_${Number(r.lat).toFixed(2)}_${Number(r.lon).toFixed(2)}`;
         if (!state.favorites.some(c => c.id === id)) state.favorites.push({ id, name: String(r.name).slice(0, 20), lat: Number(r.lat.toFixed(4)), lon: Number(r.lon.toFixed(4)) });
         els.searchResults.innerHTML = ''; els.citySearchInput.value = ''; lastQuery = '';
         switchCity(id, true);
@@ -5738,8 +5784,9 @@
         if (!btn) return;
         const p = PRESET_CITIES.find(c => c.id === btn.dataset.addPreset);
         if (!p) return;
-        if (!state.favorites.some(c => c.id === p.id)) state.favorites.push({ ...p });
-        switchCity(p.id, true);
+        const same = sameFavorite(p.lat, p.lon, p.name);
+        if (!same && !state.favorites.some(c => c.id === p.id)) state.favorites.push({ ...p });
+        switchCity(same ? same.id : p.id, true);
       });
 
       // ---- 위치: 버튼 · 앱 열 때 자동 ----
@@ -5787,7 +5834,7 @@
       /** 좌표 → 행정동·동네 이름 (OpenStreetMap). 실패하면 null → '현재 위치' 유지 */
       async function reverseName(here) {
         try {
-          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${here.lat}&lon=${here.lon}&format=jsonv2&accept-language=ko&zoom=16`);
+          const res = await fetch(`https://nominatim.openstreetmap.org/reverse?lat=${here.lat}&lon=${here.lon}&format=jsonv2&accept-language=ko&zoom=16`, within(8000));
           if (!res.ok) return null;
           const a = (await res.json()).address || {};
           const nm = a.quarter || a.suburb || a.neighbourhood || a.village || a.town || a.city_district || a.borough || a.city;
@@ -5860,13 +5907,16 @@
         toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
       }
 
-      function onThemeChanged() { saveAppState(); syncSettingsUI(); if (applyTheme()) renderKPI(false); }
+      /** 테마가 바뀌었으면 색이 그림 안에 들어 있는 아이콘(요약 카드·날짜 띠)도 새로 그림 */
+      function refreshTheme() { if (applyTheme() && state.view) { renderKPI(false); renderStrip(); } }
+      function onThemeChanged() { saveAppState(); syncSettingsUI(); refreshTheme(); }
       els.motionSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.motionMode = b.dataset.val;
         saveAppState(); syncSettingsUI(); applyTheme();
         if (state.view) { renderKPI(false); renderCharts(false); }
-        fitBriefing(); syncBuddyLoop();
+        fitBriefing(); syncBuddyLoop(); Tilt.sync(); renderMood(true);
+        if (b.dataset.val === 'rich') Tilt.ask(true);
       });
       els.themeSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
@@ -5999,7 +6049,10 @@
       });
       els.resetSettingsBtn.addEventListener('click', () => {
         state.settings = { ...DEFAULT_SETTINGS };
-        saveAppState(); syncSettingsUI(); renderAll(true);
+        state.selOffset = 0; state.prevTempGeom = null; state.prevHumGeom = null; state.scrubberX = null;
+        saveAppState(); syncSettingsUI(); rebuildView(); renderAll(false); renderMood(true);
+        syncBuddyLoop(); Tilt.sync(); particleEngine.useMood(Pager.cur === 0);
+        if (!state.view || state.view.short) loadActiveCity(true, false);
         showToast('설정을 기본값으로 되돌렸습니다');
       });
 
@@ -6008,7 +6061,7 @@
       // =========================================================================
       function tick() {
         if (document.hidden) return;
-        if (applyTheme()) renderKPI(false);
+        refreshTheme();
         renderMood();
         const p = state.payload;
         if (p && state.view && state.view.days[state.view.todayIdx].date !== cityTodayStr(p.utcOffsetSec)) {
@@ -6027,28 +6080,42 @@
         lastVerCheck = Date.now();
         try {
           const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
-          if (!res.ok) return;
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
           const { version } = await res.json();
           if (version && version !== APP_VERSION) {
             els.updateBar.querySelector('span').textContent = `새 버전 ${version} · 눌러서 적용`;
             els.updateBar.hidden = false;
           }
-        } catch { /* 오프라인 */ }
+        } catch { lastVerCheck = 0; /* 오프라인: 연결되면 바로 다시 확인 */ }
       }
       els.updateBar.addEventListener('click', async () => {
         els.updateBar.querySelector('span').textContent = '적용 중…';
-        try { const r = await navigator.serviceWorker?.getRegistration(); if (r) await r.update(); } catch { /* ignore */ }
+        try {
+          const sw = navigator.serviceWorker, r = sw && await sw.getRegistration();
+          if (r) {      // 새 앱 껍데기가 다 깔려 바뀔 때까지 기다렸다가 새로 고침 (길어도 5초)
+            const late = new Promise(ok => setTimeout(ok, 5000)), swapped = new Promise(ok => sw.addEventListener('controllerchange', ok, { once: true }));
+            await Promise.race([r.update(), late]);
+            if (r.installing || r.waiting) await Promise.race([swapped, late]);
+          }
+        } catch { /* ignore */ }
         location.reload();
       });
       setTimeout(checkVersion, 4000);
       setInterval(checkVersion, 31 * 60 * 1000);
       if (window.matchMedia) {
         const mq = window.matchMedia('(prefers-color-scheme: dark)');
-        const onSys = () => { if (state.settings.themeMode === 'system' && applyTheme() && state.view) renderKPI(false); };
+        const onSys = () => { if (state.settings.themeMode === 'system') refreshTheme(); };
         if (mq.addEventListener) mq.addEventListener('change', onSys); else if (mq.addListener) mq.addListener(onSys);
       }
       document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); checkVersion(); autoLocate(); } });
-      window.addEventListener('online', () => { if (!state.isSyncing) loadActiveCity(true, false); });
+      window.addEventListener('online', () => {
+        checkVersion();
+        if (buddyImgFail.size || buddyLoopFail.size) {      // 끊긴 동안 못 받은 캐릭터 그림을 다시 받음
+          buddyImgFail.clear(); buddyLoopFail.clear(); buddyImgName = '';
+          if (Pager.cur === 0) renderMood(true);
+        }
+        if (!state.isSyncing) loadActiveCity(true, false);
+      });
 
       let resizeRaf = null;
       if (window.ResizeObserver) {
@@ -6069,13 +6136,13 @@
 
       clearAllCaches(true);
       Pager.init();
-      applyHashCity();
+      if (applyHashCity()) lastAutoLocate = Date.now();      // 공유 링크로 열었으면 자동 위치가 그 도시를 덮지 않게 (다른 앱에 다녀와도 20분 동안)
       initStars();
       particleEngine.resize();
       syncSettingsUI();
       loadActiveCity(false, false);
       Intro.start();
-      if (!location.hash) autoLocate();
+      autoLocate();
       els.versionNote.textContent = `날씨 추이 Pro ${APP_VERSION} · 데이터 Open-Meteo`;
 
       if ('serviceWorker' in navigator && location.protocol === 'https:') {
