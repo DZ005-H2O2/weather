@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.0fc27182.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.36e57492.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.0fc27182.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.36e57492.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -1433,6 +1433,13 @@
             <span class="note">가까운 즐겨찾기: 30km 안에 즐겨찾기 도시가 있으면 그 도시, 없으면 현재 위치</span>
           </div>
           <div class="sheet-section">
+            <span class="sheet-sec-title">날씨 아이콘</span>
+            <div class="seg-group" id="iconSegGroup">
+              <button class="seg-btn" data-val="outline" type="button">테두리</button>
+              <button class="seg-btn" data-val="flat" type="button">단색</button>
+            </div>
+          </div>
+          <div class="sheet-section">
             <span class="sheet-sec-title">색 조합</span>
             <div class="seg-group palette-group" id="paletteSegGroup">
               <button class="seg-btn" data-val="redblue" type="button"><span class="sw" style="background:#ff7570"></span><span class="sw" style="background:#5c9dff"></span>레드·블루</button>
@@ -1528,7 +1535,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.52';
+      const APP_VERSION = 'v3.53';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
@@ -1576,7 +1583,8 @@
         commuteAm: 8,              // 출근 시각 (5~11시): 아침 기온 · 옷차림 · 우산 기준
         commutePm: 18,             // 퇴근 시각 (15~22시)
         startPage: 'mood',         // 앱을 열 때 첫 화면: 'mood'(감성 요약) | 'pro'(추이)
-        moodStyle: 'scene',        // 요약 화면 모습: 'scene'(하늘 풍경) | 'buddy'(날씨 캐릭터)
+        moodStyle: 'scene',
+        iconStyle: 'outline',      // 날씨 아이콘: 'outline'(테두리형) | 'flat'(단색형)        // 요약 화면 모습: 'scene'(하늘 풍경) | 'buddy'(날씨 캐릭터)
         bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
         radarLayer: 'rain',        // 일기도 시트에서 마지막으로 본 레이어        // 아래 차트: 'hum'(습도) | 'pres'(기압) — 차트 위 탭으로 바꿈
         showRainOnTemp: true,
@@ -1767,7 +1775,7 @@
         skySvg: $('skySvg'), skyCaption: $('skyCaption'), kpiMorningLabel: $('kpiMorningLabel'), skyWidget: $('skyWidget'),
         kpiMax: $('kpiMax'), kpiMin: $('kpiMin'), kpiTempDelta: $('kpiTempDelta'),
         kpiMorning: $('kpiMorning'), kpiMorningSub: $('kpiMorningSub'), weekTabBtn: $('weekTabBtn'),
-        paletteSegGroup: $('paletteSegGroup'), weekChartSegGroup: $('weekChartSegGroup'),
+        paletteSegGroup: $('paletteSegGroup'), iconSegGroup: $('iconSegGroup'), weekChartSegGroup: $('weekChartSegGroup'),
         futureDaysInput: $('futureDaysInput'), futureDaysNote: $('futureDaysNote'), futureStep: $('futureStep'),
         kpiHumLabel: $('kpiHumLabel'), kpiHum: $('kpiHum'), kpiHumSub: $('kpiHumSub'),
         chipPrecip: $('chipPrecip'), chipWind: $('chipWind'), chipWindLabel: $('chipWindLabel'), chipWindExtra: $('chipWindExtra'),
@@ -1993,7 +2001,45 @@
       }
       const fmtMm = (v) => (v >= 10 ? String(Math.round(v)) : v.toFixed(1));
 
+      /** 날씨 아이콘: 설정에 따라 테두리형(기본) 또는 단색형 */
       function createWeatherSVG(code, size = 36, isNight = false) {
+        return state.settings.iconStyle === 'flat' ? flatWeatherSVG(code, size, isNight) : outlineWeatherSVG(code, size, isNight);
+      }
+
+      /** 테두리형: 진한 테두리 + 단색 채움 (작은 크기·회색 배경에서도 잘 보임) */
+      function outlineWeatherSVG(code, size = 36, isNight = false) {
+        const { type } = getWeatherInfo(code);
+        const darkBg = state.activeTheme !== 'day';
+        const ink = darkBg ? '#0c111e' : '#2f3645';
+        const S = `stroke="${ink}" stroke-width="1.35" stroke-linejoin="round" stroke-linecap="round"`;
+        const sunAt = (cx, cy, r) => {
+          let ry = '';
+          for (let k = 0; k < 8; k++) {
+            const a = k * Math.PI / 4, r0 = r + 1.7, r1x = r + 3.1;
+            ry += `<line x1="${(cx + Math.cos(a) * r0).toFixed(2)}" y1="${(cy + Math.sin(a) * r0).toFixed(2)}" x2="${(cx + Math.cos(a) * r1x).toFixed(2)}" y2="${(cy + Math.sin(a) * r1x).toFixed(2)}"/>`;
+          }
+          // 어두운 배경에선 빛살을 주황으로 (진한 선은 묻힘)
+          return `<g class="w-sun-rays" style="transform-origin:${cx}px ${cy}px" stroke="${darkBg ? '#ffad3b' : ink}" stroke-width="1.35" stroke-linecap="round">${ry}</g><circle cx="${cx}" cy="${cy}" r="${r}" fill="#ffad3b" ${S}/>`;
+        };
+        const moonAt = (cx, cy, r) => `<path d="M${cx + r * 0.35} ${cy - r}A${r} ${r} 0 1 0 ${cx + r} ${cy + r * 0.3}A${r * 0.78} ${r * 0.78} 0 0 1 ${cx + r * 0.35} ${cy - r}Z" fill="#ffd66e" ${S}/>`;
+        const front = (dx = 0, dy = 0) => `<path transform="translate(${dx} ${dy})" d="M6.4 19h10.9a3.55 3.55 0 0 0 .45-7.07A5.1 5.1 0 0 0 8 10.6 4.2 4.2 0 0 0 6.4 19z" fill="#f6f8fb" ${S}/>`;
+        const back = (dx = 0, dy = 0) => `<path transform="translate(${dx} ${dy})" d="M14.6 13.2h5.1a2.4 2.4 0 0 0 .2-4.8 3.5 3.5 0 0 0-6.5-.9" fill="#c4cbd6" ${S}/>`;
+        let inner;
+        if (type === 'clear') inner = isNight ? moonAt(11.5, 12, 6.6) : sunAt(12, 12, 5.2);
+        else if (type === 'mostlyClear') inner = (isNight ? moonAt(10.5, 10.5, 6) : sunAt(10.5, 10.5, 4.7)) + `<g class="w-cloud-float"><path d="M13.2 20h6.3a2.4 2.4 0 0 0 .3-4.78 3.4 3.4 0 0 0-6.5-.6 2.7 2.7 0 0 0-.1 5.38z" fill="#f6f8fb" ${S}/></g>`;
+        else if (type === 'partlyCloudy') inner = (isNight ? moonAt(15, 8, 4.3) : sunAt(15.4, 8.2, 3.5)) + `<g class="w-cloud-float">${front(-1, 0.5)}</g>`;
+        else if (type === 'cloudy') inner = `<g class="w-cloud-float">${back(1, 0)}${front(-1.2, 0.5)}</g>`;
+        else if (type === 'rain') inner = `<g class="w-cloud-float">${front(0, -3.2)}</g><g stroke="${darkBg ? '#5cb5ff' : '#2f8fe6'}" stroke-width="1.7" stroke-linecap="round"><line class="w-rain-1" x1="8.6" y1="17.8" x2="7.5" y2="20.9"/><line class="w-rain-2" x1="12.4" y1="17.8" x2="11.3" y2="20.9"/><line class="w-rain-3" x1="16.2" y1="17.8" x2="15.1" y2="20.9"/></g>`;
+        else if (type === 'snow') {
+          const fl = (x, y, c) => `<g class="${c}" stroke="${darkBg ? '#9fd2ff' : '#4a9be0'}" stroke-width="1.3" stroke-linecap="round"><line x1="${x}" y1="${y - 1.6}" x2="${x}" y2="${y + 1.6}"/><line x1="${x - 1.4}" y1="${y - 0.8}" x2="${x + 1.4}" y2="${y + 0.8}"/><line x1="${x - 1.4}" y1="${y + 0.8}" x2="${x + 1.4}" y2="${y - 0.8}"/></g>`;
+          inner = `<g class="w-cloud-float">${front(0, -3.2)}</g>${fl(8.8, 19.6, 'w-snow-1')}${fl(14.2, 19.6, 'w-snow-2')}`;
+        } else if (type === 'thunder') inner = `<g class="w-cloud-float">${front(0, -3.4)}</g><path class="w-bolt" d="M12.3 14.3 9.6 18.6h2.3l-1 3.6 4-5h-2.4l1.2-2.9z" fill="#ffc63d" stroke="${darkBg ? '#ffe9a6' : ink}" stroke-width="1.2" stroke-linejoin="round"/>`;
+        else inner = `<g class="w-cloud-float">${front(0, -3.6)}</g><g class="w-fog" stroke="${darkBg ? '#aab3c2' : ink}" stroke-width="1.4" stroke-linecap="round"><line x1="5.5" y1="18.5" x2="17.5" y2="18.5"/><line x1="7.5" y1="21.3" x2="19" y2="21.3"/></g>`;
+        return `<svg class="w-svg w-outline" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true">${inner}</svg>`;
+      }
+
+      /** 단색형 (예전 모양) */
+      function flatWeatherSVG(code, size = 36, isNight = false) {
         const { type } = getWeatherInfo(code);
         const sun = `
           <g class="w-sun-rays" stroke="var(--sun)" stroke-width="1.7" stroke-linecap="round">
@@ -5642,6 +5688,7 @@
         els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.moodStyle === 'buddy' ? 'buddy' : 'scene')));
         els.ratioSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.chartRatio));
         els.paletteSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.palette));
+        els.iconSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.iconStyle === 'flat' ? 'flat' : 'outline')));
         els.locSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.locMode || 'off')));
         els.weekChartSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.weekChart));
         $('amVal').textContent = `${cAm()}시`; $('pmVal').textContent = `${cPm()}시`;
@@ -5694,6 +5741,12 @@
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.startPage = b.dataset.val;
         saveAppState(); syncSettingsUI();
+      });
+      els.iconSegGroup.addEventListener('click', (e) => {
+        const b = e.target.closest('.seg-btn'); if (!b) return;
+        state.settings.iconStyle = b.dataset.val;
+        saveAppState(); syncSettingsUI();
+        renderAll(false); renderMood(true);
       });
       els.paletteSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
