@@ -1,9 +1,9 @@
 // 날씨 추이 Pro - 앱 화면(HTML·아이콘)과 글꼴만 캐시. 날씨 데이터는 앱이 localStorage 로 관리.
-const CACHE = 'wx-pro-shell-v3.58';
+const CACHE = 'wx-pro-shell-v3.59';
 const FONT_CACHE = 'wx-pro-fonts-v1';            // 앱 버전이 올라가도 지우지 않음
 const CHAR_CACHE = 'wx-pro-chars-v1';            // 캐릭터 그림: 실제로 본 것만 저장, 버전이 올라가도 유지
-const CHAR_SET = '/chars/c1/';
-const FONT_URL = './fonts/pretendard-subset.18d320d4.woff2';
+const CHAR_FILES = new Set(["coat-1.c8eb8ac8.webp", "coat-1.eye.dee95a18.webp", "legacy/coat_umb.f1c96a49.webp", "legacy/jacket.28a9ab70.webp", "legacy/jacket_umb.6cce911e.webp", "legacy/long.c25caabd.webp", "legacy/long_umb.3314751b.webp", "legacy/puffer.e847b4aa.webp", "legacy/puffer_umb.1a8f104b.webp", "legacy/sleeve.1f3ab9d0.webp", "legacy/sleeve_umb.cf42114e.webp", "legacy/tee.7f0389da.webp", "legacy/tee_umb.54ca6b0b.webp"]);      // 이번 판에서 쓰는 그림
+const FONT_URL = './fonts/pretendard-subset.f1e181ff.woff2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([
@@ -17,8 +17,8 @@ self.addEventListener('activate', (e) => {
     caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== FONT_CACHE && k !== CHAR_CACHE).map((k) => caches.delete(k)))),
     // 글자 구성이 바뀌어 글꼴 파일 이름이 달라졌으면 예전 글꼴만 지움
     caches.open(FONT_CACHE).then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => !r.url.endsWith(fontName)).map((r) => c.delete(r))))),
-    // 캐릭터 그림 묶음이 바뀌었으면 예전 묶음만 지움
-    caches.open(CHAR_CACHE).then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => !r.url.includes(CHAR_SET)).map((r) => c.delete(r)))))
+    // 캐릭터 그림: 이번 판에서 안 쓰는 것만 지움 (그대로인 그림은 다시 받지 않음)
+    caches.open(CHAR_CACHE).then((c) => c.keys().then((reqs) => Promise.all(reqs.filter((r) => !CHAR_FILES.has(new URL(r.url).pathname.split('/chars/')[1])).map((r) => c.delete(r)))))
   ]).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', (e) => {
