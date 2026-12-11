@@ -1,9 +1,9 @@
 // 날씨 추이 Pro - 앱 화면(HTML·아이콘)과 글꼴만 캐시. 날씨 데이터는 앱이 localStorage 로 관리.
-const CACHE = 'wx-pro-shell-v3.59';
+const CACHE = 'wx-pro-shell-v3.60';
 const FONT_CACHE = 'wx-pro-fonts-v1';            // 앱 버전이 올라가도 지우지 않음
 const CHAR_CACHE = 'wx-pro-chars-v1';            // 캐릭터 그림: 실제로 본 것만 저장, 버전이 올라가도 유지
-const CHAR_FILES = new Set(["coat-1.c8eb8ac8.webp", "coat-1.eye.dee95a18.webp", "legacy/coat_umb.f1c96a49.webp", "legacy/jacket.28a9ab70.webp", "legacy/jacket_umb.6cce911e.webp", "legacy/long.c25caabd.webp", "legacy/long_umb.3314751b.webp", "legacy/puffer.e847b4aa.webp", "legacy/puffer_umb.1a8f104b.webp", "legacy/sleeve.1f3ab9d0.webp", "legacy/sleeve_umb.cf42114e.webp", "legacy/tee.7f0389da.webp", "legacy/tee_umb.54ca6b0b.webp"]);      // 이번 판에서 쓰는 그림
-const FONT_URL = './fonts/pretendard-subset.f1e181ff.woff2';
+const CHAR_FILES = new Set(["coat-1.c8eb8ac8.webp", "coat-1.eye.dee95a18.webp", "coat-2.cb0aca99.webp", "coat-2.eye.8f6cd2b1.webp", "coat-3.8e45a911.webp", "coat-3.eye.d66ce9eb.webp", "coat-4.585f22ea.webp", "coat-4.eye.89933f56.webp", "jacket-1.7548c346.webp", "jacket-1.eye.ce2dba85.webp", "jacket-2.c5aa45dc.webp", "jacket-2.eye.3a4a7019.webp", "jacket-3.3ef80463.webp", "jacket-3.eye.635ca9fd.webp", "long-1.c1f0c131.webp", "long-1.eye.895840d5.webp", "long-2.9b4a440b.webp", "long-2.eye.7c20a6fc.webp", "long-3.c68a090d.webp", "long-3.eye.0d6bb20c.webp", "puffer-1.53fd1dfc.webp", "puffer-1.eye.ba398dd2.webp", "puffer-2.eb87a92b.webp", "puffer-2.eye.cdfdfaf6.webp", "puffer-3.29a4176d.webp", "puffer-3.eye.6ea907fe.webp", "sleeve-1.5afad328.webp", "sleeve-1.eye.7ae33b41.webp", "sleeve-2.5715fd23.webp", "sleeve-2.eye.23751288.webp", "sleeve-3.eye.cfa7cfd1.webp", "sleeve-3.fb21539d.webp", "sleeve-4.bb573bc6.webp", "sleeve-4.eye.d13bc2ac.webp", "tee-1.be1f0705.webp", "tee-1.eye.ac4a461f.webp", "tee-2.18b283e8.webp", "tee-2.eye.701aa5bf.webp", "tee-3.692325ff.webp", "tee-3.eye.431b1dad.webp"]);      // 이번 판에서 쓰는 그림
+const FONT_URL = './fonts/pretendard-subset.7ec17699.woff2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([
