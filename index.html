@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.7ec17699.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.79b33090.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.7ec17699.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.79b33090.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -389,10 +389,11 @@
     [data-motion="off"] .mood-scene * { animation: none !important; }
     [data-motion="off"] .mood-scene .sc-ripple { display: none; }
     /* 캐릭터 움직임 */
-    .buddy-fig { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+    .buddy-fig { cursor: pointer; -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; transition: transform 0.18s ease; }
+    .buddy-fig.press { transform: scale(0.97); transition: transform 0.36s ease-out 0.07s; }      /* 꾹 누르는 동안. 짧은 탭·밀기에서는 거의 안 보이게 조금 늦게 */
     .buddy-fig .b-armr { transform-box: fill-box; transform-origin: 32% 5%; animation: buddyWave 9s ease-in-out infinite; }
     .buddy-fig .b-umb { transform-box: fill-box; transform-origin: 63% 90%; animation: buddySway 4.2s ease-in-out infinite alternate; }
-    .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); transform-origin: 50% 100%; }      /* 부모에 걸어 숨쉬기와 겹치지 않게 */
+    .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }      /* 부모에 걸어 숨쉬기와 겹치지 않게 */
     .buddy-say.swap { animation: saySwap 0.32s ease; }
     @keyframes buddyWave { 0%, 76%, 100% { transform: rotate(0); } 80% { transform: rotate(-64deg); } 83% { transform: rotate(-46deg); } 86% { transform: rotate(-64deg); } 89% { transform: rotate(-46deg); } 92% { transform: rotate(-60deg); } }
     @keyframes buddySway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
@@ -1186,7 +1187,7 @@
     <div class="pager-track" id="pagerTrack">
 
     <!-- 1. 감성 요약 -->
-    <section class="page page-mood" id="pageMood" data-style="scene" aria-label="감성 요약 (좌우로 밀어 화면 전환, 아래로 당겨 새로고침)">
+    <section class="page page-mood" id="pageMood" data-style="buddy" aria-label="감성 요약 (좌우로 밀어 화면 전환, 아래로 당겨 새로고침)">
       <div class="mood-scene" id="moodScene" aria-hidden="true"></div>
       <canvas class="mood-rain" id="moodCanvas" aria-hidden="true"></canvas>
       <canvas class="mood-rain-front" id="moodCanvasFront" aria-hidden="true"></canvas>
@@ -1590,8 +1591,10 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.60';
+      const APP_VERSION = 'v3.61';
       const STATE_KEY = 'kr_weather_pro_state_v4';
+      // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
+      const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
       const OLD_CACHE_PREFIX = 'kr_weather_pro_cache_';
       const CACHE_PREFIX = 'kr_weather_pro_cache_v7_';
       const X_PAD = 16;
@@ -1638,8 +1641,8 @@
         commuteAm: 8,              // 출근 시각 (5~11시): 아침 기온 · 옷차림 · 우산 기준
         commutePm: 18,             // 퇴근 시각 (15~22시)
         startPage: 'mood',         // 앱을 열 때 첫 화면: 'mood'(감성 요약) | 'pro'(추이)
-        moodStyle: 'scene',
-        iconStyle: 'outline',      // 날씨 아이콘: 'outline'(테두리형) | 'flat'(단색형)        // 요약 화면 모습: 'scene'(하늘 풍경) | 'buddy'(날씨 캐릭터)
+        moodStyle: 'buddy',        // 요약 화면 모습: 'buddy'(날씨 캐릭터) | 'scene'(하늘 풍경)
+        iconStyle: 'outline',      // 날씨 아이콘: 'outline'(테두리형) | 'flat'(단색형)
         bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
         radarLayer: 'rain',        // 일기도 시트에서 마지막으로 본 레이어        // 아래 차트: 'hum'(습도) | 'pres'(기압) — 차트 위 탭으로 바꿈
         showRainOnTemp: true,
@@ -1661,12 +1664,14 @@
         try {
           const raw = localStorage.getItem(STATE_KEY);
           if (!raw) throw new Error('empty');
-          const p = JSON.parse(raw);
+          const p = JSON.parse(raw), settings = { ...DEFAULT_SETTINGS, ...(p.settings || {}) };
+          // 예전 저장본의 'scene' 은 고른 값이 아니라 그때의 기본값 → 한 번만 새 기본값으로. 그 뒤 무엇이든 저장하면 판 번호가 남아 고른 값이 유지됨
+          if (!(Number(localStorage.getItem(REV_KEY)) >= 1)) settings.moodStyle = DEFAULT_SETTINGS.moodStyle;
           return {
             favorites: Array.isArray(p.favorites) && p.favorites.length ? p.favorites : [...DEFAULT_FAVORITES],
             activeCityId: p.activeCityId || DEFAULT_FAVORITES[0].id,
             compareCityId: p.compareCityId || null,
-            settings: { ...DEFAULT_SETTINGS, ...(p.settings || {}) }
+            settings
           };
         } catch {
           return { favorites: [...DEFAULT_FAVORITES], activeCityId: DEFAULT_FAVORITES[0].id, compareCityId: null, settings: { ...DEFAULT_SETTINGS } };
@@ -1703,8 +1708,11 @@
             favorites: state.favorites, activeCityId: state.activeCityId,
             compareCityId: state.compareCityId, settings: state.settings
           }));
+          localStorage.setItem(REV_KEY, String(STATE_REV));
         } catch { /* ignore */ }
       }
+
+      const isBuddy = () => state.settings.moodStyle !== 'scene';      // 요약 화면이 날씨 캐릭터인지
 
       function getCityById(id) {
         return state.favorites.find(c => c.id === id) || PRESET_CITIES.find(c => c.id === id) || state.favorites[0];
@@ -3309,7 +3317,7 @@
       }
       // ---- 그림 캐릭터 ----
       // 코디 목록·크기·패치 좌표는 src/chars/looks.json + geo/*.json 을 빌드가 합쳐 심음 (그림이 실제로 있는 코디만)
-      const CHARS = {"std":840,"buckets":[["long",-5],["puffer",0],["coat",5],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"bucket":"long","mood":"office","wx":[],"img":"long-1.c1f0c131.webp","w":345,"h":840,"head":0.0083,"body":[0.049,0.809],"say":{"y":0.145,"x":0.113},"foot":0.684,"blink":{"img":"long-1.eye.895840d5.webp","box":[27.2464,7.5,23.7681,5.8333]}},"long-2":{"bucket":"long","mood":"weekend","wx":[],"img":"long-2.9b4a440b.webp","w":268,"h":840,"head":0.0024,"body":[0.049,0.888],"say":{"y":0.145,"x":0.149},"foot":0.69,"blink":{"img":"long-2.eye.7c20a6fc.webp","box":[33.5821,8.0952,30.2239,5.0]}},"long-3":{"bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.c68a090d.webp","w":308,"h":840,"head":0.0083,"body":[0.071,0.873],"say":{"y":0.145,"x":0.068},"foot":0.864,"only":true,"blink":{"img":"long-3.eye.0d6bb20c.webp","box":[36.6883,8.0952,26.6234,5.0]}},"puffer-1":{"bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.53fd1dfc.webp","w":301,"h":828,"head":0.006,"body":[0.07,0.864],"say":{"y":0.133,"x":0.179},"foot":0.847,"blink":{"img":"puffer-1.eye.ba398dd2.webp","box":[34.8837,6.6425,26.5781,5.1932]}},"puffer-2":{"bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.eb87a92b.webp","w":289,"h":840,"head":0.0024,"body":[0.125,0.903],"say":{"y":0.145,"x":0.152},"foot":0.654,"blink":{"img":"puffer-2.eye.cdfdfaf6.webp","box":[32.526,6.5476,27.6817,6.6667]}},"puffer-3":{"bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.29a4176d.webp","w":292,"h":833,"head":0.0048,"body":[0.164,0.935],"say":{"y":0.138,"x":0.065},"foot":0.969,"only":true,"blink":{"img":"puffer-3.eye.6ea907fe.webp","box":[36.6438,4.6819,28.7671,8.0432]}},"coat-1":{"bucket":"coat","mood":"office","wx":[],"img":"coat-1.c8eb8ac8.webp","w":293,"h":840,"head":0.006,"body":[0.058,0.898],"say":{"y":0.145,"x":0.143},"foot":0.648,"blink":{"img":"coat-1.eye.dee95a18.webp","box":[32.7645,7.9762,27.9863,5.119]}},"coat-2":{"bucket":"coat","mood":"office","wx":[],"img":"coat-2.cb0aca99.webp","w":351,"h":840,"head":0.0071,"body":[0.134,0.88],"say":{"y":0.145,"x":0.311},"foot":0.707,"blink":{"img":"coat-2.eye.8f6cd2b1.webp","box":[44.1595,8.0952,23.0769,5.0]}},"coat-3":{"bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.8e45a911.webp","w":271,"h":829,"head":0.006,"body":[0.081,0.808],"say":{"y":0.134,"x":0.162},"foot":0.697,"blink":{"img":"coat-3.eye.d66ce9eb.webp","box":[35.0554,6.8758,30.2583,4.9457]}},"coat-4":{"bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.585f22ea.webp","w":436,"h":966,"head":0.0041,"body":[0.351,0.908],"say":{"y":0.257,"x":0.326},"foot":0.764,"only":true,"blink":{"img":"coat-4.eye.89933f56.webp","box":[55.0459,20.0828,18.578,4.3478]}},"jacket-1":{"bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.7548c346.webp","w":270,"h":829,"head":0.006,"body":[0.13,0.904],"say":{"y":0.134,"x":0.159},"foot":0.681,"blink":{"img":"jacket-1.eye.ce2dba85.webp","box":[33.7037,6.8758,30.0,5.0663]}},"jacket-2":{"bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.c5aa45dc.webp","w":295,"h":829,"head":0.006,"body":[0.071,0.858],"say":{"y":0.134,"x":0.173},"foot":0.654,"blink":{"img":"jacket-2.eye.3a4a7019.webp","box":[33.5593,6.8758,27.4576,5.0663]}},"jacket-3":{"bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.3ef80463.webp","w":466,"h":1008,"head":0.005,"body":[0.326,0.899],"say":{"y":0.288,"x":0.345},"foot":0.85,"only":true,"blink":{"img":"jacket-3.eye.635ca9fd.webp","box":[54.721,23.3135,17.382,4.2659]}},"sleeve-1":{"bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.5afad328.webp","w":288,"h":829,"head":0.006,"body":[0.076,0.823],"say":{"y":0.134,"x":0.108},"foot":0.597,"blink":{"img":"sleeve-1.eye.7ae33b41.webp","box":[27.4306,6.8758,28.125,5.0663]}},"sleeve-2":{"bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.5715fd23.webp","w":294,"h":829,"head":0.0048,"body":[0.048,0.874],"say":{"y":0.134,"x":0.167},"foot":0.646,"blink":{"img":"sleeve-2.eye.23751288.webp","box":[33.3333,6.7551,27.551,5.187]}},"sleeve-3":{"bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.fb21539d.webp","w":287,"h":830,"head":0.0048,"body":[0.125,0.857],"say":{"y":0.135,"x":0.146},"foot":0.652,"only":true,"blink":{"img":"sleeve-3.eye.cfa7cfd1.webp","box":[32.0557,6.8675,28.223,5.3012]}},"sleeve-4":{"bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.bb573bc6.webp","w":432,"h":963,"head":0.0052,"body":[0.315,0.907],"say":{"y":0.254,"x":0.315},"foot":0.755,"only":true,"blink":{"img":"sleeve-4.eye.d13bc2ac.webp","box":[54.1667,19.73,18.5185,4.4652]}},"tee-1":{"bucket":"tee","mood":"office","wx":[],"img":"tee-1.be1f0705.webp","w":312,"h":829,"head":0.006,"body":[0.147,0.897],"say":{"y":0.134,"x":0.272},"foot":0.737,"blink":{"img":"tee-1.eye.ac4a461f.webp","box":[43.9103,6.8758,25.9615,5.0663]}},"tee-2":{"bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.18b283e8.webp","w":350,"h":829,"head":0.0048,"body":[0.12,0.849],"say":{"y":0.134,"x":0.311},"foot":0.706,"blink":{"img":"tee-2.eye.701aa5bf.webp","box":[44.0,6.7551,23.1429,5.187]}},"tee-3":{"bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.692325ff.webp","w":473,"h":988,"head":0.0051,"body":[0.323,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"only":true,"blink":{"img":"tee-3.eye.431b1dad.webp","box":[58.7738,21.7611,17.1247,4.3522]}}}};
+      const CHARS = {"std":840,"buckets":[["long",-5],["puffer",0],["coat",5],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"name":"네이비 벨티드 롱다운","bucket":"long","mood":"office","wx":[],"img":"long-1.c1f0c131.webp","w":345,"h":840,"head":0.0083,"body":[0.049,0.809],"say":{"y":0.145,"x":0.113},"foot":0.684,"blink":{"img":"long-1.eye.895840d5.webp","box":[27.2464,7.5,23.7681,5.8333]}},"long-2":{"name":"아이보리 코쿤 롱패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-2.9b4a440b.webp","w":268,"h":840,"head":0.0024,"body":[0.049,0.888],"say":{"y":0.145,"x":0.149},"foot":0.69,"blink":{"img":"long-2.eye.7c20a6fc.webp","box":[33.5821,8.0952,30.2239,5.0]}},"long-3":{"name":"차콜 방풍 롱파카","bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.c68a090d.webp","w":308,"h":840,"head":0.0083,"body":[0.071,0.873],"say":{"y":0.145,"x":0.068},"foot":0.864,"only":true,"blink":{"img":"long-3.eye.0d6bb20c.webp","box":[36.6883,8.0952,26.6234,5.0]}},"puffer-1":{"name":"초콜릿 하이넥 푸퍼","bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.53fd1dfc.webp","w":301,"h":828,"head":0.006,"body":[0.07,0.864],"say":{"y":0.133,"x":0.179},"foot":0.847,"blink":{"img":"puffer-1.eye.ba398dd2.webp","box":[34.8837,6.6425,26.5781,5.1932]}},"puffer-2":{"name":"파우더 블루 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.eb87a92b.webp","w":289,"h":840,"head":0.0024,"body":[0.125,0.903],"say":{"y":0.145,"x":0.152},"foot":0.654,"blink":{"img":"puffer-2.eye.cdfdfaf6.webp","box":[32.526,6.5476,27.6817,6.6667]}},"puffer-3":{"name":"블랙 방수 후드 패딩","bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.29a4176d.webp","w":292,"h":833,"head":0.0048,"body":[0.164,0.935],"say":{"y":0.138,"x":0.065},"foot":0.969,"only":true,"blink":{"img":"puffer-3.eye.6ea907fe.webp","box":[36.6438,4.6819,28.7671,8.0432]}},"coat-1":{"name":"베이지 벨티드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-1.c8eb8ac8.webp","w":293,"h":840,"head":0.006,"body":[0.058,0.898],"say":{"y":0.145,"x":0.143},"foot":0.648,"blink":{"img":"coat-1.eye.dee95a18.webp","box":[32.7645,7.9762,27.9863,5.119]}},"coat-2":{"name":"차콜 퍼널넥 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-2.cb0aca99.webp","w":351,"h":840,"head":0.0071,"body":[0.134,0.88],"say":{"y":0.145,"x":0.311},"foot":0.707,"blink":{"img":"coat-2.eye.8f6cd2b1.webp","box":[44.1595,8.0952,23.0769,5.0]}},"coat-3":{"name":"초콜릿 하프 무스탕","bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.8e45a911.webp","w":271,"h":829,"head":0.006,"body":[0.081,0.808],"say":{"y":0.134,"x":0.162},"foot":0.697,"blink":{"img":"coat-3.eye.d66ce9eb.webp","box":[35.0554,6.8758,30.2583,4.9457]}},"coat-4":{"name":"네이비 맥코트와 우산","bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.585f22ea.webp","w":436,"h":966,"head":0.0041,"body":[0.351,0.908],"say":{"y":0.257,"x":0.326},"foot":0.764,"only":true,"blink":{"img":"coat-4.eye.89933f56.webp","box":[55.0459,20.0828,18.578,4.3478]}},"jacket-1":{"name":"네이비 블레이저","bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.7548c346.webp","w":270,"h":829,"head":0.006,"body":[0.13,0.904],"say":{"y":0.134,"x":0.159},"foot":0.681,"blink":{"img":"jacket-1.eye.ce2dba85.webp","box":[33.7037,6.8758,30.0,5.0663]}},"jacket-2":{"name":"스웨이드 블루종","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.c5aa45dc.webp","w":295,"h":829,"head":0.006,"body":[0.071,0.858],"say":{"y":0.134,"x":0.173},"foot":0.654,"blink":{"img":"jacket-2.eye.3a4a7019.webp","box":[33.5593,6.8758,27.4576,5.0663]}},"jacket-3":{"name":"베이지 방수 재킷과 우산","bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.3ef80463.webp","w":466,"h":1008,"head":0.005,"body":[0.326,0.899],"say":{"y":0.288,"x":0.345},"foot":0.85,"only":true,"blink":{"img":"jacket-3.eye.635ca9fd.webp","box":[54.721,23.3135,17.382,4.2659]}},"sleeve-1":{"name":"블루 셔츠와 카디건","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.5afad328.webp","w":288,"h":829,"head":0.006,"body":[0.076,0.823],"say":{"y":0.134,"x":0.108},"foot":0.597,"blink":{"img":"sleeve-1.eye.7ae33b41.webp","box":[27.4306,6.8758,28.125,5.0663]}},"sleeve-2":{"name":"핑크 카디건과 미디스커트","bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.5715fd23.webp","w":294,"h":829,"head":0.0048,"body":[0.048,0.874],"say":{"y":0.134,"x":0.167},"foot":0.646,"blink":{"img":"sleeve-2.eye.23751288.webp","box":[33.3333,6.7551,27.551,5.187]}},"sleeve-3":{"name":"오버셔츠와 마스크","bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.fb21539d.webp","w":287,"h":830,"head":0.0048,"body":[0.125,0.857],"say":{"y":0.135,"x":0.146},"foot":0.652,"only":true,"blink":{"img":"sleeve-3.eye.cfa7cfd1.webp","box":[32.0557,6.8675,28.223,5.3012]}},"sleeve-4":{"name":"라벤더 윈드브레이커와 우산","bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.bb573bc6.webp","w":432,"h":963,"head":0.0052,"body":[0.315,0.907],"say":{"y":0.254,"x":0.315},"foot":0.755,"only":true,"blink":{"img":"sleeve-4.eye.d13bc2ac.webp","box":[54.1667,19.73,18.5185,4.4652]}},"tee-1":{"name":"버터 옐로 니트","bucket":"tee","mood":"office","wx":[],"img":"tee-1.be1f0705.webp","w":312,"h":829,"head":0.006,"body":[0.147,0.897],"say":{"y":0.134,"x":0.272},"foot":0.737,"blink":{"img":"tee-1.eye.ac4a461f.webp","box":[43.9103,6.8758,25.9615,5.0663]}},"tee-2":{"name":"화이트 티와 린넨 팬츠","bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.18b283e8.webp","w":350,"h":829,"head":0.0048,"body":[0.12,0.849],"say":{"y":0.134,"x":0.311},"foot":0.706,"blink":{"img":"tee-2.eye.701aa5bf.webp","box":[44.0,6.7551,23.1429,5.187]}},"tee-3":{"name":"시어서커 셔츠와 우산","bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.692325ff.webp","w":473,"h":988,"head":0.0051,"body":[0.323,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"only":true,"blink":{"img":"tee-3.eye.431b1dad.webp","box":[58.7738,21.7611,17.1247,4.3522]}}}};
       const CHAR_DIR = 'chars/';
       const bucketOf = (feel) => CHARS.buckets.find(([, lim]) => lim == null || feel <= lim)[0];
       /** 'YYYY-MM-DD' → 1970-01-01 부터 며칠째 (기기 시간대와 상관없음) */
@@ -3328,7 +3336,7 @@
         return list[dayNo(iso) % list.length];
       }
 
-      /** 오늘의 옷장: 추천 코디 + 꾹 눌러 갈아입을 후보. 직접 고른 옷은 같은 기준일·같은 구간일 때만 유효 (다음 날 저절로 추천으로) */
+      /** 오늘의 옷장: 추천 코디 + 꾹 눌러 갈아입을 후보. 직접 고른 옷은 기준일·구간·추천이 그대로일 때만 유효 (다음 날이나 날씨가 바뀌면 저절로 추천으로) */
       const Closet = (() => {
         const PICK_KEY = 'kr_weather_buddy_pick', HINT_KEY = 'kr_weather_buddy_hint';
         const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
@@ -3338,10 +3346,12 @@
         return {
           get cur() { return cur; },
           get many() { return list.length > 1; },
+          get list() { return list; },
           /** 입을 옷을 정해 ID 를 돌려줌. exact = 미리보기로 못 박은 코디 */
           open(o) {
-            iso = o.iso; next = o.next; key = `${iso}|${o.bucket}`;
+            iso = o.iso; next = o.next;
             const auto = o.exact || autoLook(o.bucket, o.wx, iso);
+            key = `${iso}|${o.bucket}|${auto}`;      // 고른 뒤에 비·눈·먼지로 추천이 바뀌면 새 추천으로. 비 오는 걸 알고 고른 옷은 추천이 그대로라 유지
             // 예전 그림은 빈자리를 메우는 용도라 갈아입기 후보에는 넣지 않음
             list = o.exact ? [auto] : [auto, ...Object.keys(CHARS.looks).filter(id => { const L = CHARS.looks[id]; return id !== auto && L.bucket === o.bucket && !L.only && !L.legacy; })];
             cur = pick.key === key && list.includes(pick.id) ? pick.id : auto;
@@ -3353,8 +3363,7 @@
             cur = list[i];
             pick = i ? { key, id: cur } : {}; write(PICK_KEY, i ? pick : null);
             write(HINT_KEY, { sig: SIG, used: true });
-            const name = i ? { office: '출근 코디', weekend: '주말 코디' }[CHARS.looks[cur].mood] : `${next ? '내일' : '오늘'} 추천`;
-            return `${name} · ${i + 1}/${list.length}`;
+            return `${CHARS.looks[cur].name} · ${i ? `${i + 1}/${list.length}` : `${next ? '내일' : '오늘'} 추천`}`;
           },
           /** 꾹 누르기 안내를 보여 줄지: 갈아입을 옷이 있고, 아직 안 써 봤고, 처음 사흘 동안만 */
           hint() {
@@ -3370,8 +3379,36 @@
         };
       })();
 
+      /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘 갈아입을 옷 전부와 내일 추천 한 벌. 꾹이 바로 반응하고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함) */
+      const Stock = (() => {
+        const got = new Set(); let ids = [], busy = false;
+        const files = () => ids.flatMap(id => ['img', 'blink', ...(buddyMask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })).filter(f => f && !got.has(f));
+        async function run() {
+          // 처음 연 날은 sw 가 자리를 잡은 뒤에 받아야 저장됨
+          const sw = location.protocol === 'https:' && navigator.serviceWorker;
+          if (sw && !sw.controller) await new Promise(r => { sw.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 8000); });
+          try {
+            for (let f; (f = files()[0]);) {
+              const r = await fetch(CHAR_DIR + f, { priority: 'low' });
+              if (!r.ok) break;
+              await r.blob(); got.add(f);
+            }
+          } catch { /* 끊김: 다음에 화면을 그릴 때 이어서 */ }
+          busy = false;
+        }
+        return {
+          plan(list) { ids = [...new Set(list)]; },
+          go() {
+            if (busy || !files().length || (navigator.connection && navigator.connection.saveData)) return;
+            busy = true;
+            if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 5000 }); else setTimeout(run, 1500);
+          }
+        };
+      })();
+
       // 미니 Live2D: .buddy-art(톤 보정·숨쉬기) 안에 본 그림 + 마스크·감은 눈 패치를 겹침. 감은 눈은 투명하게 올려 두고 클래스만 켰다 끔
-      let buddyId = '', buddyMask = false;
+      let buddyId = '', buddyMask = false, buddyReq = 0, hopNext = false;
+      const SLOW_IMG_MS = 3500;      // 그림이 이만큼 안 오면 SVG 캐릭터로 자리를 채워 둠
       const buddyImgFail = new Set();
       const buddyArt = () => els.buddyFig.querySelector('.buddy-art:not(.out)');
       function charImg(cls, src) {
@@ -3397,19 +3434,22 @@
         addPatch(art, 'blink', 'can-blink');
         if (buddyMask) addPatch(art, 'mask', 'can-mask');
         art.classList.toggle('masked', buddyMask);
-        Blink.sync();
+        Blink.sync(); Stock.go();
       }
       function showBuddy(id, umb, mask) {
         buddyMask = mask;
         if (id === buddyId && els.buddyFig.firstElementChild) return dressBuddy();
         buddyId = id;
-        const L = CHARS.looks[id], fig = els.buddyFig;
-        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; layoutBuddy(); Blink.sync(); };
+        const L = CHARS.looks[id], fig = els.buddyFig, req = ++buddyReq;      // req: 뒤늦게 온 예전 요청을 가려냄
+        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = false; layoutBuddy(); Blink.sync(); };
         if (buddyImgFail.has(id)) return fallback();
         const img = charImg('buddy-img', L.img);
         img.width = L.w; img.height = L.h;
+        // 끊긴 게 아니라 안 오는 망(지하철 등): 자리가 비어 있을 때만 SVG 로 채우고 계속 기다림. 오면 아래에서 바뀜
+        const slow = setTimeout(() => { if (req === buddyReq && buddyId === id && !fig.firstElementChild) fallback(); }, SLOW_IMG_MS);
         decoded(img).then(() => {
-          if (buddyId !== id) return;
+          clearTimeout(slow);
+          if (req !== buddyReq || buddyId !== id) return;
           const art = document.createElement('div'), old = buddyArt();
           art.className = 'buddy-art'; art.dataset.look = id; art.appendChild(img);
           if (old && state.settings.motionMode !== 'off') {      // 갈아입기: 예전 옷을 그 자리·그 크기로 굳혀 두고 겹쳐 사라지게
@@ -3419,13 +3459,14 @@
             fig.appendChild(art);
           } else fig.replaceChildren(art);
           fig.dataset.kind = 'img'; layoutBuddy(); dressBuddy();
-        }, () => { buddyImgFail.add(id); if (buddyId === id) fallback(); });
+          if (hopNext) { hopNext = false; hopBuddy(); }
+        }, () => { clearTimeout(slow); buddyImgFail.add(id); if (req === buddyReq && buddyId === id) fallback(); });
       }
       /** 눈 깜빡임: 2.8~6.5초마다 불규칙하게 110~130ms, 가끔 두 번. 요약 화면이 안 보이거나 움직임을 끄면 쉼 */
       const Blink = (() => {
         let timer = null, art = null;
         const can = () => !!art && art.isConnected && art.classList.contains('can-blink') && state.settings.motionMode !== 'off' && !prefersReducedMotion &&
-          !document.hidden && Pager.cur === 0 && state.settings.moodStyle === 'buddy' && !MOOD_DEMO.closed;
+          !document.hidden && Pager.cur === 0 && isBuddy() && !MOOD_DEMO.closed;
         const after = (ms, f) => { clearTimeout(timer); timer = setTimeout(f, ms); };
         const rest = () => after(2800 + Math.random() * 3700, () => blink(Math.random() < 0.16));
         function blink(twice) {
@@ -3446,11 +3487,21 @@
         }
         return { sync, now: () => { if (can()) blink(false); } };
       })();
-      let capTimer = null;
+      let capTimer = null, capMid = 0;
+      /** 발치 안내는 캐릭터 가운데에, 이름이 길면 화면 안으로 */
+      function placeCap() {
+        const half = els.buddyCap.offsetWidth / 2 + 12;
+        els.moodBuddy.style.setProperty('--cap-mid', `${Math.round(clamp(capMid, half, Math.max(half, els.moodBuddy.clientWidth - half)))}px`);
+      }
+      function hopBuddy() {
+        if (state.settings.motionMode === 'off') return;
+        els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
+      }
       /** 꾹 누르기: 다음 코디로 갈아입고 발치에 1.8초 안내 */
       function turnLook() {
         els.buddyCap.textContent = Closet.turn();
-        els.buddyCap.classList.add('on');
+        placeCap(); els.buddyCap.classList.add('on');
+        hopNext = !prefersReducedMotion;      // 새 옷이 올라오는 순간 폴짝
         clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 1800);
         renderMood(true);
       }
@@ -3469,7 +3520,7 @@
         const cond = pg.querySelector('.mood-cond');
         const pr = pg.getBoundingClientRect(), cr = card.getBoundingClientRect(), tr = (cond || els.moodLine).getBoundingClientRect();
         if (pr.height < 100 || cr.height < 10) return;
-        const G = els.buddyFig.dataset.kind === 'svg' ? SVG_GEO : CHARS.looks[buddyId];
+        const G = els.buddyFig.dataset.kind === 'svg' ? SVG_GEO : CHARS.looks[(buddyArt() || { dataset: {} }).dataset.look || buddyId];      // 새 옷을 받는 동안은 입고 있는 옷 기준
         if (!G) return;
         const cardTop = cr.top - pr.top, textBot = tr.bottom - pr.top + 6;
         let sink = Math.round(clamp((cardTop - textBot) * 0.075, 14, 34));        // 카드 뒤로 들어가는 깊이
@@ -3492,16 +3543,16 @@
         // 말풍선: 얼굴·어깨 높이(우산 컷은 우산 아래 가슴 높이), 그 높이에서 캐릭터 왼쪽 끝(든 손·소매)까지만
         const figW = h * ratio, figTop = cardTop + sink - h, figLeft = pr.width - (parseFloat(getComputedStyle(els.buddyFig).right) || 0) - figW;
         const bodyLeft = figLeft + figW * G.say.x;
-        st.setProperty('--cap-mid', `${Math.round(pr.width - figLeft - figW * (G.body[0] + G.body[1]) / 2)}px`);
+        capMid = pr.width - figLeft - figW * (G.body[0] + G.body[1]) / 2; placeCap();
         const sayLeft = parseFloat(getComputedStyle(els.buddySay).left) || 30;
         st.setProperty('--say-max', `${Math.round(Math.max(130, bodyLeft - sayLeft - 10))}px`);
         sayGeo = { anchor: figTop + h * G.say.y, textBot, cardTop };
         placeSay();
         // 입자 앞쪽 레이어: 그림 속 몸통 부분(가장자리 빈 곳 빼고)
         requestAnimationFrame(() => {
-          const fr = els.buddyFig.getBoundingClientRect();
-          if (fr.width < 10 || pg.dataset.style !== 'buddy') return particleEngine.setFront(null);
-          particleEngine.setFront({ x: fr.left - pr.left + fr.width * G.body[0], y: fr.top - pr.top, w: fr.width * (G.body[1] - G.body[0]), h: Math.max(0, cardTop - (fr.top - pr.top)) });
+          const f = els.buddyFig, w = f.offsetWidth, y = f.offsetTop;      // offset 값: 폴짝·눌림 중에도 제자리 크기
+          if (w < 10 || pg.dataset.style !== 'buddy') return particleEngine.setFront(null);
+          particleEngine.setFront({ x: f.offsetLeft + w * G.body[0], y, w: w * (G.body[1] - G.body[0]), h: Math.max(0, cardTop - y) });
         });
       }
       let buddyLines = [], buddyIdx = 0, buddyKey = '';
@@ -3513,7 +3564,7 @@
         if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
       }
       function renderMoodBuddy(li, amNext, am, amOk, tips = [], nowMin = 0) {
-        if ((state.settings.moodStyle || 'scene') !== 'buddy') { els.buddyFig.innerHTML = ''; buddyKey = ''; buddyId = ''; Blink.sync(); particleEngine.setFront(null); return; }
+        if (!isBuddy()) { els.buddyFig.innerHTML = ''; buddyKey = ''; buddyId = ''; Blink.sync(); particleEngine.setFront(null); return; }
         // 옷은 옷차림 칩·말풍선과 같은 신호(lifeIndex)로만 고름. 미리보기가 있으면 그 코디·구간으로
         const demo = MOOD_DEMO.buddy, exact = CHARS.looks[demo[0]] ? demo[0] : '';
         const asked = demo.length ? demo[0].split('-')[0] : '';
@@ -3521,6 +3572,9 @@
         const wx = demo.length ? [...(demo.includes('umb') ? ['rain', 'snow'] : []), ...(demo.includes('mask') ? ['dust'] : [])] : li.wx;
         const umbToday = demo.length ? demo.includes('umb') : li.commute.level === 'bad', aqiBad = wx.includes('dust');
         const look = Closet.open({ exact, bucket, wx, iso: state.view.days[li.outfit.day].date, next: li.outfit.next });
+        // 내일 추천 (저녁 6시 뒤에는 오늘 목록이 이미 내일 기준)
+        const tm = !demo.length && !li.outfit.next && state.view.days[state.view.todayIdx + 1] ? lifeIndex(state.view.todayIdx + 1) : null;
+        Stock.plan([...Closet.list, ...(tm ? [autoLook(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date)] : [])]);
         showBuddy(look, wx.includes('rain'), aqiBad);
         // 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만
         const wear = `${li.outfit.label} 입어요`;
@@ -3542,7 +3596,7 @@
       }
       // 저절로 다음 마디 (요약 화면이 보이고 캐릭터 모습일 때만)
       setInterval(() => {
-        if (document.hidden || buddyLines.length < 2 || state.settings.motionMode === 'off' || (state.settings.moodStyle || 'scene') !== 'buddy' || typeof Pager === 'undefined' || Pager.cur !== 0) return;
+        if (document.hidden || buddyLines.length < 2 || state.settings.motionMode === 'off' || !isBuddy() || typeof Pager === 'undefined' || Pager.cur !== 0) return;
         setBuddyLine(buddyIdx + 1, true);
       }, 7000);
 
@@ -3553,7 +3607,7 @@
         if (!force && els.pageMood.classList.contains('away')) return;      // 숨어 있으면 넘어올 때(wake) 그림
         const t = v.todayIdx, day = v.days[t], ext = v.ext[t], nowMin = nowMinutes(), st = sunTimesOf(day);
         // 같은 분·같은 자료면 다시 만들지 않음 (차트를 문지를 때마다 불리므로)
-        const style = state.settings.moodStyle === 'buddy' ? 'buddy' : 'scene';
+        const style = isBuddy() ? 'buddy' : 'scene';
         const key = [state.payload.fetchedAt, state.activeCityId, Math.floor(Date.now() / 60000), cAm(), cPm(), state.activeTheme, !!state.loadError, style, els.pageMood.clientWidth, els.pageMood.clientHeight].join('|');
         if (!force && key === moodKey) return;
         moodKey = key;
@@ -5354,7 +5408,7 @@
       els.moodSun.addEventListener('click', () => { triggerHaptic(6); SkySheet.open(); });
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
-        if (state.settings.motionMode !== 'off') { els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop'); }
+        hopBuddy();
         Blink.now();
         setBuddyLine(buddyIdx + 1, true);
       });
@@ -5362,17 +5416,21 @@
       (() => {
         const fig = els.buddyFig;
         let timer = null, sx = 0, sy = 0, held = false;
-        const cancel = () => { clearTimeout(timer); timer = null; };
+        const cancel = () => { clearTimeout(timer); timer = null; fig.classList.remove('press'); };
+        const fire = () => { cancel(); held = true; triggerHaptic(14); turnLook(); };
         fig.addEventListener('pointerdown', (e) => {
           cancel(); held = false;
           if (!e.isPrimary || e.button || !Closet.many) return;
           sx = e.clientX; sy = e.clientY;
-          timer = setTimeout(() => { timer = null; held = true; triggerHaptic(14); turnLook(); }, 450);
+          timer = setTimeout(fire, 450);
+          if (state.settings.motionMode !== 'off' && !prefersReducedMotion) fig.classList.add('press');      // 누르는 동안 살짝 눌림
         });
         window.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); }, { passive: true });
-        window.addEventListener('pointerup', () => { cancel(); if (held) { held = false; suppressClickUntil = Date.now() + 400; } });
-        window.addEventListener('pointercancel', () => { cancel(); held = false; });
-        fig.addEventListener('contextmenu', (e) => e.preventDefault());      // 길게 눌러 나오는 그림 저장 메뉴 막기
+        const release = () => { cancel(); if (held) { held = false; suppressClickUntil = Date.now() + 400; } };
+        window.addEventListener('pointerup', release);
+        window.addEventListener('pointercancel', release);
+        // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 갈아입음
+        fig.addEventListener('contextmenu', (e) => { e.preventDefault(); if (timer) fire(); });
       })();
       els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') els.buddyFig.classList.remove('hop'); });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
@@ -6032,7 +6090,7 @@
         els.motionSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.motionMode));
         els.startSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.startPage === 'pro' ? 'pro' : 'mood')));
         els.themeSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.themeMode));
-        els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.moodStyle === 'buddy' ? 'buddy' : 'scene')));
+        els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (isBuddy() ? 'buddy' : 'scene')));
         els.ratioSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.chartRatio));
         els.paletteSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.palette));
         els.iconSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.iconStyle === 'flat' ? 'flat' : 'outline')));
@@ -6269,7 +6327,7 @@
       document.addEventListener('visibilitychange', () => { Blink.sync(); if (!document.hidden) { tick(); checkVersion(); autoLocate(); } });
       window.addEventListener('online', () => {
         checkVersion();
-        if (buddyImgFail.size) { buddyImgFail.clear(); buddyId = ''; }      // 끊긴 동안 못 받은 캐릭터 그림을 다시 받음
+        if (buddyImgFail.size || els.buddyFig.dataset.kind === 'svg') { buddyImgFail.clear(); buddyId = ''; }      // 끊긴 동안 못 받은 캐릭터 그림을 다시 받음
         if (Pager.cur === 0) renderMood(true);
         if (!state.isSyncing) loadActiveCity(true, false);
       });
