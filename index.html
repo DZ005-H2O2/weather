@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.79b33090.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.fc02d8d5.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.79b33090.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.fc02d8d5.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -329,10 +329,18 @@
     /* 톤 보정·숨쉬기는 감싸는 .buddy-art 에만: 패치에 따로 걸리면 둘레에 빛 테가 생기고 눈이 따로 흔들림 */
     .buddy-art { position: relative; height: 100%; transform-origin: 58% 100%; animation: buddyBreath 5.4s ease-in-out infinite, buddyFadeIn 0.3s ease backwards; }
     .buddy-art.out { position: absolute; right: 0; bottom: 0; opacity: 0; transition: opacity 0.3s ease; }
-    .buddy-blink, .buddy-mask { position: absolute; opacity: 0; pointer-events: none; }
-    .buddy-blink { z-index: 1; transition: opacity 0.04s linear; }
-    .buddy-mask { transition: opacity 0.3s ease; }
-    .buddy-art.can-blink.shut .buddy-blink, .buddy-art.can-mask.masked .buddy-mask { opacity: 1; }
+    .buddy-blink, .buddy-smile, .buddy-mask { position: absolute; opacity: 0; pointer-events: none; }
+    .buddy-blink { z-index: 2; transition: opacity 0.04s linear; }
+    .buddy-smile { transition: opacity 0.1s ease; }
+    .buddy-mask { z-index: 1; transition: opacity 0.3s ease; }      /* 웃는 입 위에 */
+    .buddy-art.can-blink.shut .buddy-blink, .buddy-art.can-smile.smile .buddy-smile, .buddy-art.can-mask.masked .buddy-mask { opacity: 1; }
+    /* 입김: 입가에서 왼쪽 아래로 몽글 퍼지며 사라지는 세 덩이. 크기는 그림 폭 기준이라 어느 화면·코디에서나 얼굴과 비례 */
+    .buddy-breath { position: absolute; z-index: 3; width: 17%; aspect-ratio: 1; margin: -8.5% 0 0 -8.5%; pointer-events: none; }
+    .buddy-breath i { position: absolute; inset: 0; border-radius: 50%; opacity: 0; background: radial-gradient(circle, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0.72) 34%, rgba(255, 255, 255, 0.28) 54%, rgba(255, 255, 255, 0) 70%); animation: buddyPuff 2.6s cubic-bezier(0.2, 0.6, 0.4, 1) backwards; }
+    .buddy-breath i:nth-child(1) { --px: -112%; --py: 26%; --ps: 1.2; }
+    .buddy-breath i:nth-child(2) { --px: -70%; --py: 48%; --ps: 0.95; animation-delay: 0.18s; }
+    .buddy-breath i:nth-child(3) { --px: -128%; --py: -12%; --ps: 1.5; animation-delay: 0.38s; }
+    @keyframes buddyPuff { 0% { opacity: 0; transform: scale(0.16); } 18% { opacity: 0.9; } 55% { opacity: 0.6; } 100% { opacity: 0; transform: translate(var(--px), var(--py)) scale(var(--ps)); } }
     /* 꾹 눌러 갈아입을 때 발치에 잠깐 */
     .buddy-cap { position: absolute; right: var(--cap-mid, 25%); bottom: var(--cap-bot, 32%); padding: 5px 12px; border-radius: 999px; background: var(--mood-glass); border: 1px solid var(--mood-glass-line);
       -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--text-1); font-size: 12px; font-weight: 700; white-space: nowrap; z-index: 2; opacity: 0; transform: translate(50%, 5px); transition: opacity 0.22s ease, transform 0.22s ease; }
@@ -1591,7 +1599,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.61';
+      const APP_VERSION = 'v3.62';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2164,6 +2172,8 @@
         let cv = els.weatherCanvas, ctx = cv.getContext ? cv.getContext('2d') : null, moodWanted = false;
         let W = 380, H = 760, rafId = null, particles = [];
         let curType = null, curMode = null, curWind = 3.5, lastFrame = 0, paused = false, curRain = 1;
+        let baseType = null, season = null;      // 날씨가 정한 입자 · 철에만 날리는 입자(petal 벚꽃 | leaf 낙엽, 요약 화면에서만)
+        const ON_MOOD = new Set(['rain', 'snow', 'petal', 'leaf']);      // 요약 화면에서는 풍경 앞에 그리는 입자
         // 캐릭터 앞을 스치는 입자(약 28%)는 캐릭터 위 캔버스에 그림 → 앞뒤 입체감
         const fcv = els.moodCanvasFront, fctx = fcv && fcv.getContext ? fcv.getContext('2d') : null;
         let front = null, frontOn = false;
@@ -2185,10 +2195,10 @@
           if (fctx && cv === els.moodCanvas) { fcv.width = W * dpr; fcv.height = H * dpr; fctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
           if (oW && oH && (oW !== W || oH !== H)) particles.forEach(p => { p.x = p.x / oW * W; p.y = p.y / oH * H; });
         }
-        /** 비·눈은 요약 화면 풍경 앞에 그림 */
+        /** 비·눈·꽃잎·낙엽은 요약 화면 풍경 앞에 그림 */
         function pickTarget() {
           const mood = els.moodCanvas;
-          const want = moodWanted && mood && (curType === 'rain' || curType === 'snow') ? mood : els.weatherCanvas;
+          const want = moodWanted && mood && ON_MOOD.has(curType) ? mood : els.weatherCanvas;
           if (want === cv || !want.getContext) return;
           if (ctx) ctx.clearRect(0, 0, W, H);
           if (fctx) fctx.clearRect(0, 0, W, H);
@@ -2207,6 +2217,33 @@
           g.fillStyle = grad; g.beginPath(); g.arc(128, 128, 128, 0, Math.PI * 2); g.fill();
           return (cloudSprites[key] = c);
         }
+        /** 꽃잎·낙엽 한 장 (64px 그림을 미리 그려 두고 돌려 씀). n 으로 모양·색이 갈림 */
+        const leafSprites = {};
+        const LEAF = { petal: [['#ffb3ca', '#ff86a8'], ['#ffc9d8', '#ff9dba'], ['#ffdfe8', '#ffb0c6']], leaf: [['#f3c532', '#d99a17'], ['#e98a35', '#c25d1d'], ['#cf4f33', '#96301f'], ['#b9773c', '#80491f']] };
+        function leafSprite(kind, n) {
+          const key = kind + n;
+          if (leafSprites[key]) return leafSprites[key];
+          const c = document.createElement('canvas'); c.width = c.height = 64;
+          const g = c.getContext('2d'), [hi, lo] = LEAF[kind][n], grad = g.createLinearGradient(0, 8, 0, 60);
+          grad.addColorStop(0, hi); grad.addColorStop(1, lo);
+          g.fillStyle = grad; g.strokeStyle = lo; g.lineCap = g.lineJoin = 'round'; g.beginPath();
+          if (kind === 'petal') {      // 끝이 살짝 갈라진 벚꽃잎
+            g.moveTo(32, 60); g.bezierCurveTo(8, 46, 8, 18, 25, 6); g.quadraticCurveTo(29, 8, 32, 15); g.quadraticCurveTo(35, 8, 39, 6); g.bezierCurveTo(56, 18, 56, 46, 32, 60); g.fill();
+          } else if (n === 0) {      // 은행잎
+            g.moveTo(32, 46); g.quadraticCurveTo(20, 40, 5, 25); g.quadraticCurveTo(16, 8, 30, 10); g.lineTo(32, 20); g.lineTo(34, 10); g.quadraticCurveTo(48, 8, 59, 25); g.quadraticCurveTo(44, 40, 32, 46); g.fill();
+            g.lineWidth = 3; g.beginPath(); g.moveTo(32, 44); g.quadraticCurveTo(33, 54, 28, 62); g.stroke();
+          } else if (n === 3) {      // 길쭉한 잎
+            g.moveTo(32, 4); g.bezierCurveTo(52, 18, 50, 42, 32, 54); g.bezierCurveTo(14, 42, 12, 18, 32, 4); g.fill();
+            g.lineWidth = 2.5; g.beginPath(); g.moveTo(32, 12); g.lineTo(32, 62); g.stroke();
+          } else {      // 단풍잎
+            for (let i = 0; i < 5; i++) {
+              const a = -Math.PI / 2 + (i - 2) * 1.02, r = [20, 27, 30, 27, 20][i], x = 32 + Math.cos(a) * r, y = 36 + Math.sin(a) * r;
+              g.moveTo(32, 42); g.quadraticCurveTo(32 + Math.cos(a - 0.5) * r * 0.75, 36 + Math.sin(a - 0.5) * r * 0.75, x, y); g.quadraticCurveTo(32 + Math.cos(a + 0.5) * r * 0.75, 36 + Math.sin(a + 0.5) * r * 0.75, 32, 42);
+            }
+            g.fill(); g.lineWidth = 2.5; g.beginPath(); g.moveTo(32, 38); g.lineTo(32, 62); g.stroke();
+          }
+          return (leafSprites[key] = c);
+        }
         function spawn() {
           particles = [];
           if (curMode === 'off') return;
@@ -2217,12 +2254,14 @@
           else if (curType === 'rays') count = curMode === 'subtle' ? 2 : 4;
           else if (curType === 'cloud') count = Math.round(7 * mult) || 3;
           else if (curType === 'fog') count = 4;
+          else if (curType === 'petal') count = Math.round(20 * mult);
+          else if (curType === 'leaf') count = Math.round(15 * mult);
           for (let i = 0; i < count; i++) {
             particles.push({
               x: Math.random() * W, y: Math.random() * H,
               r: 1 + Math.random() * 1.8, speed: 0.6 + Math.random() * 1.4,
               phase: Math.random() * Math.PI * 2, alpha: 0.15 + Math.random() * 0.35,
-              w: 70 + Math.random() * 110, ang: -0.62 + i * 0.13 + Math.random() * 0.05, front: Math.random() < 0.28
+              w: 70 + Math.random() * 110, ang: -0.62 + i * 0.13 + Math.random() * 0.05, front: Math.random() < 0.28, n: i, spin: (Math.random() - 0.5) * 0.024
             });
           }
         }
@@ -2234,7 +2273,7 @@
           const k = Math.min(50, now - lastFrame) / (curMode === 'subtle' ? STEP_SUBTLE : STEP_RICH);
           lastFrame = now;
           ctx.clearRect(0, 0, W, H);
-          const useFront = frontOn && front && fctx && cv === els.moodCanvas && (curType === 'rain' || curType === 'snow');
+          const useFront = frontOn && front && fctx && cv === els.moodCanvas && ON_MOOD.has(curType);
           if (fctx && (useFront || frontOn)) fctx.clearRect(0, 0, W, H);
           const back = ctx;
           const isDay = state.activeTheme === 'day';
@@ -2263,6 +2302,20 @@
               ctx.drawImage(cloudSprite(!isDay), p.x - p.w * 2, y - 30, p.w * 4, 60);
               continue;
             }
+            if (curType === 'petal' || curType === 'leaf') {
+              // 살랑살랑 좌우로 흔들리며 뒤집히듯 돌면서 떨어짐. 앞쪽 장은 캐릭터 위를 지남 (말풍선 쪽으로 넘어가면 뒤로)
+              const leaf = curType === 'leaf';
+              p.phase += 0.016 * k; p.ang += p.spin * k;
+              p.x += (Math.sin(p.phase) * 0.34 + wf * 0.15) * k; p.y += (0.2 + 0.14 * p.speed + Math.cos(p.phase * 2) * 0.07) * (leaf ? 1.25 : 1) * k;
+              if (p.y > H + 16) { p.y = -16; p.x = Math.random() * W * 1.15 - W * 0.15; }
+              if (p.x > W + 16) p.x = -14;
+              const c = useFront && p.front && p.x > front.x - 8 ? fctx : back;
+              const s = (leaf ? 13 + p.r * 2.6 : 9 + p.r * 2.4) * (c === back ? 1 : 1.25);
+              c.save(); c.globalAlpha = (isDay ? 0.95 : 0.8) * (c === back ? 0.62 + p.alpha * 0.6 : 1);
+              c.translate(p.x, p.y); c.rotate(p.ang); c.scale(1, 0.35 + 0.65 * Math.abs(Math.cos(p.phase * 0.8 + p.w)));
+              c.drawImage(leafSprite(curType, p.n % LEAF[curType].length), -s / 2, -s / 2, s, s); c.restore();
+              continue;
+            }
             const c = useFront && p.front && p.x > front.x && p.x < front.x + front.w && p.y > front.y && p.y < front.y + front.h ? fctx : back;
             if (curType === 'snow') {
               p.phase += 0.025 * k; p.x += (Math.sin(p.phase) * 0.6 + wf * 0.3) * k; p.y += 0.9 * p.speed * k;
@@ -2284,27 +2337,41 @@
             }
           }
         }
+        /** 벚꽃(3/25~4/20)·낙엽(10/15~11/20) 철이고 맑거나 구름 조금일 때만. 벚나무·단풍이 같은 때 물드는 북반구 중위도 도시에서만 */
+        function seasonOf(wt) {
+          const demo = MOOD_DEMO.season;
+          if (demo) return wt === 'rain' || wt === 'snow' || wt === 'thunder' ? null : demo === 'spring' ? 'petal' : 'leaf';
+          if (!['clear', 'mostlyClear', 'partlyCloudy'].includes(wt)) return null;
+          const lat = Number((getCityById(state.activeCityId) || {}).lat), md = cityTodayStr(state.payload ? state.payload.utcOffsetSec : undefined).slice(5);
+          if (!(lat >= 25 && lat <= 60)) return null;
+          return md >= '03-25' && md <= '04-20' ? 'petal' : md >= '10-15' && md <= '11-20' ? 'leaf' : null;
+        }
+        /** 지금 그릴 입자를 정해 켜고 끔. 꽃잎·낙엽은 요약 화면에서만, 다른 화면에서는 날씨 입자로 (요약의 햇살은 풍경이 따로 그림) */
+        function apply(mode, rain) {
+          const type = season && moodWanted ? season : baseType;
+          if (type !== curType || mode !== curMode || rain !== curRain) { curType = type; curMode = mode; curRain = rain; spawn(); }
+          pickTarget();
+          if (!particles.length) {
+            if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+            wipe();      // 캐릭터 앞 캔버스의 빗줄기도 함께 지움
+          } else if (!rafId && !paused) rafId = requestAnimationFrame(loop);
+        }
         return {
           resize,
           configure(code, wind) {
             if (!ctx) return;
             const wt = getWeatherInfo(code).type;
             const light = state.activeTheme !== 'night';
-            const type = wt === 'rain' || wt === 'thunder' ? 'rain' : wt === 'snow' ? 'snow' : wt === 'fog' ? 'fog'
+            season = seasonOf(wt);
+            baseType = wt === 'rain' || wt === 'thunder' ? 'rain' : wt === 'snow' ? 'snow' : wt === 'fog' ? 'fog'
               : wt === 'cloudy' ? 'cloud' : wt === 'partlyCloudy' ? (light ? 'rays' : 'cloud') : light ? 'rays' : 'none';
-            const mode = state.settings.motionMode;
             curWind = wind || 2.5;
             // 비 세기(날씨 코드)에 따라 빗줄기 수: 이슬비 0.6 · 약한 비 0.9 · 보통 1.25 · 강한 비·소나기 1.7
             const rain = [51, 53, 55, 56, 57].includes(code) ? 0.6 : [61, 66, 80].includes(code) ? 0.9 : [63, 81].includes(code) ? 1.25 : [65, 67, 82, 95, 96, 99].includes(code) ? 1.7 : 1;
-            if (type !== curType || mode !== curMode || rain !== curRain) { curType = type; curMode = mode; curRain = rain; spawn(); }
-            pickTarget();
-            if (!particles.length) {
-              if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-              wipe();      // 캐릭터 앞 캔버스의 빗줄기도 함께 지움
-            } else if (!rafId) rafId = requestAnimationFrame(loop);
+            apply(state.settings.motionMode, rain);
           },
           /** 요약 화면(풍경)을 보고 있는지 알려 줌 */
-          useMood(v) { moodWanted = !!v; pickTarget(); },
+          useMood(v) { moodWanted = !!v; if (baseType) apply(curMode, curRain); },
           /** 캐릭터 몸이 있는 곳(요약 화면 기준 좌표). null 이면 앞쪽 레이어를 쓰지 않음 */
           setFront(r) { front = r; frontOn = !!r; if (!r && fctx) fctx.clearRect(0, 0, W, H); },
           /** 일기도가 화면을 다 가리거나 앱이 가려졌을 때 멈춤 */
@@ -2316,7 +2383,7 @@
           stop() {
             if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
             wipe();
-            curType = null;
+            curType = baseType = null;
           }
         };
       })();
@@ -3018,9 +3085,9 @@
         return `${sky} ${feelWord} ${part}`;
       }
 
-      // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,closed]
-      //   구간 long|puffer|coat|jacket|sleeve|tee 는 그날 추천 코디, coat-1 처럼 ID 를 적으면 그 코디로 고정. closed = 눈 감은 채 멈춤
-      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); return { wx: q.get('wx'), buddy: b.filter(x => x !== 'closed'), closed: b.includes('closed') }; })();
+      // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,closed][,smile] · ?season=spring|autumn (벚꽃·낙엽)
+      //   구간 long|puffer|coat|jacket|sleeve|tee 는 그날 추천 코디, coat-1 처럼 ID 를 적으면 그 코디로 고정. closed = 눈 감은 채, smile = 웃는 채 멈춤
+      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '' }; })();
       /** 늘 같은 모양이 나오는 난수 (풍경이 다시 그릴 때마다 달라지지 않게) */
       function seeded(seed) {
         return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -3317,23 +3384,25 @@
       }
       // ---- 그림 캐릭터 ----
       // 코디 목록·크기·패치 좌표는 src/chars/looks.json + geo/*.json 을 빌드가 합쳐 심음 (그림이 실제로 있는 코디만)
-      const CHARS = {"std":840,"buckets":[["long",-5],["puffer",0],["coat",5],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"name":"네이비 벨티드 롱다운","bucket":"long","mood":"office","wx":[],"img":"long-1.c1f0c131.webp","w":345,"h":840,"head":0.0083,"body":[0.049,0.809],"say":{"y":0.145,"x":0.113},"foot":0.684,"blink":{"img":"long-1.eye.895840d5.webp","box":[27.2464,7.5,23.7681,5.8333]}},"long-2":{"name":"아이보리 코쿤 롱패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-2.9b4a440b.webp","w":268,"h":840,"head":0.0024,"body":[0.049,0.888],"say":{"y":0.145,"x":0.149},"foot":0.69,"blink":{"img":"long-2.eye.7c20a6fc.webp","box":[33.5821,8.0952,30.2239,5.0]}},"long-3":{"name":"차콜 방풍 롱파카","bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.c68a090d.webp","w":308,"h":840,"head":0.0083,"body":[0.071,0.873],"say":{"y":0.145,"x":0.068},"foot":0.864,"only":true,"blink":{"img":"long-3.eye.0d6bb20c.webp","box":[36.6883,8.0952,26.6234,5.0]}},"puffer-1":{"name":"초콜릿 하이넥 푸퍼","bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.53fd1dfc.webp","w":301,"h":828,"head":0.006,"body":[0.07,0.864],"say":{"y":0.133,"x":0.179},"foot":0.847,"blink":{"img":"puffer-1.eye.ba398dd2.webp","box":[34.8837,6.6425,26.5781,5.1932]}},"puffer-2":{"name":"파우더 블루 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.eb87a92b.webp","w":289,"h":840,"head":0.0024,"body":[0.125,0.903],"say":{"y":0.145,"x":0.152},"foot":0.654,"blink":{"img":"puffer-2.eye.cdfdfaf6.webp","box":[32.526,6.5476,27.6817,6.6667]}},"puffer-3":{"name":"블랙 방수 후드 패딩","bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.29a4176d.webp","w":292,"h":833,"head":0.0048,"body":[0.164,0.935],"say":{"y":0.138,"x":0.065},"foot":0.969,"only":true,"blink":{"img":"puffer-3.eye.6ea907fe.webp","box":[36.6438,4.6819,28.7671,8.0432]}},"coat-1":{"name":"베이지 벨티드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-1.c8eb8ac8.webp","w":293,"h":840,"head":0.006,"body":[0.058,0.898],"say":{"y":0.145,"x":0.143},"foot":0.648,"blink":{"img":"coat-1.eye.dee95a18.webp","box":[32.7645,7.9762,27.9863,5.119]}},"coat-2":{"name":"차콜 퍼널넥 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-2.cb0aca99.webp","w":351,"h":840,"head":0.0071,"body":[0.134,0.88],"say":{"y":0.145,"x":0.311},"foot":0.707,"blink":{"img":"coat-2.eye.8f6cd2b1.webp","box":[44.1595,8.0952,23.0769,5.0]}},"coat-3":{"name":"초콜릿 하프 무스탕","bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.8e45a911.webp","w":271,"h":829,"head":0.006,"body":[0.081,0.808],"say":{"y":0.134,"x":0.162},"foot":0.697,"blink":{"img":"coat-3.eye.d66ce9eb.webp","box":[35.0554,6.8758,30.2583,4.9457]}},"coat-4":{"name":"네이비 맥코트와 우산","bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.585f22ea.webp","w":436,"h":966,"head":0.0041,"body":[0.351,0.908],"say":{"y":0.257,"x":0.326},"foot":0.764,"only":true,"blink":{"img":"coat-4.eye.89933f56.webp","box":[55.0459,20.0828,18.578,4.3478]}},"jacket-1":{"name":"네이비 블레이저","bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.7548c346.webp","w":270,"h":829,"head":0.006,"body":[0.13,0.904],"say":{"y":0.134,"x":0.159},"foot":0.681,"blink":{"img":"jacket-1.eye.ce2dba85.webp","box":[33.7037,6.8758,30.0,5.0663]}},"jacket-2":{"name":"스웨이드 블루종","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.c5aa45dc.webp","w":295,"h":829,"head":0.006,"body":[0.071,0.858],"say":{"y":0.134,"x":0.173},"foot":0.654,"blink":{"img":"jacket-2.eye.3a4a7019.webp","box":[33.5593,6.8758,27.4576,5.0663]}},"jacket-3":{"name":"베이지 방수 재킷과 우산","bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.3ef80463.webp","w":466,"h":1008,"head":0.005,"body":[0.326,0.899],"say":{"y":0.288,"x":0.345},"foot":0.85,"only":true,"blink":{"img":"jacket-3.eye.635ca9fd.webp","box":[54.721,23.3135,17.382,4.2659]}},"sleeve-1":{"name":"블루 셔츠와 카디건","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.5afad328.webp","w":288,"h":829,"head":0.006,"body":[0.076,0.823],"say":{"y":0.134,"x":0.108},"foot":0.597,"blink":{"img":"sleeve-1.eye.7ae33b41.webp","box":[27.4306,6.8758,28.125,5.0663]}},"sleeve-2":{"name":"핑크 카디건과 미디스커트","bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.5715fd23.webp","w":294,"h":829,"head":0.0048,"body":[0.048,0.874],"say":{"y":0.134,"x":0.167},"foot":0.646,"blink":{"img":"sleeve-2.eye.23751288.webp","box":[33.3333,6.7551,27.551,5.187]}},"sleeve-3":{"name":"오버셔츠와 마스크","bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.fb21539d.webp","w":287,"h":830,"head":0.0048,"body":[0.125,0.857],"say":{"y":0.135,"x":0.146},"foot":0.652,"only":true,"blink":{"img":"sleeve-3.eye.cfa7cfd1.webp","box":[32.0557,6.8675,28.223,5.3012]}},"sleeve-4":{"name":"라벤더 윈드브레이커와 우산","bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.bb573bc6.webp","w":432,"h":963,"head":0.0052,"body":[0.315,0.907],"say":{"y":0.254,"x":0.315},"foot":0.755,"only":true,"blink":{"img":"sleeve-4.eye.d13bc2ac.webp","box":[54.1667,19.73,18.5185,4.4652]}},"tee-1":{"name":"버터 옐로 니트","bucket":"tee","mood":"office","wx":[],"img":"tee-1.be1f0705.webp","w":312,"h":829,"head":0.006,"body":[0.147,0.897],"say":{"y":0.134,"x":0.272},"foot":0.737,"blink":{"img":"tee-1.eye.ac4a461f.webp","box":[43.9103,6.8758,25.9615,5.0663]}},"tee-2":{"name":"화이트 티와 린넨 팬츠","bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.18b283e8.webp","w":350,"h":829,"head":0.0048,"body":[0.12,0.849],"say":{"y":0.134,"x":0.311},"foot":0.706,"blink":{"img":"tee-2.eye.701aa5bf.webp","box":[44.0,6.7551,23.1429,5.187]}},"tee-3":{"name":"시어서커 셔츠와 우산","bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.692325ff.webp","w":473,"h":988,"head":0.0051,"body":[0.323,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"only":true,"blink":{"img":"tee-3.eye.431b1dad.webp","box":[58.7738,21.7611,17.1247,4.3522]}}}};
+      const CHARS = {"std":840,"buckets":[["long",-5],["puffer",0],["coat",5],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"name":"네이비 벨티드 롱다운","bucket":"long","mood":"office","wx":[],"img":"long-1.410ac6e7.webp","w":333,"h":840,"head":0.006,"body":[0.051,0.808],"say":{"y":0.145,"x":0.114},"foot":0.727,"mouth":[39.46,14.6],"blink":{"img":"long-1.eye.b42f286e.webp","box":[27.9279,7.9762,24.3243,5.119]}},"long-2":{"name":"아이보리 코쿤 롱패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-2.07deb379.webp","w":268,"h":840,"head":0.0024,"body":[0.049,0.888],"say":{"y":0.145,"x":0.149},"foot":0.69,"mouth":[47.8,14.6],"blink":{"img":"long-2.eye.7c20a6fc.webp","box":[33.5821,8.0952,30.2239,5.0]}},"long-3":{"name":"차콜 방풍 롱파카","bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.7ec675e3.webp","w":308,"h":840,"head":0.0083,"body":[0.071,0.873],"say":{"y":0.145,"x":0.068},"foot":0.864,"only":true,"mouth":[48.93,14.6],"blink":{"img":"long-3.eye.0d6bb20c.webp","box":[36.6883,8.0952,26.6234,5.0]}},"long-4":{"name":"크림 롱 테디 코트","bucket":"long","mood":"weekend","wx":[],"img":"long-4.3978a1c9.webp","w":264,"h":829,"head":0.006,"body":[0.061,0.871],"say":{"y":0.134,"x":0.144},"foot":0.693,"mouth":[48.14,13.46],"blink":{"img":"long-4.eye.dae764cc.webp","box":[33.3333,6.7551,31.0606,5.3076]}},"long-5":{"name":"카멜 더블 롱코트","bucket":"long","mood":"office","wx":[],"img":"long-5.3d600437.webp","w":297,"h":828,"head":0.0048,"body":[0.037,0.832],"say":{"y":0.133,"x":0.114},"foot":0.579,"mouth":[40.0,13.36],"blink":{"img":"long-5.eye.24b961dc.webp","box":[26.936,6.7633,27.2727,5.0725]}},"long-6":{"name":"버건디 롱 퀼팅 패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-6.c08944b0.webp","w":277,"h":829,"head":0.006,"body":[0.105,0.884],"say":{"y":0.134,"x":0.076},"foot":0.7,"mouth":[50.69,13.46],"blink":{"img":"long-6.eye.747355c4.webp","box":[33.213,6.8758,32.852,5.0663]}},"puffer-1":{"name":"초콜릿 하이넥 푸퍼","bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.6c61dddb.webp","w":301,"h":828,"head":0.006,"body":[0.07,0.864],"say":{"y":0.133,"x":0.179},"foot":0.847,"mouth":[47.51,13.36],"blink":{"img":"puffer-1.eye.ba398dd2.webp","box":[34.8837,6.6425,26.5781,5.1932]}},"puffer-2":{"name":"파우더 블루 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.298b7aaf.webp","w":289,"h":845,"head":0.0059,"body":[0.138,0.851],"say":{"y":0.15,"x":0.145},"foot":0.647,"mouth":[45.19,15.1],"blink":{"img":"puffer-2.eye.82d0738c.webp","box":[31.8339,8.6391,28.3737,4.9704]}},"puffer-3":{"name":"블랙 방수 후드 패딩","bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.997fb4d6.webp","w":296,"h":840,"head":0.0083,"body":[0.203,0.919],"say":{"y":0.145,"x":0.051},"foot":0.73,"only":true,"mouth":[53.55,14.6],"blink":{"img":"puffer-3.eye.65d57529.webp","box":[40.8784,8.2143,27.027,4.881]}},"puffer-4":{"name":"크림 볼륨 푸퍼","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-4.23803396.webp","w":312,"h":829,"head":0.006,"body":[0.048,0.811],"say":{"y":0.134,"x":0.154},"foot":0.615,"mouth":[44.23,13.46],"blink":{"img":"puffer-4.eye.2fdc386c.webp","box":[31.7308,6.7551,25.9615,5.3076]}},"puffer-5":{"name":"카멜 하프 더플코트","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-5.7d88f964.webp","w":301,"h":829,"head":0.006,"body":[0.096,0.864],"say":{"y":0.134,"x":0.179},"foot":0.661,"mouth":[47.87,13.46],"blink":{"img":"puffer-5.eye.8f22b41c.webp","box":[35.2159,6.8758,26.9103,5.0663]}},"puffer-6":{"name":"차콜 퀼팅 숏다운","bucket":"puffer","mood":"office","wx":[],"img":"puffer-6.fa014c46.webp","w":288,"h":829,"head":0.006,"body":[0.139,0.858],"say":{"y":0.134,"x":0.132},"foot":0.642,"mouth":[45.69,13.46],"blink":{"img":"puffer-6.eye.8d690c16.webp","box":[32.2917,6.7551,28.125,5.187]}},"coat-1":{"name":"베이지 벨티드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-1.c8eb8ac8.webp","w":293,"h":840,"head":0.006,"body":[0.058,0.898],"say":{"y":0.145,"x":0.143},"foot":0.648,"mouth":[46.18,14.6],"blink":{"img":"coat-1.eye.dee95a18.webp","box":[32.7645,7.9762,27.9863,5.119]}},"coat-2":{"name":"차콜 퍼널넥 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-2.cc3ea90e.webp","w":351,"h":840,"head":0.0071,"body":[0.134,0.88],"say":{"y":0.145,"x":0.311},"foot":0.707,"mouth":[55.19,14.6],"blink":{"img":"coat-2.eye.8f6cd2b1.webp","box":[44.1595,8.0952,23.0769,5.0]}},"coat-3":{"name":"초콜릿 하프 무스탕","bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.0d68069f.webp","w":271,"h":829,"head":0.006,"body":[0.081,0.808],"say":{"y":0.134,"x":0.162},"foot":0.697,"mouth":[49.45,13.46],"blink":{"img":"coat-3.eye.d66ce9eb.webp","box":[35.0554,6.8758,30.2583,4.9457]}},"coat-4":{"name":"네이비 맥코트와 우산","bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.eedf2328.webp","w":436,"h":966,"head":0.0041,"body":[0.351,0.908],"say":{"y":0.257,"x":0.326},"foot":0.764,"only":true,"mouth":[63.9,25.73],"blink":{"img":"coat-4.eye.89933f56.webp","box":[55.0459,20.0828,18.578,4.3478]}},"coat-5":{"name":"아이보리 트위드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-5.caa93037.webp","w":245,"h":829,"head":0.006,"body":[0.057,0.914],"say":{"y":0.134,"x":0.114},"foot":0.927,"mouth":[44.33,13.46],"blink":{"img":"coat-5.eye.0fc2c51a.webp","box":[28.5714,6.8758,33.0612,5.0663]}},"coat-6":{"name":"모카 발마칸 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-6.fccbb5e9.webp","w":316,"h":844,"head":0.0059,"body":[0.098,0.908],"say":{"y":0.149,"x":0.294},"foot":0.744,"mouth":[56.58,15.0],"blink":{"img":"coat-6.eye.e534160b.webp","box":[44.3038,9.4787,26.2658,4.0284]}},"coat-7":{"name":"클래식 레드 연말 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-7.63af36ea.webp","w":260,"h":828,"head":0.0048,"body":[0.058,0.881],"say":{"y":0.133,"x":0.142},"foot":0.681,"season":["12-20","12-31"],"mouth":[47.15,13.36],"blink":{"img":"coat-7.eye.603b6ba9.webp","box":[32.3077,6.8841,31.1538,5.1932]}},"jacket-1":{"name":"네이비 블레이저","bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.63f0dc20.webp","w":270,"h":829,"head":0.006,"body":[0.13,0.904],"say":{"y":0.134,"x":0.159},"foot":0.681,"mouth":[47.96,13.46],"blink":{"img":"jacket-1.eye.ce2dba85.webp","box":[33.7037,6.8758,30.0,5.0663]}},"jacket-2":{"name":"스웨이드 블루종","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.3107b57f.webp","w":295,"h":829,"head":0.006,"body":[0.071,0.858],"say":{"y":0.134,"x":0.173},"foot":0.654,"mouth":[46.75,13.46],"blink":{"img":"jacket-2.eye.3a4a7019.webp","box":[33.5593,6.8758,27.4576,5.0663]}},"jacket-3":{"name":"베이지 방수 재킷과 우산","bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.ad7a02b8.webp","w":466,"h":1008,"head":0.005,"body":[0.326,0.899],"say":{"y":0.288,"x":0.345},"foot":0.85,"only":true,"mouth":[62.94,28.83],"blink":{"img":"jacket-3.eye.635ca9fd.webp","box":[54.721,23.3135,17.382,4.2659]}},"sleeve-1":{"name":"블루 셔츠와 카디건","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.ba57b85f.webp","w":288,"h":829,"head":0.006,"body":[0.076,0.823],"say":{"y":0.134,"x":0.108},"foot":0.597,"mouth":[40.76,13.46],"blink":{"img":"sleeve-1.eye.7ae33b41.webp","box":[27.4306,6.8758,28.125,5.0663]}},"sleeve-2":{"name":"핑크 카디건과 미디스커트","bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.a5851902.webp","w":294,"h":829,"head":0.0048,"body":[0.048,0.874],"say":{"y":0.134,"x":0.167},"foot":0.646,"mouth":[46.46,13.46],"blink":{"img":"sleeve-2.eye.23751288.webp","box":[33.3333,6.7551,27.551,5.187]}},"sleeve-3":{"name":"오버셔츠와 마스크","bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.f1b7f18e.webp","w":287,"h":830,"head":0.0048,"body":[0.125,0.857],"say":{"y":0.135,"x":0.146},"foot":0.652,"only":true,"masked":true,"mouth":[45.37,13.57],"blink":{"img":"sleeve-3.eye.cfa7cfd1.webp","box":[32.0557,6.8675,28.223,5.3012]}},"sleeve-4":{"name":"라벤더 윈드브레이커와 우산","bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.ed627132.webp","w":432,"h":963,"head":0.0052,"body":[0.315,0.907],"say":{"y":0.254,"x":0.315},"foot":0.755,"only":true,"mouth":[62.92,25.5],"blink":{"img":"sleeve-4.eye.d13bc2ac.webp","box":[54.1667,19.73,18.5185,4.4652]}},"tee-1":{"name":"버터 옐로 니트","bucket":"tee","mood":"office","wx":[],"img":"tee-1.e55f6c54.webp","w":312,"h":829,"head":0.006,"body":[0.147,0.897],"say":{"y":0.134,"x":0.272},"foot":0.737,"mouth":[56.35,13.46],"blink":{"img":"tee-1.eye.ac4a461f.webp","box":[43.9103,6.8758,25.9615,5.0663]}},"tee-2":{"name":"화이트 티와 린넨 팬츠","bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.ce77edb1.webp","w":350,"h":829,"head":0.0048,"body":[0.12,0.849],"say":{"y":0.134,"x":0.311},"foot":0.706,"mouth":[55.03,13.46],"blink":{"img":"tee-2.eye.701aa5bf.webp","box":[44.0,6.7551,23.1429,5.187]}},"tee-3":{"name":"시어서커 셔츠와 우산","bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.0a5fb840.webp","w":473,"h":988,"head":0.0051,"body":[0.323,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"only":true,"mouth":[66.91,27.39],"blink":{"img":"tee-3.eye.431b1dad.webp","box":[58.7738,21.7611,17.1247,4.3522]}}}};
       const CHAR_DIR = 'chars/';
       const bucketOf = (feel) => CHARS.buckets.find(([, lim]) => lim == null || feel <= lim)[0];
       /** 'YYYY-MM-DD' → 1970-01-01 부터 며칠째 (기기 시간대와 상관없음) */
       const dayNo = (iso) => Math.floor(Date.parse(`${iso}T00:00:00Z`) / 86400000);
       /** 그날의 무드. 금·토·일 = 주말, 월~목 중 하루(주마다 다름) = 깜짝 주말, 나머지 = 출근. 날짜로만 정해져 어느 폰에서나 같음 */
       function lookMood(iso) {
-        const d = dayNo(iso) + 3, wd = d % 7, week = Math.floor(d / 7);      // wd: 0 = 월
-        return wd >= 4 || Math.floor(seeded(week)() * 4) === wd ? 'weekend' : 'office';
+        const d = dayNo(iso) + 3, wd = d % 7, week = Math.floor(d / 7), odd = Math.floor(seeded(week)() * 4);      // wd: 0 = 월, odd: 깜짝 주말
+        // nth = 그 무드인 날만 센 번호(주말 무드 주 4일, 출근 주 3일). 날짜로 세면 사이에 다른 무드가 낄 때 같은 옷이 이어질 수 있음
+        return wd >= 4 || wd === odd ? { mood: 'weekend', week, per: 4, nth: week * 4 + (wd === odd ? 0 : wd - 3) } : { mood: 'office', week, per: 3, nth: week * 3 + wd - (wd > odd ? 1 : 0) };
       }
-      /** 추천 코디: 구간 안에서 날씨 전용(wx 앞쪽부터) → 그날 무드 → 아무 일상 코디. 같은 조건이 여럿이면 날마다 돌아가며 */
+      /** 추천 코디: 구간 안에서 날씨 전용(wx 앞쪽부터) → 철 코디(season 기간) → 그날 무드 → 아무 일상 코디. 같은 조건이 여럿이면 차례로 돌아가며 */
       function autoLook(bucket, wx, iso) {
         const ids = Object.keys(CHARS.looks).filter(id => CHARS.looks[id].bucket === bucket);
         for (const k of wx) { const hit = ids.find(id => CHARS.looks[id].wx.includes(k)); if (hit) return hit; }
-        const day = ids.filter(id => !CHARS.looks[id].only), mood = lookMood(iso), fit = day.filter(id => CHARS.looks[id].mood === mood);
-        const list = fit.length ? fit : day;
-        return list[dayNo(iso) % list.length];
+        const day = ids.filter(id => !CHARS.looks[id].only), md = iso.slice(5), M = lookMood(iso);
+        const own = day.filter(id => { const s = CHARS.looks[id].season; return s && s[0] <= md && md <= s[1]; }), fit = day.filter(id => CHARS.looks[id].mood === M.mood), n = fit.length;
+        if (own.length || !n) { const list = own.length ? own : day; return list[dayNo(iso) % list.length]; }
+        return fit[(M.nth + (n > 2 && M.per % n === 0 ? M.week : 0)) % n];      // 벌 수가 한 주 날수와 맞아떨어지면 요일마다 옷이 굳으므로 주마다 한 칸 더
       }
 
       /** 오늘의 옷장: 추천 코디 + 꾹 눌러 갈아입을 후보. 직접 고른 옷은 기준일·구간·추천이 그대로일 때만 유효 (다음 날이나 날씨가 바뀌면 저절로 추천으로) */
@@ -3341,7 +3410,7 @@
         const PICK_KEY = 'kr_weather_buddy_pick', HINT_KEY = 'kr_weather_buddy_hint';
         const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
         const write = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* ignore */ } };
-        const SIG = Object.keys(CHARS.looks).filter(id => !CHARS.looks[id].legacy).join();      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
+        const SIG = Object.keys(CHARS.looks).join();      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
         let key = '', list = [], cur = '', next = false, iso = '', pick = read(PICK_KEY);      // pick 은 저장이 막힌 브라우저에서도 켜 둔 동안은 남음
         return {
           get cur() { return cur; },
@@ -3352,8 +3421,7 @@
             iso = o.iso; next = o.next;
             const auto = o.exact || autoLook(o.bucket, o.wx, iso);
             key = `${iso}|${o.bucket}|${auto}`;      // 고른 뒤에 비·눈·먼지로 추천이 바뀌면 새 추천으로. 비 오는 걸 알고 고른 옷은 추천이 그대로라 유지
-            // 예전 그림은 빈자리를 메우는 용도라 갈아입기 후보에는 넣지 않음
-            list = o.exact ? [auto] : [auto, ...Object.keys(CHARS.looks).filter(id => { const L = CHARS.looks[id]; return id !== auto && L.bucket === o.bucket && !L.only && !L.legacy; })];
+            list = o.exact ? [auto] : [auto, ...Object.keys(CHARS.looks).filter(id => { const L = CHARS.looks[id]; return id !== auto && L.bucket === o.bucket && !L.only; })];
             cur = pick.key === key && list.includes(pick.id) ? pick.id : auto;
             return cur;
           },
@@ -3382,7 +3450,7 @@
       /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘 갈아입을 옷 전부와 내일 추천 한 벌. 꾹이 바로 반응하고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함) */
       const Stock = (() => {
         const got = new Set(); let ids = [], busy = false;
-        const files = () => ids.flatMap(id => ['img', 'blink', ...(buddyMask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })).filter(f => f && !got.has(f));
+        const files = () => ids.flatMap(id => ['img', 'blink', 'smile', ...(buddyMask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })).filter(f => f && !got.has(f));
         async function run() {
           // 처음 연 날은 sw 가 자리를 잡은 뒤에 받아야 저장됨
           const sw = location.protocol === 'https:' && navigator.serviceWorker;
@@ -3406,8 +3474,8 @@
         };
       })();
 
-      // 미니 Live2D: .buddy-art(톤 보정·숨쉬기) 안에 본 그림 + 마스크·감은 눈 패치를 겹침. 감은 눈은 투명하게 올려 두고 클래스만 켰다 끔
-      let buddyId = '', buddyMask = false, buddyReq = 0, hopNext = false;
+      // 미니 Live2D: .buddy-art(톤 보정·숨쉬기) 안에 본 그림 + 감은 눈·웃는 얼굴·마스크 패치를 겹침. 패치는 투명하게 올려 두고 클래스만 켰다 끔
+      let buddyId = '', buddyMask = false, buddyCold = false, buddyReq = 0, hopNext = false;
       const SLOW_IMG_MS = 3500;      // 그림이 이만큼 안 오면 SVG 캐릭터로 자리를 채워 둠
       const buddyImgFail = new Set();
       const buddyArt = () => els.buddyFig.querySelector('.buddy-art:not(.out)');
@@ -3426,22 +3494,23 @@
         const im = charImg(cls, P.img);
         ['left', 'top', 'width', 'height'].forEach((k, i) => { im.style[k] = `${P.box[i]}%`; });
         art.appendChild(im);
-        decoded(im).then(() => { art.classList.add(ready); Blink.sync(); }, () => im.remove());
+        decoded(im).then(() => { art.classList.add(ready); syncFace(); }, () => im.remove());
       }
       function dressBuddy() {
         const art = buddyArt();
         if (!art) return;
         addPatch(art, 'blink', 'can-blink');
+        addPatch(art, 'smile', 'can-smile');
         if (buddyMask) addPatch(art, 'mask', 'can-mask');
         art.classList.toggle('masked', buddyMask);
-        Blink.sync(); Stock.go();
+        syncFace(); Stock.go();
       }
       function showBuddy(id, umb, mask) {
         buddyMask = mask;
         if (id === buddyId && els.buddyFig.firstElementChild) return dressBuddy();
         buddyId = id;
         const L = CHARS.looks[id], fig = els.buddyFig, req = ++buddyReq;      // req: 뒤늦게 온 예전 요청을 가려냄
-        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = false; layoutBuddy(); Blink.sync(); };
+        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = false; layoutBuddy(); syncFace(); };
         if (buddyImgFail.has(id)) return fallback();
         const img = charImg('buddy-img', L.img);
         img.width = L.w; img.height = L.h;
@@ -3462,11 +3531,64 @@
           if (hopNext) { hopNext = false; hopBuddy(); }
         }, () => { clearTimeout(slow); buddyImgFail.add(id); if (req === buddyReq && buddyId === id) fallback(); });
       }
+      /** 얼굴이 움직여도 되는 때: 요약 화면의 캐릭터가 보이고, 움직임을 끄거나 줄이지 않았을 때 */
+      const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy();
+      /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
+      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); };
+      /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
+      const SMILE_MS = 820;
+      const Smile = (() => {
+        let timer = null, art = null;
+        const stop = () => { clearTimeout(timer); timer = null; if (art) art.classList.remove('smile'); art = null; };
+        return {
+          get on() { return !!timer || MOOD_DEMO.smile; },
+          /** 웃었으면 true. 패치가 없거나 아직 못 받았으면 false → 부른 쪽에서 깜빡임으로 대신 */
+          show() {
+            const a = buddyArt();
+            if (!a || !a.classList.contains('can-smile') || !faceAwake() || MOOD_DEMO.smile || MOOD_DEMO.closed) return false;
+            stop(); art = a;
+            timer = setTimeout(() => { stop(); Blink.sync(); }, SMILE_MS);
+            Blink.sync(); a.classList.add('smile');
+            return true;
+          },
+          sync() {
+            const a = buddyArt();
+            if (timer && (a !== art || !faceAwake())) stop();
+            if (a && MOOD_DEMO.smile) a.classList.toggle('smile', a.classList.contains('can-smile'));
+          }
+        };
+      })();
+      /** 입김: 추운 날(지금 기온 0° 이하 또는 체감 -3° 이하) 5~9초마다 입가에서 한 번. 자리는 매니페스트 mouth(눈 좌표에서 계산). 마스크를 쓰면 쉼 */
+      const isCold = (temp, app) => Math.round(temp) <= 0 || Math.round(app) <= -3;      // 화면에 보이는 숫자와 같은 기준
+      const Breath = (() => {
+        let timer = null, art = null;
+        const look = () => art && CHARS.looks[art.dataset.look];
+        const masked = () => look().masked || (art.classList.contains('masked') && art.classList.contains('can-mask'));
+        const can = () => !!art && art.isConnected && buddyCold && !!look().mouth && !masked() && faceAwake();
+        const clear = () => { clearTimeout(timer); timer = null; if (art) art.querySelectorAll('.buddy-breath').forEach(e => e.remove()); };
+        const rest = (ms) => { timer = setTimeout(puff, ms); };
+        function puff() {
+          if (!can()) return clear();
+          const b = document.createElement('div'), [x, y] = look().mouth;
+          b.className = 'buddy-breath'; b.style.left = `${x}%`; b.style.top = `${y}%`;
+          b.innerHTML = '<i></i><i></i><i></i>';
+          b.lastChild.addEventListener('animationend', () => b.remove());
+          art.appendChild(b);
+          rest(5000 + Math.random() * 4000);
+        }
+        return {
+          sync() {
+            const now = buddyArt();
+            if (now !== art) { clear(); art = now; }
+            if (!can()) return clear();
+            if (!timer) rest(1400);      // 화면을 열자마자 떠나도 한 번은 보이게 첫 입김은 빨리
+          }
+        };
+      })();
       /** 눈 깜빡임: 2.8~6.5초마다 불규칙하게 110~130ms, 가끔 두 번. 요약 화면이 안 보이거나 움직임을 끄면 쉼 */
       const Blink = (() => {
         let timer = null, art = null;
-        const can = () => !!art && art.isConnected && art.classList.contains('can-blink') && state.settings.motionMode !== 'off' && !prefersReducedMotion &&
-          !document.hidden && Pager.cur === 0 && isBuddy() && !MOOD_DEMO.closed;
+        const can = () => !!art && art.isConnected && art.classList.contains('can-blink') && faceAwake() && !Smile.on && !MOOD_DEMO.closed;
         const after = (ms, f) => { clearTimeout(timer); timer = setTimeout(f, ms); };
         const rest = () => after(2800 + Math.random() * 3700, () => blink(Math.random() < 0.16));
         function blink(twice) {
@@ -3506,7 +3628,7 @@
         renderMood(true);
       }
       /** 캐릭터를 오른쪽 아래, 발이 카드 윗선 뒤로 살짝 들어가게. 말풍선은 캐릭터 얼굴·어깨 왼쪽 */
-      const SVG_GEO = { w: 1, h: 1, head: 0.04, body: [0.18, 0.9], say: { x: 0.12, y: 0.3 }, legacy: true };
+      const SVG_GEO = { w: 1, h: 1, head: 0.04, body: [0.18, 0.9], say: { x: 0.12, y: 0.3 } };
       let sayGeo = null;
       function placeSay() {
         if (!sayGeo) return;
@@ -3525,10 +3647,10 @@
         const cardTop = cr.top - pr.top, textBot = tr.bottom - pr.top + 6;
         let sink = Math.round(clamp((cardTop - textBot) * 0.075, 14, 34));        // 카드 뒤로 들어가는 깊이
         const ratio = G.w / G.h, room = cardTop + sink - textBot;
-        // 머리끝이 '비 · 체감' 줄 바로 아래. 새 그림은 사람 크기가 모두 같게 만들어져 있어, 모자·우산만큼 높은 컷도 칸의 8%까지는
+        // 머리끝이 '비 · 체감' 줄 바로 아래. 그림은 사람 크기가 모두 같게 만들어져 있어, 모자·우산만큼 높은 컷도 칸의 8%까지는
         // 사람 크기를 지킴 → 갈아입을 때 커졌다 작아지지 않음. 넘친 만큼은 위 글자를 덮지 않게 카드 뒤로 더 내림
         let h = room / (1 - G.head);
-        if (!G.legacy) h = Math.min(h * 1.08, room * G.h / CHARS.std);
+        if (G !== SVG_GEO) h = Math.min(h * 1.08, room * G.h / CHARS.std);
         h = Math.max(120, Math.min(h, pr.width * 0.6 / ratio));
         sink += Math.max(0, Math.round(h * (1 - G.head) - room));
         const st = els.moodBuddy.style;
@@ -3563,8 +3685,21 @@
         placeSay();      // 한마디 길이가 바뀌면 높이도 바뀜
         if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
       }
-      function renderMoodBuddy(li, amNext, am, amOk, tips = [], nowMin = 0) {
-        if (!isBuddy()) { els.buddyFig.innerHTML = ''; buddyKey = ''; buddyId = ''; Blink.sync(); particleEngine.setFront(null); return; }
+      /** 오늘 입은 코디 이름을 살린 한 줄 (이름 끝 받침에 따라 달라지는 조사는 쓰지 않음) */
+      function nameLine(id, iso, next) {
+        const L = CHARS.looks[id];
+        if (next) return `내일은 ${L.name} 어때요?`;
+        return L.only ? `${L.name}, 든든하죠?` : dayNo(iso) % 2 ? `오늘은 ${L.name} 입었어요` : `${L.name}, 어때요?`;
+      }
+      /** 일교차 큰 날(10° 이상) 겉옷 한마디. 이미 두툼한 옷이면 겹쳐 입기로, 아침에도 20° 넘는 한여름은 말하지 않음 */
+      function rangeLine(day, bucket) {
+        const d = Math.round(day.max) - Math.round(day.min);      // 바로 아래 카드에 보이는 최고·최저 숫자끼리
+        if (!(d >= 10) || day.min >= 20) return '';
+        return `일교차 ${d}°, ${['long', 'puffer', 'coat'].includes(bucket) ? '얇게 겹쳐 입어요' : '겉옷 하나 챙겨요'}`;
+      }
+      function renderMoodBuddy(li, amNext, am, amOk, tips = [], nowMin = 0, cold = false) {
+        buddyCold = cold;
+        if (!isBuddy()) { els.buddyFig.innerHTML = ''; buddyKey = ''; buddyId = ''; syncFace(); particleEngine.setFront(null); return; }
         // 옷은 옷차림 칩·말풍선과 같은 신호(lifeIndex)로만 고름. 미리보기가 있으면 그 코디·구간으로
         const demo = MOOD_DEMO.buddy, exact = CHARS.looks[demo[0]] ? demo[0] : '';
         const asked = demo.length ? demo[0].split('-')[0] : '';
@@ -3585,13 +3720,18 @@
         else if (li.commute.level === 'mid') say = `${when}${wear}. 내일은 우산도!`;
         else say = `${when}${wear}!`;
         if (aqiBad && say.length < 26) say += ' 마스크도요.';
-        // 말풍선은 몇 마디를 돌아가며: 핵심 한마디 → 브리핑 → 인사
+        // 말풍선은 몇 마디를 돌아가며: 핵심 한마디 → 오늘 입은 옷 → 일교차 → 브리핑 → 인사
         const h = nowMin / 60;
         const hi = h < 5 ? '아직 새벽이에요. 조금 더 자요' : h < 11 ? '좋은 아침이에요!' : h < 17 ? '오늘도 힘내요!' : h < 22 ? '오늘 하루 수고했어요!' : '푹 자요, 내일 봐요!';
-        const lines = [say, ...tips.filter(x => x && x.length <= 30).map(x => `${x}.`.replace(/\.\.$/, '.')), hi];
+        const day = state.view.days[li.outfit.day], name = nameLine(look, day.date, li.outfit.next), range = rangeLine(day, bucket);
+        const lines = [say, name, range, ...tips.filter(x => x && x.length <= 30 && !x.startsWith('일교차')).map(x => `${x}.`.replace(/\.\.$/, '.')), hi].filter(Boolean);
+        // 옷만 갈아입었을 땐 하던 말을 그대로. 옷 이름이나 꾹 안내를 말하던 중이면 새 옷 이름으로
+        const key = lines.filter(x => x !== name).join('|') + bucket, was = buddyLines[buddyIdx];
         if (Closet.hint()) lines.splice(1, 0, '꾹 누르면 다른 옷도 있어요');
-        const key = lines.join('|') + bucket;      // 옷만 갈아입었을 땐 하던 말을 그대로
-        if (key !== buddyKey) { buddyKey = key; buddyLines = lines; setBuddyLine(0, false); }
+        buddyLines = lines;
+        if (key !== buddyKey) { buddyKey = key; setBuddyLine(0, false); }
+        else if (lines.includes(was)) buddyIdx = lines.indexOf(was);
+        else setBuddyLine(lines.indexOf(name), false);
         layoutBuddy();
       }
       // 저절로 다음 마디 (요약 화면이 보이고 캐릭터 모습일 때만)
@@ -3649,7 +3789,7 @@
         const old = v.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS;
         els.moodStamp.textContent = old ? `${stamp} 기준` : `${stamp} 갱신`;
         els.moodStamp.classList.toggle('stale', !!old);
-        renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin);
+        renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin, isCold(cur.temp, cur.app));
         renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
       }
 
@@ -5409,7 +5549,7 @@
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
         hopBuddy();
-        Blink.now();
+        if (!Smile.show()) Blink.now();
         setBuddyLine(buddyIdx + 1, true);
       });
       // 꾹(450ms) 누르면 다음 코디로. 10px 넘게 움직이면 취소(화면 밀기가 이김), 갈아입은 뒤의 탭은 무시. 갈아입을 옷이 없으면 아무 일도 없음
@@ -5655,7 +5795,7 @@
           if (cur === LAST) Radar.enter(); else if (prev === LAST) Radar.leave();
           particleEngine.setPaused(cur === LAST || document.hidden);
           particleEngine.useMood(cur === 0);
-          Tilt.sync(); Blink.sync();
+          Tilt.sync(); syncFace();
         }
 
         // ---- 손가락을 따라 움직이는 넘기기 ----
@@ -6132,7 +6272,7 @@
         state.settings.motionMode = b.dataset.val;
         saveAppState(); syncSettingsUI(); applyTheme();
         if (state.view) { renderKPI(false); renderCharts(false); }
-        fitBriefing(); Blink.sync(); Tilt.sync(); renderMood(true);
+        fitBriefing(); syncFace(); Tilt.sync(); renderMood(true);
         if (b.dataset.val === 'rich') Tilt.ask(true);
       });
       els.themeSegGroup.addEventListener('click', (e) => {
@@ -6268,7 +6408,7 @@
         state.settings = { ...DEFAULT_SETTINGS };
         state.selOffset = 0; state.prevTempGeom = null; state.prevHumGeom = null; state.scrubberX = null;
         saveAppState(); syncSettingsUI(); rebuildView(); renderAll(false); renderMood(true);
-        Blink.sync(); Tilt.sync(); particleEngine.useMood(Pager.cur === 0);
+        syncFace(); Tilt.sync(); particleEngine.useMood(Pager.cur === 0);
         if (!state.view || state.view.short) loadActiveCity(true, false);
         showToast('설정을 기본값으로 되돌렸습니다');
       });
@@ -6324,7 +6464,7 @@
         const onSys = () => { if (state.settings.themeMode === 'system') refreshTheme(); };
         if (mq.addEventListener) mq.addEventListener('change', onSys); else if (mq.addListener) mq.addListener(onSys);
       }
-      document.addEventListener('visibilitychange', () => { Blink.sync(); if (!document.hidden) { tick(); checkVersion(); autoLocate(); } });
+      document.addEventListener('visibilitychange', () => { syncFace(); if (!document.hidden) { tick(); checkVersion(); autoLocate(); } });
       window.addEventListener('online', () => {
         checkVersion();
         if (buddyImgFail.size || els.buddyFig.dataset.kind === 'svg') { buddyImgFail.clear(); buddyId = ''; }      // 끊긴 동안 못 받은 캐릭터 그림을 다시 받음
