@@ -1,9 +1,9 @@
 // 날씨 추이 Pro - 앱 화면(HTML·아이콘)과 글꼴만 캐시. 날씨 데이터는 앱이 localStorage 로 관리.
-const CACHE = 'wx-pro-shell-v3.62';
+const CACHE = 'wx-pro-shell-v3.63';
 const FONT_CACHE = 'wx-pro-fonts-v1';            // 앱 버전이 올라가도 지우지 않음
 const CHAR_CACHE = 'wx-pro-chars-v1';            // 캐릭터 그림: 실제로 본 것만 저장, 버전이 올라가도 유지
 const CHAR_FILES = new Set(["coat-1.c8eb8ac8.webp", "coat-1.eye.dee95a18.webp", "coat-2.cc3ea90e.webp", "coat-2.eye.8f6cd2b1.webp", "coat-3.0d68069f.webp", "coat-3.eye.d66ce9eb.webp", "coat-4.eedf2328.webp", "coat-4.eye.89933f56.webp", "coat-5.caa93037.webp", "coat-5.eye.0fc2c51a.webp", "coat-6.eye.e534160b.webp", "coat-6.fccbb5e9.webp", "coat-7.63af36ea.webp", "coat-7.eye.603b6ba9.webp", "jacket-1.63f0dc20.webp", "jacket-1.eye.ce2dba85.webp", "jacket-2.3107b57f.webp", "jacket-2.eye.3a4a7019.webp", "jacket-3.ad7a02b8.webp", "jacket-3.eye.635ca9fd.webp", "long-1.410ac6e7.webp", "long-1.eye.b42f286e.webp", "long-2.07deb379.webp", "long-2.eye.7c20a6fc.webp", "long-3.7ec675e3.webp", "long-3.eye.0d6bb20c.webp", "long-4.3978a1c9.webp", "long-4.eye.dae764cc.webp", "long-5.3d600437.webp", "long-5.eye.24b961dc.webp", "long-6.c08944b0.webp", "long-6.eye.747355c4.webp", "puffer-1.6c61dddb.webp", "puffer-1.eye.ba398dd2.webp", "puffer-2.298b7aaf.webp", "puffer-2.eye.82d0738c.webp", "puffer-3.997fb4d6.webp", "puffer-3.eye.65d57529.webp", "puffer-4.23803396.webp", "puffer-4.eye.2fdc386c.webp", "puffer-5.7d88f964.webp", "puffer-5.eye.8f22b41c.webp", "puffer-6.eye.8d690c16.webp", "puffer-6.fa014c46.webp", "sleeve-1.ba57b85f.webp", "sleeve-1.eye.7ae33b41.webp", "sleeve-2.a5851902.webp", "sleeve-2.eye.23751288.webp", "sleeve-3.eye.cfa7cfd1.webp", "sleeve-3.f1b7f18e.webp", "sleeve-4.ed627132.webp", "sleeve-4.eye.d13bc2ac.webp", "tee-1.e55f6c54.webp", "tee-1.eye.ac4a461f.webp", "tee-2.ce77edb1.webp", "tee-2.eye.701aa5bf.webp", "tee-3.0a5fb840.webp", "tee-3.eye.431b1dad.webp"]);      // 이번 판에서 쓰는 그림
-const FONT_URL = './fonts/pretendard-subset.fc02d8d5.woff2';
+const FONT_URL = './fonts/pretendard-subset.2436d413.woff2';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(Promise.all([

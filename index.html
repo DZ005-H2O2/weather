@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.fc02d8d5.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.2436d413.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.fc02d8d5.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.2436d413.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -341,7 +341,7 @@
     .buddy-breath i:nth-child(2) { --px: -70%; --py: 48%; --ps: 0.95; animation-delay: 0.18s; }
     .buddy-breath i:nth-child(3) { --px: -128%; --py: -12%; --ps: 1.5; animation-delay: 0.38s; }
     @keyframes buddyPuff { 0% { opacity: 0; transform: scale(0.16); } 18% { opacity: 0.9; } 55% { opacity: 0.6; } 100% { opacity: 0; transform: translate(var(--px), var(--py)) scale(var(--ps)); } }
-    /* 꾹 눌러 갈아입을 때 발치에 잠깐 */
+    /* 옷을 고른 뒤 발치에 잠깐 */
     .buddy-cap { position: absolute; right: var(--cap-mid, 25%); bottom: var(--cap-bot, 32%); padding: 5px 12px; border-radius: 999px; background: var(--mood-glass); border: 1px solid var(--mood-glass-line);
       -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--text-1); font-size: 12px; font-weight: 700; white-space: nowrap; z-index: 2; opacity: 0; transform: translate(50%, 5px); transition: opacity 0.22s ease, transform 0.22s ease; }
     .buddy-cap.on { opacity: 1; transform: translate(50%, 0); }
@@ -823,6 +823,44 @@
     .sheet-section { display: flex; flex-direction: column; gap: 7px; }
     .sheet-sec-title { font-size: 11.5px; font-weight: 600; color: var(--text-3); }
 
+    /* 옷장 시트: 요약 화면 카드와 같은 반투명 유리. 위로 캐릭터 얼굴이 보이게 절반 남짓만.
+       배경을 투명도로 나타내면 그동안 유리 흐림이 빠졌다가 뒤늦게 켜지므로 어둡기(색)만 바꿈 */
+    #closetBackdrop { opacity: 1; visibility: hidden; background: rgba(4, 7, 15, 0); transition: background 0.22s ease, visibility 0s 0.3s; }
+    #closetBackdrop.open { visibility: visible; background: rgba(4, 7, 15, 0.22); transition: background 0.22s ease, visibility 0s; }
+    .closet-sheet { --cl-tile: rgba(206, 216, 255, 0.2); --cl-tile2: rgba(206, 216, 255, 0.08); max-height: min(542px, 84%); gap: 8px; background: color-mix(in srgb, var(--sheet) 34%, var(--mood-glass)); border-top: 1px solid var(--mood-glass-line);
+      -webkit-backdrop-filter: blur(22px) saturate(1.25); backdrop-filter: blur(22px) saturate(1.25); box-shadow: 0 -10px 34px rgba(0, 0, 0, 0.22); }
+    [data-theme="day"] .closet-sheet { --cl-tile: rgba(255, 255, 255, 0.78); --cl-tile2: rgba(224, 233, 248, 0.62); }
+    #closetBackdrop[data-tab="all"] .closet-sheet { height: min(542px, 84%); }
+    .closet-sheet .sheet-body { gap: 8px; position: relative; padding: 0 2px 2px; scrollbar-width: none; }
+    .closet-sheet .sheet-body::-webkit-scrollbar { display: none; }
+    .closet-sheet .seg-group { flex-shrink: 0; }
+    .closet-sheet .seg-btn { color: var(--text-2); }
+    .closet-sheet .seg-btn.active { color: var(--text-1); }
+    .cl-jump { display: flex; gap: 5px; flex-shrink: 0; }
+    .cl-jump[hidden], .cl-back[hidden] { display: none; }
+    .cl-jump button { flex: 1; border: 1px solid transparent; background: transparent; color: var(--text-2); border-radius: var(--r-pill); padding: 6px 0; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .cl-jump button.on { background: var(--surface-3); color: var(--text-1); }
+    .cl-back { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-shrink: 0; border: 1px solid var(--mood-glass-line); background: var(--cl-tile); color: var(--text-2); border-radius: 13px; padding: 9px 12px; font-size: 12px; font-weight: 500; text-align: left; cursor: pointer; }
+    .cl-back span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cl-back b { flex-shrink: 0; color: var(--text-1); font-weight: 700; }
+    .cl-sec { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; padding: 2px 2px 7px; font-size: 13.5px; color: var(--text-1); }
+    .cl-sec span { font-size: 11.5px; color: var(--text-2); }
+    .closet-sheet section + section { margin-top: 8px; }
+    .cl-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px 8px; }
+    .cl-card { display: flex; flex-direction: column; gap: 5px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--text-1); text-align: center; cursor: pointer; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+    .cl-pic { position: relative; display: block; width: 100%; aspect-ratio: 4 / 5; border-radius: 15px; overflow: hidden; background: linear-gradient(var(--cl-tile), var(--cl-tile2)); border: 1px solid var(--mood-glass-line); transition: transform 0.15s ease; }
+    .cl-card:active .cl-pic { transform: scale(0.965); }
+    .cl-card.on .cl-pic { border-color: transparent; box-shadow: 0 0 0 2px var(--min); }
+    .cl-pic img { position: absolute; left: 50%; top: 5%; width: auto; max-width: none; transform-origin: 0 0; }
+    .cl-svg { position: absolute; inset: 12% 8% auto; } .cl-svg svg { display: block; width: 100%; height: auto; }
+    .cl-badge { position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); padding: 3px 8px; border-radius: 999px; font-size: 10.5px; font-weight: 700; line-height: 1.2; white-space: nowrap; background: rgba(18, 24, 46, 0.74); color: #fff; }      /* 얼굴을 가리지 않게 아래쪽 */
+    .cl-badge.auto { background: var(--sun); color: #2a1c05; }
+    .cl-on { position: absolute; right: 6px; top: 6px; width: 20px; height: 20px; border-radius: 50%; display: none; align-items: center; justify-content: center; background: var(--min); color: #0c1222; }
+    .cl-card.on .cl-on { display: flex; } .cl-on .ico { width: 13px; height: 13px; stroke-width: 3; }
+    [data-theme="day"] .cl-on { color: #fff; }
+    .cl-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 11.5px; font-weight: 600; line-height: 1.3; word-break: keep-all; text-wrap: balance; }
+    .cl-card:not(.on) .cl-name { color: var(--text-2); }
+
     .search-row { display: flex; gap: 6px; margin: 0; }
     .search-input::-webkit-search-cancel-button { -webkit-appearance: none; }
     .search-input {
@@ -1086,7 +1124,7 @@
     .app-shell.no-data .chart-card { pointer-events: none; }
 
     @media (prefers-reduced-motion: reduce) {
-      .bottom-sheet, .sheet-backdrop, .ptr-indicator { transition: none !important; }
+      .bottom-sheet, .sheet-backdrop, .ptr-indicator, .cl-pic { transition: none !important; }
     }
     @media (max-height: 700px) {
       .chart-card.ratio-60 .temp-panel { flex: 5.3 1 0; }
@@ -1443,6 +1481,24 @@
       </div>
     </div>
 
+    <!-- 옷장 시트 (캐릭터를 꾹 누르면) -->
+    <div class="sheet-backdrop" id="closetBackdrop" aria-hidden="true" inert>
+      <div class="bottom-sheet closet-sheet" role="dialog" aria-label="오늘의 옷장">
+        <div class="sheet-grab"><div class="sheet-handle"></div></div>
+        <div class="sheet-header">
+          <span class="sheet-title">오늘의 옷장</span>
+          <button class="icon-btn" id="closeClosetBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+        <button class="cl-back" id="closetBack" type="button" hidden></button>
+        <div class="seg-group" id="closetTabs" role="tablist">
+          <button class="seg-btn" data-tab="today" type="button" role="tab">오늘 옷장</button>
+          <button class="seg-btn" data-tab="all" type="button" role="tab">전체</button>
+        </div>
+        <div class="cl-jump" id="closetJump" hidden></div>
+        <div class="sheet-body" id="closetBody"></div>
+      </div>
+    </div>
+
     <!-- 설정 시트 -->
     <div class="sheet-backdrop" id="settingsBackdrop" aria-hidden="true" inert>
       <div class="bottom-sheet" role="dialog" aria-label="설정">
@@ -1599,7 +1655,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.62';
+      const APP_VERSION = 'v3.63';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -3405,37 +3461,47 @@
         return fit[(M.nth + (n > 2 && M.per % n === 0 ? M.week : 0)) % n];      // 벌 수가 한 주 날수와 맞아떨어지면 요일마다 옷이 굳으므로 주마다 한 칸 더
       }
 
-      /** 오늘의 옷장: 추천 코디 + 꾹 눌러 갈아입을 후보. 직접 고른 옷은 기준일·구간·추천이 그대로일 때만 유효 (다음 날이나 날씨가 바뀌면 저절로 추천으로) */
+      /** 오늘의 옷장: 추천 코디 + 그 구간의 모든 코디. 직접 고른 옷(pick)은 기준일·구간·추천이 그대로일 때만 유효 (다음 날이나 날씨가 바뀌면 저절로 추천으로).
+       *  다른 구간 옷은 입어보기(trial): 저장하지 않아 새로 열면 오늘 옷으로 돌아옴 */
       const Closet = (() => {
         const PICK_KEY = 'kr_weather_buddy_pick', HINT_KEY = 'kr_weather_buddy_hint';
         const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
         const write = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* ignore */ } };
-        const SIG = Object.keys(CHARS.looks).join();      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
-        let key = '', list = [], cur = '', next = false, iso = '', pick = read(PICK_KEY);      // pick 은 저장이 막힌 브라우저에서도 켜 둔 동안은 남음
+        const IDS = Object.keys(CHARS.looks), SIG = `옷장|${IDS.join()}`;      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
+        let key = '', list = [], cur = '', auto = '', bucket = '', next = false, iso = '', fixed = false, trial = null, pick = read(PICK_KEY);      // pick 은 저장이 막힌 브라우저에서도 켜 둔 동안은 남음
+        const when = () => `${next ? '내일' : '오늘'} 추천`;
         return {
-          get cur() { return cur; },
-          get many() { return list.length > 1; },
+          get key() { return key; }, get cur() { return cur; }, get auto() { return auto; }, get bucket() { return bucket; }, get next() { return next; },
+          /** 추천 → 일상 → 날씨 전용 순서 */
           get list() { return list; },
+          get trying() { return !!trial; },
+          /** 옷장을 열 수 있는지 (미리보기로 코디를 못 박았거나 그림이 한 벌뿐이면 아님) */
+          get many() { return !fixed && IDS.length > 1; },
+          get when() { return when(); },
           /** 입을 옷을 정해 ID 를 돌려줌. exact = 미리보기로 못 박은 코디 */
           open(o) {
-            iso = o.iso; next = o.next;
-            const auto = o.exact || autoLook(o.bucket, o.wx, iso);
-            key = `${iso}|${o.bucket}|${auto}`;      // 고른 뒤에 비·눈·먼지로 추천이 바뀌면 새 추천으로. 비 오는 걸 알고 고른 옷은 추천이 그대로라 유지
-            list = o.exact ? [auto] : [auto, ...Object.keys(CHARS.looks).filter(id => { const L = CHARS.looks[id]; return id !== auto && L.bucket === o.bucket && !L.only; })];
-            cur = pick.key === key && list.includes(pick.id) ? pick.id : auto;
+            iso = o.iso; next = o.next; bucket = o.bucket; fixed = !!o.exact;
+            auto = o.exact || autoLook(bucket, o.wx, iso);
+            key = `${iso}|${bucket}|${auto}`;      // 고른 뒤에 비·눈·먼지로 추천이 바뀌면 새 추천으로. 비 오는 걸 알고 고른 옷은 추천이 그대로라 유지
+            const rest = IDS.filter(id => id !== auto && CHARS.looks[id].bucket === bucket);
+            list = fixed ? [auto] : [auto, ...rest.filter(id => !CHARS.looks[id].only), ...rest.filter(id => CHARS.looks[id].only)];
+            if (trial && (fixed || trial.key !== key)) trial = null;
+            cur = trial ? trial.id : pick.key === key && list.includes(pick.id) ? pick.id : auto;
             return cur;
           },
-          /** 다음 코디로. 추천으로 돌아오면 직접 고른 기록을 지움. 돌려주는 값 = 발치에 잠깐 띄울 글 */
-          turn() {
-            const i = (list.indexOf(cur) + 1) % list.length;
-            cur = list[i];
-            pick = i ? { key, id: cur } : {}; write(PICK_KEY, i ? pick : null);
-            write(HINT_KEY, { sig: SIG, used: true });
-            return `${CHARS.looks[cur].name} · ${i ? `${i + 1}/${list.length}` : `${next ? '내일' : '오늘'} 추천`}`;
+          /** 고른 옷을 입음. 추천을 고르면 직접 고른 기록을 지우고, 다른 구간 옷은 기록하지 않고 입어보기만. 돌려주는 값 = 발치에 잠깐 띄울 글 */
+          wear(id) {
+            const own = list.includes(id);
+            trial = own ? null : { key, id };
+            if (own) { pick = id === auto ? {} : { key, id }; write(PICK_KEY, id === auto ? null : pick); }
+            cur = id;
+            return `${CHARS.looks[id].name}${id === auto ? ` · ${when()}` : own ? '' : ' 입어보기'}`;
           },
-          /** 꾹 누르기 안내를 보여 줄지: 갈아입을 옷이 있고, 아직 안 써 봤고, 처음 사흘 동안만 */
+          /** 옷장을 한 번 열어 봤으면 안내는 그만 */
+          opened() { write(HINT_KEY, { sig: SIG, used: true }); },
+          /** 꾹 누르기 안내를 보여 줄지: 아직 안 열어 봤고, 처음 사흘 동안만 */
           hint() {
-            if (list.length < 2) return false;
+            if (fixed || IDS.length < 2) return false;
             let h = read(HINT_KEY);
             if (h.sig !== SIG) h = { sig: SIG, days: [] };
             if (h.used) return false;
@@ -3447,7 +3513,7 @@
         };
       })();
 
-      /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘 갈아입을 옷 전부와 내일 추천 한 벌. 꾹이 바로 반응하고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함) */
+      /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘 추천·일상 코디와 내일 추천 한 벌. 옷장이 바로 차고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함) */
       const Stock = (() => {
         const got = new Set(); let ids = [], busy = false;
         const files = () => ids.flatMap(id => ['img', 'blink', 'smile', ...(buddyMask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })).filter(f => f && !got.has(f));
@@ -3619,13 +3685,15 @@
         if (state.settings.motionMode === 'off') return;
         els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
       }
-      /** 꾹 누르기: 다음 코디로 갈아입고 발치에 1.8초 안내 */
-      function turnLook() {
-        els.buddyCap.textContent = Closet.turn();
+      /** 옷장에서 고른 옷으로 갈아입고 발치에 2초 안내 */
+      function wearLook(id) {
+        els.buddyCap.textContent = Closet.wear(id);
         placeCap(); els.buddyCap.classList.add('on');
-        hopNext = !prefersReducedMotion;      // 새 옷이 올라오는 순간 폴짝
-        clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 1800);
+        const same = id === buddyId && buddyArt();      // 이미 입고 있는 옷이면 그 자리에서 폴짝만
+        hopNext = !same && !prefersReducedMotion;      // 새 옷이 올라오는 순간 폴짝
+        clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 2000);
         renderMood(true);
+        if (same && !prefersReducedMotion) hopBuddy();
       }
       /** 캐릭터를 오른쪽 아래, 발이 카드 윗선 뒤로 살짝 들어가게. 말풍선은 캐릭터 얼굴·어깨 왼쪽 */
       const SVG_GEO = { w: 1, h: 1, head: 0.04, body: [0.18, 0.9], say: { x: 0.12, y: 0.3 } };
@@ -3688,6 +3756,7 @@
       /** 오늘 입은 코디 이름을 살린 한 줄 (이름 끝 받침에 따라 달라지는 조사는 쓰지 않음) */
       function nameLine(id, iso, next) {
         const L = CHARS.looks[id];
+        if (Closet.trying) return `지금은 ${L.name} 입어보는 중`;
         if (next) return `내일은 ${L.name} 어때요?`;
         return L.only ? `${L.name}, 든든하죠?` : dayNo(iso) % 2 ? `오늘은 ${L.name} 입었어요` : `${L.name}, 어때요?`;
       }
@@ -3709,7 +3778,7 @@
         const look = Closet.open({ exact, bucket, wx, iso: state.view.days[li.outfit.day].date, next: li.outfit.next });
         // 내일 추천 (저녁 6시 뒤에는 오늘 목록이 이미 내일 기준)
         const tm = !demo.length && !li.outfit.next && state.view.days[state.view.todayIdx + 1] ? lifeIndex(state.view.todayIdx + 1) : null;
-        Stock.plan([...Closet.list, ...(tm ? [autoLook(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date)] : [])]);
+        Stock.plan([...Closet.list.filter(id => id === Closet.auto || !CHARS.looks[id].only), ...(tm ? [autoLook(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date)] : [])]);
         showBuddy(look, wx.includes('rain'), aqiBad);
         // 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만
         const wear = `${li.outfit.label} 입어요`;
@@ -3727,12 +3796,12 @@
         const lines = [say, name, range, ...tips.filter(x => x && x.length <= 30 && !x.startsWith('일교차')).map(x => `${x}.`.replace(/\.\.$/, '.')), hi].filter(Boolean);
         // 옷만 갈아입었을 땐 하던 말을 그대로. 옷 이름이나 꾹 안내를 말하던 중이면 새 옷 이름으로
         const key = lines.filter(x => x !== name).join('|') + bucket, was = buddyLines[buddyIdx];
-        if (Closet.hint()) lines.splice(1, 0, '꾹 누르면 다른 옷도 있어요');
+        if (Closet.hint()) lines.splice(1, 0, '꾹 누르면 옷장을 열 수 있어요');
         buddyLines = lines;
         if (key !== buddyKey) { buddyKey = key; setBuddyLine(0, false); }
         else if (lines.includes(was)) buddyIdx = lines.indexOf(was);
         else setBuddyLine(lines.indexOf(name), false);
-        layoutBuddy();
+        layoutBuddy(); ClosetSheet.sync();
       }
       // 저절로 다음 마디 (요약 화면이 보이고 캐릭터 모습일 때만)
       setInterval(() => {
@@ -5245,7 +5314,7 @@
       });
 
       // ---- 시트 ----
-      const allBackdrops = [els.cityBackdrop, els.settingsBackdrop, $('skyBackdrop')];
+      const allBackdrops = [els.cityBackdrop, els.settingsBackdrop, $('skyBackdrop'), $('closetBackdrop')];
       function hideSheet(b) {
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
@@ -5546,18 +5615,95 @@
       })();
       els.skyWidget.addEventListener('click', (e) => { e.stopPropagation(); triggerHaptic(6); SkySheet.open(); });
       els.moodSun.addEventListener('click', () => { triggerHaptic(6); SkySheet.open(); });
+      // ---- 옷장 시트: 캐릭터를 꾹 누르면. 탭 1 = 오늘(저녁엔 내일) 기온 구간, 탭 2 = 사계절 전체(다른 구간은 입어보기) ----
+      const ClosetSheet = (() => {
+        const bd = $('closetBackdrop'), body = $('closetBody'), tabs = $('closetTabs'), jump = $('closetJump'), back = $('closetBack');
+        const NAMES = { long: '한파', puffer: '패딩', coat: '코트', jacket: '자켓', sleeve: '긴팔', tee: '반팔' };
+        const IDS = Object.keys(CHARS.looks), of = (b) => IDS.filter(id => CHARS.looks[id].bucket === b);
+        let tab = 'today', shown = '', picked = false, touched = false;
+        const ZOOM = 162;      // 사진 칸 높이를 100 으로 봤을 때 기준 코디(840px)의 키. 머리부터 무릎 위까지
+        const badge = (id) => {
+          const L = CHARS.looks[id], w = L.wx;
+          if (id === Closet.auto) return ['auto', Closet.when];
+          if (!L.only) return null;
+          return ['wx', w.includes('dust') ? '미세먼지' : w.includes('snow') ? '비·눈' : w.includes('rain') ? '비' : '바람'];
+        };
+        function card(id) {
+          const L = CHARS.looks[id], b = badge(id), on = id === Closet.cur;
+          // 사람 크기가 모두 같은 그림이라 같은 배율로 놓으면 얼굴 높이가 나란함. 우산 컷은 우산 끝이 위에 오고 사람은 그만큼 내려감
+          const mid = L.h > CHARS.std * 1.1 ? 50 : (L.body[0] + L.body[1]) * 50;
+          return `<button type="button" class="cl-card${on ? ' on' : ''}" data-id="${id}" aria-pressed="${on}"><span class="cl-pic"><img loading="lazy" decoding="async" draggable="false" alt="" width="${L.w}" height="${L.h}" style="height:${(L.h / CHARS.std * ZOOM).toFixed(1)}%;transform:translateX(-${mid.toFixed(1)}%)" src="${CHAR_DIR}${L.img}">`
+            + `${b ? `<span class="cl-badge ${b[0]}">${b[1]}</span>` : ''}<span class="cl-on"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span><span class="cl-name">${esc(L.name)}</span></button>`;
+        }
+        const grid = (ids) => `<div class="cl-grid">${ids.map(card).join('')}</div>`;
+        const head = (b, n, sub) => `<div class="cl-sec"><b>${NAMES[b] || b} · ${n}벌</b><span>${sub}</span></div>`;
+        /** '체감 0~5°' 처럼 그 구간이 나오는 기온 */
+        function range(b) {
+          const i = CHARS.buckets.findIndex(([x]) => x === b), hi = CHARS.buckets[i][1], lo = i ? CHARS.buckets[i - 1][1] : null;
+          return lo == null ? `체감 ${hi}° 이하` : hi == null ? `체감 ${lo}° 넘을 때` : `체감 ${lo}~${hi}°`;
+        }
+        function render(keep = false) {
+          const y = keep ? body.scrollTop : 0;
+          shown = `${Closet.key}|${Closet.cur}`;
+          tabs.querySelectorAll('[data-tab]').forEach(t => { const on = t.dataset.tab === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
+          bd.dataset.tab = tab; jump.hidden = tab !== 'all';
+          back.hidden = !Closet.trying;
+          if (Closet.trying) back.innerHTML = `<span>${esc(CHARS.looks[Closet.cur].name)} 입어보는 중</span><b>${Closet.when}으로 돌아가기</b>`;
+          body.innerHTML = tab === 'today' ? head(Closet.bucket, Closet.list.length, `${Closet.next ? '내일' : '오늘'} 출근길 ${range(Closet.bucket)}`) + grid(Closet.list)
+            : CHARS.buckets.map(([b]) => `<section data-b="${b}">${head(b, of(b).length, range(b))}${grid(of(b))}</section>`).join('');
+          body.scrollTop = y; mark();
+        }
+        /** 전체 탭: 지금 보고 있는 구간을 위 단추에 표시 */
+        function mark() {
+          if (tab !== 'all') return;
+          const secs = [...body.querySelectorAll('section')], end = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
+          const now = end ? secs[secs.length - 1] : secs.filter(s => s.offsetTop <= body.scrollTop + 40).pop() || secs[0];
+          jump.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.b === now.dataset.b));
+        }
+        function choose(id) {
+          triggerHaptic(10); picked = true;      // 내려가는 동안 목록을 다시 그리지 않고 고른 칸만 표시
+          body.querySelectorAll('.cl-card').forEach(c => c.classList.toggle('on', c.dataset.id === id));
+          closeSheet(bd); wearLook(id);
+        }
+        tabs.querySelector('[data-tab="all"]').textContent = `전체 ${IDS.length}벌`;
+        jump.innerHTML = CHARS.buckets.map(([b]) => `<button type="button" data-b="${b}">${NAMES[b] || b}</button>`).join('');
+        // 꾹 누르던 손가락을 떼면 그 밑으로 올라온 카드가 눌린 것으로 치는 브라우저가 있음 → 시트 안에서 새로 누른 것만 받음 (detail 0 = 키보드)
+        bd.addEventListener('pointerdown', () => { touched = true; }, true);
+        bd.addEventListener('click', (e) => { if (!touched && e.detail) { e.preventDefault(); e.stopPropagation(); } }, true);
+        tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t && t.dataset.tab !== tab) { tab = t.dataset.tab; triggerHaptic(6); render(); } });
+        jump.addEventListener('click', (e) => {
+          const b = e.target.closest('[data-b]'), s = b && body.querySelector(`section[data-b="${b.dataset.b}"]`);
+          if (s) body.scrollTo({ top: s.offsetTop, behavior: state.settings.motionMode === 'off' || prefersReducedMotion ? 'auto' : 'smooth' });
+        });
+        body.addEventListener('scroll', mark, { passive: true });
+        body.addEventListener('click', (e) => { const c = e.target.closest('.cl-card'); if (c) choose(c.dataset.id); });
+        // 끊긴 망에서 못 받은 사진은 그 구간의 SVG 캐릭터로 (error 는 위로 올라오지 않아 capture 로 받음)
+        body.addEventListener('error', (e) => { const c = e.target.closest && e.target.closest('.cl-card'); if (c && e.target.tagName === 'IMG') e.target.outerHTML = `<i class="cl-svg">${buddySvg(CHARS.looks[c.dataset.id].bucket, false, false)}</i>`; }, true);
+        body.addEventListener('contextmenu', (e) => e.preventDefault());      // 사진을 길게 눌러도 그림 저장 메뉴가 뜨지 않게
+        back.addEventListener('click', () => choose(Closet.auto));
+        $('closeClosetBtn').addEventListener('click', () => closeSheet(bd));
+        return {
+          open() {
+            tab = 'today'; picked = touched = false; render(); openSheet(bd);
+            const told = !Closet.hint(); Closet.opened();
+            if (!told) renderMood(true);      // 열어 봤으니 '꾹 누르면…' 안내는 바로 거둠
+          },
+          /** 열어 둔 사이 추천·날짜가 바뀌면 목록도 새로 (고르는 중에 18시가 넘거나 새 예보를 받은 때) */
+          sync() { if (!picked && bd.classList.contains('open') && shown !== `${Closet.key}|${Closet.cur}`) render(true); }
+        };
+      })();
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
         hopBuddy();
         if (!Smile.show()) Blink.now();
         setBuddyLine(buddyIdx + 1, true);
       });
-      // 꾹(450ms) 누르면 다음 코디로. 10px 넘게 움직이면 취소(화면 밀기가 이김), 갈아입은 뒤의 탭은 무시. 갈아입을 옷이 없으면 아무 일도 없음
+      // 꾹(450ms) 누르면 옷장. 10px 넘게 움직이면 취소(화면 밀기가 이김), 연 뒤의 탭은 무시
       (() => {
         const fig = els.buddyFig;
         let timer = null, sx = 0, sy = 0, held = false;
         const cancel = () => { clearTimeout(timer); timer = null; fig.classList.remove('press'); };
-        const fire = () => { cancel(); held = true; triggerHaptic(14); turnLook(); };
+        const fire = () => { cancel(); held = true; triggerHaptic(14); ClosetSheet.open(); };
         fig.addEventListener('pointerdown', (e) => {
           cancel(); held = false;
           if (!e.isPrimary || e.button || !Closet.many) return;
@@ -5569,7 +5715,7 @@
         const release = () => { cancel(); if (held) { held = false; suppressClickUntil = Date.now() + 400; } };
         window.addEventListener('pointerup', release);
         window.addEventListener('pointercancel', release);
-        // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 갈아입음
+        // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 옷장을 엶
         fig.addEventListener('contextmenu', (e) => { e.preventDefault(); if (timer) fire(); });
       })();
       els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') els.buddyFig.classList.remove('hop'); });
