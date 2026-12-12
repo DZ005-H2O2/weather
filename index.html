@@ -1674,7 +1674,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.70';
+      const APP_VERSION = 'v3.71';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2450,12 +2450,13 @@
               c.drawImage(leafSprite(curType, p.n % LEAF[curType].length), -s / 2, -s / 2, s, s); c.restore();
               continue;
             }
-            const c = useFront && p.front && p.x > front.x && p.x < front.x + front.w && p.y > front.y && p.y < front.y + front.h ? fctx : back;
+            // 앞·뒤 층은 옮긴 뒤의 자리로 고름 (먼저 고르면 프레임이 느릴 때 한 걸음이 100px 까지 커져 캐릭터 둘레를 벗어난 빗줄기가 앞층에 그려짐)
+            const layer = () => useFront && p.front && p.x > front.x && p.x < front.x + front.w && p.y > front.y && p.y < front.y + front.h ? fctx : back;
             if (curType === 'snow') {
               p.phase += 0.025 * k; p.x += (Math.sin(p.phase) * 0.6 + wf * 0.3 * gk) * k; p.y += 0.9 * p.speed * k;
               if (p.y > H + 6) { p.y = -6; p.x = Math.random() * W; }
               if (p.x > W + 6) p.x = -4; else if (p.x < -8) p.x = W + 4;
-              const sr = c === back ? p.r : p.r * 1.35;      // 앞쪽 눈송이는 조금 크게
+              const c = layer(), sr = c === back ? p.r : p.r * 1.35;      // 앞쪽 눈송이는 조금 크게
               c.fillStyle = isDay ? `rgba(120,135,165,${(p.alpha * 0.7).toFixed(2)})` : `rgba(240,245,252,${(p.alpha * 0.85).toFixed(2)})`;
               c.beginPath(); c.arc(p.x, p.y, sr, 0, Math.PI * 2); c.fill();
             } else {
@@ -2463,6 +2464,7 @@
               p.x += vx * k; p.y += vy * k;
               if (p.y > H + 14) { p.y = -14; p.x = Math.random() * W; }
               if (p.x > W + 20) p.x = -10; else if (p.x < -24) p.x = W + 10;
+              const c = layer();
               // 밝은 배경(낮)에는 짙은 남회색, 어두운 배경에는 밝은 하늘색 → 비 오는 회색 하늘에서도 보이게
               c.strokeStyle = isDay ? `rgba(44,60,92,${(0.18 + p.alpha * 0.75).toFixed(2)})` : `rgba(200,215,255,${(0.2 + p.alpha * 0.85).toFixed(2)})`;
               c.lineWidth = (curRain >= 1.25 ? 1.35 : 1.15) * (c === back ? 1 : 1.2);
@@ -3937,7 +3939,7 @@ void main() {
       /** 추천 코디: 구간 안에서 날씨 전용(wx 앞쪽부터) → 철 코디(season 기간) → 그날 무드 → 아무 일상 코디. 같은 조건이 여럿이면 차례로 돌아가며 */
       function autoLook(bucket, wx, iso) {
         const ids = Object.keys(CHARS.looks).filter(id => CHARS.looks[id].bucket === bucket);
-        for (const k of wx) { const hit = ids.find(id => CHARS.looks[id].wx.includes(k)); if (hit) return hit; }
+        for (const k of wx) { const hit = ids.filter(id => CHARS.looks[id].wx.includes(k)); if (hit.length) return hit[dayNo(iso) % hit.length]; }      // 우산 컷이 두 벌이면 비 오는 날마다 번갈아
         const day = ids.filter(id => !CHARS.looks[id].only), md = iso.slice(5), M = lookMood(iso);
         const own = day.filter(id => { const s = CHARS.looks[id].season; return s && s[0] <= md && md <= s[1]; }), fit = day.filter(id => CHARS.looks[id].mood === M.mood), n = fit.length;
         if (own.length || !n) { const list = own.length ? own : day; return list[dayNo(iso) % list.length]; }
