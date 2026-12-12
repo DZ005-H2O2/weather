@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.d8209325.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.04321e28.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.d8209325.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.04321e28.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -364,6 +364,11 @@
     [data-theme="night"] .buddy-art { filter: brightness(0.74) contrast(1.06) saturate(0.82) drop-shadow(0 0 12px rgba(255, 224, 155, 0.16)); }
     :is([data-theme="sunset"], [data-theme="dawn"]) .buddy-art { filter: brightness(0.9) sepia(0.16) saturate(1.06) drop-shadow(0 0 12px rgba(255, 175, 115, 0.22)); }
     [data-theme="day"]:is([data-wx="rain"], [data-wx="storm"], [data-wx="fog"]) .buddy-art { filter: brightness(0.93) saturate(0.9); }
+    /* 메시 캐릭터(v3.70): WebGL2 가 준비되면 캔버스가 <img>·패치를 덮음. 숨쉬기·톤 보정은 셰이더가 하므로 CSS 는 끔. 컨텍스트를 잃으면 .gl-on 이 빠져 바로 <img> */
+    .buddy-gl { position: absolute; display: none; pointer-events: none; z-index: 2; }
+    .buddy-art.gl-on { animation: buddyFadeIn 0.3s ease backwards; filter: none !important; }
+    .buddy-art.gl-on > img { visibility: hidden; }
+    .buddy-art.gl-on > .buddy-gl { display: block; }
     .buddy-fig .b-body { animation: buddyBob 3.4s ease-in-out infinite; }
     .buddy-fig .b-eye { transform-box: fill-box; transform-origin: center; animation: buddyBlink 4.6s infinite; }
     @keyframes buddyBob { 50% { transform: translateY(-3px); } }
@@ -1669,7 +1674,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.69';
+      const APP_VERSION = 'v3.70';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2246,10 +2251,61 @@
         const ON_MOOD = new Set(['rain', 'snow', 'petal', 'leaf']);      // 요약 화면에서는 풍경 앞에 그리는 입자
         // 캐릭터 앞을 스치는 입자(약 28%)는 캐릭터 위 캔버스에 그림 → 앞뒤 입체감
         const fcv = els.moodCanvasFront, fctx = fcv && fcv.getContext ? fcv.getContext('2d') : null;
-        let front = null, frontOn = false;
+        let front = null, frontOn = false, FW = 380, FH = 760;
+        // 강풍 바람결(v3.70): 메시 캐릭터의 돌풍 신호를 읽어 앞쪽 캔버스에 흰 결을 같은 박자로. 캔버스를 따로 만들지 않음
+        let windSrc = () => null;
+        const Streak = (() => {
+          let seed = 29; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+          const st = [], dots = []; let acc = 0, accD = 0, lastEvt = -9, burstAt = -1;
+          const sst = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+          function spawn(G, kind, g, wn, fast) {
+            const sd = G.dir < 0 ? -1 : 1, band0 = G.top - 10, band1 = G.cardTop - 14, y = band0 + (band1 - band0) * r();
+            const sp = fast ? 1050 + 450 * r() : (160 + 720 * wn * (0.45 + 0.55 * Math.min(g, 2))) * (0.8 + 0.4 * r());
+            const ang = (6 + 7 * r()) * Math.PI / 180, from = (d) => sd > 0 ? G.left - d : G.left + G.w + d;
+            if (kind === 'dot') { dots.push({ x: from(140 + 120 * r()), y, vx: sd * sp * 0.7, vy: sp * 0.7 * Math.tan(ang) * 0.6, ph: 6.28 * r(), rad: 0.8 + 1.4 * r(), age: 0, life: 1.2 + 0.8 * r(), a: 0.45 + 0.35 * r() }); return; }
+            st.push({ x: from(fast ? 120 + 200 * r() : 150 + 220 * r()), y, vx: sd * sp * Math.cos(ang), vy: sp * Math.sin(ang), len: (fast ? 90 : 30) + (fast ? 110 : 100) * Math.min(1.2, wn) * r(),
+              w: fast ? 1.8 + 1.4 * r() : 0.9 + 1.3 * Math.min(1, wn) * r(), a: fast ? 0.6 + 0.3 * r() : 0.08 + 0.5 * Math.min(1, wn) * (0.4 + 0.6 * r()), age: 0, life: fast ? 0.7 : 1.0 + 0.9 * r(), wob: 6.28 * r(), fast });
+          }
+          /** dt 초. G = 돌풍 신호 + 캐릭터 자리(없으면 새 결은 안 생기고 남은 결만 사라짐) */
+          function tick(dt, G) {
+            const wn = G ? Math.min(1.43, G.wind / 14) : 0, g = G ? Math.max(0, G.gust || 0) : 0;
+            if (G && G.wind >= 3) {
+              const I = Math.pow(wn, 1.6) * (0.3 + 0.7 * Math.min(g, 2.2) / 1.4);      // 3m/s 아주 드묾 · 8 보통 · 14 이상 돌풍 따라 0.4~1.6
+              acc += dt * 30 * I * (1 + 0.8 * G.xs); accD += dt * 30 * I * (wn > 0.15 ? 1 : 0);
+              while (acc >= 1) { acc -= 1; if (st.length < 60) spawn(G, 'st', g, wn, false); }
+              while (accD >= 1) { accD -= 1; if (dots.length < 40) spawn(G, 'dot', g, wn, false); }
+              if (G.evt !== lastEvt) { lastEvt = G.evt; if (G.xs > 0) burstAt = G.t + 0.28; }      // 돌풍 0.28초 뒤 한 무리 → +0.5초 전후 몸을 가로지름(머리끝 정점과 같은 때)
+              if (burstAt > 0 && G.t >= burstAt) { burstAt = -1; const m = Math.round(9 + 9 * G.xs); for (let i = 0; i < m; i++) { spawn(G, 'st', g, wn, true); spawn(G, 'dot', g, wn, false); } }
+            } else { acc = accD = 0; burstAt = -1; }
+            const k = 0.55 + 0.45 * Math.min(g, 2.2) / 1.1;      // 이미 나온 결도 지금 돌풍 따라 빨라지고 느려짐
+            for (let i = st.length - 1; i >= 0; i--) { const q = st[i]; q.age += dt; const kk = q.fast ? 1 : k; q.x += q.vx * kk * dt; q.y += (q.vy + 14 * Math.sin(q.age * 5 + q.wob)) * kk * dt; if (q.age > q.life || q.x - q.len > FW + 20 || q.x + q.len < -20) st.splice(i, 1); }
+            for (let i = dots.length - 1; i >= 0; i--) { const q = dots[i]; q.age += dt; q.x += q.vx * k * dt; q.y += (q.vy + 40 * Math.sin(q.age * 7 + q.ph)) * dt; if (q.age > q.life || q.x > FW + 10 || q.x < -10) dots.splice(i, 1); }
+          }
+          let geo = null;
+          function draw(c, G, night) {
+            if (G) geo = G;
+            if (!geo || (!st.length && !dots.length)) return;
+            // 글자 쪽(왼쪽 위)에선 캐릭터 왼쪽 110px 부터 서서히, 얼굴 둘레(키의 9%)에선 30% 로 옅게
+            const L = geo, fr = 0.09 * L.h, m = (px, py) => sst(L.left - 110, L.left + 10, px) * (1 - 0.7 * (1 - sst(fr * 0.55, fr, Math.hypot(px - L.fx, py - L.fy))));
+            c.save(); c.lineCap = 'round';
+            for (const q of st) {
+              const life = Math.sin(Math.PI * Math.min(1, q.age / q.life)), ang = Math.atan2(q.vy, q.vx), dx = Math.cos(ang) * q.len, dy = Math.sin(ang) * q.len;
+              const a = q.a * life * Math.min(m(q.x, q.y), m(q.x - dx * 0.5, q.y - dy * 0.5)); if (a < 0.01) continue;
+              if (!night) { const sh = c.createLinearGradient(q.x - dx, q.y - dy, q.x, q.y); sh.addColorStop(0, 'rgba(50,80,130,0)'); sh.addColorStop(1, `rgba(50,80,130,${(0.22 * a).toFixed(3)})`);
+                c.strokeStyle = sh; c.lineWidth = q.w + 1.6; c.beginPath(); c.moveTo(q.x - dx, q.y - dy + 1); c.lineTo(q.x, q.y + 1); c.stroke(); }
+              const gr = c.createLinearGradient(q.x - dx, q.y - dy, q.x, q.y), al = (night ? 0.8 : 1) * a;
+              gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, `rgba(255,255,255,${(0.75 * al).toFixed(3)})`); gr.addColorStop(1, `rgba(255,255,255,${al.toFixed(3)})`);
+              c.strokeStyle = gr; c.lineWidth = q.w; c.beginPath(); c.moveTo(q.x - dx, q.y - dy); c.lineTo(q.x, q.y); c.stroke();
+            }
+            for (const q of dots) { const a = q.a * Math.sin(Math.PI * Math.min(1, q.age / q.life)) * m(q.x, q.y); if (a < 0.01) continue; if (!night) { c.fillStyle = `rgba(50,80,130,${(0.2 * a).toFixed(3)})`; c.beginPath(); c.arc(q.x, q.y + 0.8, q.rad + 0.7, 0, 6.2832); c.fill(); } c.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`; c.beginPath(); c.arc(q.x, q.y, q.rad, 0, 6.2832); c.fill(); }
+            c.restore();
+          }
+          return { tick, draw, get count() { return st.length + dots.length; }, clear() { st.length = dots.length = 0; } };
+        })();
+        const windOn = () => !!fctx && (Streak.count > 0 || !!windSrc());
         // 이동량은 그린 횟수가 아니라 흐른 시간으로 → 60·90·120Hz 화면에서 속도가 같음. 기준 = 한 걸음에 걸리는 시간(ms), 작을수록 빠름
         const STEP_RICH = 1000 / 120, STEP_SUBTLE = 1000 / 30;
-        const wipe = () => { if (ctx) ctx.clearRect(0, 0, W, H); if (fctx) fctx.clearRect(0, 0, W, H); };
+        const wipe = () => { if (ctx) ctx.clearRect(0, 0, W, H); if (fctx) fctx.clearRect(0, 0, FW, FH); };
 
         function resize() {
           if (!ctx) return;
@@ -2262,7 +2318,12 @@
           cv.width = W * dpr;
           cv.height = H * dpr;
           ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-          if (fctx && cv === els.moodCanvas) { fcv.width = W * dpr; fcv.height = H * dpr; fctx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+          if (fctx) {      // 앞쪽 캔버스는 제 상자로(요약 화면 = moodCanvas 와 같은 상자). 강풍 바람결은 날씨 입자가 뒤 캔버스에 그릴 때도 씀
+            let fr = cv === els.moodCanvas ? rect : fcv.getBoundingClientRect();
+            if (fr.width < 10 || fr.height < 10) fr = rect;
+            FW = Math.max(200, Math.floor(fr.width)); FH = Math.max(300, Math.floor(fr.height));
+            fcv.width = FW * dpr; fcv.height = FH * dpr; fctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          }
           if (oW && oH && (oW !== W || oH !== H)) particles.forEach(p => { p.x = p.x / oW * W; p.y = p.y / oH * H; });
         }
         /** 비·눈·꽃잎·낙엽은 요약 화면 풍경 앞에 그림 */
@@ -2271,7 +2332,7 @@
           const want = moodWanted && mood && ON_MOOD.has(curType) ? mood : els.weatherCanvas;
           if (want === cv || !want.getContext) return;
           if (ctx) ctx.clearRect(0, 0, W, H);
-          if (fctx) fctx.clearRect(0, 0, W, H);
+          if (fctx) fctx.clearRect(0, 0, FW, FH);
           cv = want; ctx = cv.getContext('2d');
           resize();
         }
@@ -2337,14 +2398,17 @@
         }
         function loop(now) {
           if (paused) { rafId = null; return; }
-          if (curMode === 'off' || !ctx || !particles.length) { rafId = null; wipe(); return; }
+          const gustOn = curMode === 'rich' && windOn();
+          if (curMode === 'off' || !ctx || (!particles.length && !gustOn)) { rafId = null; wipe(); Streak.clear(); return; }
           rafId = requestAnimationFrame(loop);
           if (now - lastFrame < (curMode === 'subtle' ? 30 : 12)) return;      // '풍부'도 초당 60번까지만 그림 (배터리)
-          const k = Math.min(50, now - lastFrame) / (curMode === 'subtle' ? STEP_SUBTLE : STEP_RICH);
+          const ms = Math.min(50, now - lastFrame), k = ms / (curMode === 'subtle' ? STEP_SUBTLE : STEP_RICH);
           lastFrame = now;
           ctx.clearRect(0, 0, W, H);
           const useFront = frontOn && front && fctx && cv === els.moodCanvas && ON_MOOD.has(curType);
-          if (fctx && (useFront || frontOn)) fctx.clearRect(0, 0, W, H);
+          if (fctx && (useFront || frontOn || gustOn)) fctx.clearRect(0, 0, FW, FH);
+          // 강풍 돌풍: 빗줄기·눈발도 캐릭터와 같은 박자로 옆으로 몰림(10m/s 넘을 때만, 방향은 실제 풍향)
+          const sig = gustOn ? windSrc() : null, gk = sig && sig.xs > 0 ? (sig.dir < 0 ? -1 : 1) * (1 + sig.xs * 1.2 * (0.35 + 0.65 * Math.min(2, sig.gust))) : 1;
           const back = ctx;
           const isDay = state.activeTheme === 'day';
           const wf = clamp(curWind / 3, 0.5, 3.5);
@@ -2388,17 +2452,17 @@
             }
             const c = useFront && p.front && p.x > front.x && p.x < front.x + front.w && p.y > front.y && p.y < front.y + front.h ? fctx : back;
             if (curType === 'snow') {
-              p.phase += 0.025 * k; p.x += (Math.sin(p.phase) * 0.6 + wf * 0.3) * k; p.y += 0.9 * p.speed * k;
+              p.phase += 0.025 * k; p.x += (Math.sin(p.phase) * 0.6 + wf * 0.3 * gk) * k; p.y += 0.9 * p.speed * k;
               if (p.y > H + 6) { p.y = -6; p.x = Math.random() * W; }
-              if (p.x > W + 6) p.x = -4;
+              if (p.x > W + 6) p.x = -4; else if (p.x < -8) p.x = W + 4;
               const sr = c === back ? p.r : p.r * 1.35;      // 앞쪽 눈송이는 조금 크게
               c.fillStyle = isDay ? `rgba(120,135,165,${(p.alpha * 0.7).toFixed(2)})` : `rgba(240,245,252,${(p.alpha * 0.85).toFixed(2)})`;
               c.beginPath(); c.arc(p.x, p.y, sr, 0, Math.PI * 2); c.fill();
             } else {
-              const vx = wf * 1.4, vy = 7 * p.speed + wf;
+              const vx = wf * 1.4 * gk, vy = 7 * p.speed + wf;
               p.x += vx * k; p.y += vy * k;
               if (p.y > H + 14) { p.y = -14; p.x = Math.random() * W; }
-              if (p.x > W + 20) p.x = -10;
+              if (p.x > W + 20) p.x = -10; else if (p.x < -24) p.x = W + 10;
               // 밝은 배경(낮)에는 짙은 남회색, 어두운 배경에는 밝은 하늘색 → 비 오는 회색 하늘에서도 보이게
               c.strokeStyle = isDay ? `rgba(44,60,92,${(0.18 + p.alpha * 0.75).toFixed(2)})` : `rgba(200,215,255,${(0.2 + p.alpha * 0.85).toFixed(2)})`;
               c.lineWidth = (curRain >= 1.25 ? 1.35 : 1.15) * (c === back ? 1 : 1.2);
@@ -2406,6 +2470,7 @@
               c.beginPath(); c.moveTo(p.x, p.y); c.lineTo(p.x - vx * 1.5 * len, p.y - vy * len); c.stroke();
             }
           }
+          if (gustOn) { Streak.tick(ms / 1000, sig); Streak.draw(fctx, sig, !isDay); }
         }
         /** 벚꽃(3/25~4/20)·낙엽(10/15~11/20) 철이고 맑거나 구름 조금일 때만. 벚나무·단풍이 같은 때 물드는 북반구 중위도 도시에서만 */
         function seasonOf(wt) {
@@ -2421,7 +2486,7 @@
           const type = season && moodWanted ? season : baseType;
           if (type !== curType || mode !== curMode || rain !== curRain) { curType = type; curMode = mode; curRain = rain; spawn(); }
           pickTarget();
-          if (!particles.length) {
+          if (!particles.length && !(mode === 'rich' && windOn())) {
             if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
             wipe();      // 캐릭터 앞 캔버스의 빗줄기도 함께 지움
           } else if (!rafId && !paused) rafId = requestAnimationFrame(loop);
@@ -2443,12 +2508,17 @@
           /** 요약 화면(풍경)을 보고 있는지 알려 줌 */
           useMood(v) { moodWanted = !!v; if (baseType) apply(curMode, curRain); },
           /** 캐릭터 몸이 있는 곳(요약 화면 기준 좌표). null 이면 앞쪽 레이어를 쓰지 않음 */
-          setFront(r) { front = r; frontOn = !!r; if (!r && fctx) fctx.clearRect(0, 0, W, H); },
+          setFront(r) { front = r; frontOn = !!r; if (!r && fctx) fctx.clearRect(0, 0, FW, FH); },
+          /** 강풍 바람결: 메시 캐릭터의 돌풍 신호(없으면 null)를 읽는 함수 */
+          windSource(f) { windSrc = f; },
+          /** 메시가 돌기 시작하면 불러 바람결 그리기를 깨움 */
+          kick() { if (!rafId && !paused && ctx && curMode === 'rich' && windOn()) rafId = requestAnimationFrame(loop); },
+          get streaks() { return Streak.count; },
           /** 일기도가 화면을 다 가리거나 앱이 가려졌을 때 멈춤 */
           setPaused(v) {
             paused = !!v;
             if (paused) { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } }
-            else if (!rafId && ctx && particles.length && curMode !== 'off') rafId = requestAnimationFrame(loop);
+            else if (!rafId && ctx && (particles.length || (curMode === 'rich' && windOn())) && curMode !== 'off') rafId = requestAnimationFrame(loop);
           },
           stop() {
             if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
@@ -3157,7 +3227,7 @@
 
       // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,closed][,smile] · ?season=spring|autumn (벚꽃·낙엽)
       //   구간 long|puffer|coat|jacket|sleeve|tee 는 그날 추천 코디, coat-1 처럼 ID 를 적으면 그 코디로 고정. closed = 눈 감은 채, smile = 웃는 채 멈춤
-      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '' }; })();
+      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; const wd = (q.get('wind') || '').split(',').map(Number).filter(Number.isFinite); return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '', wind: wd.length ? wd : null }; })();
       /** 늘 같은 모양이 나오는 난수 (풍경이 다시 그릴 때마다 달라지지 않게) */
       function seeded(seed) {
         return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -3408,7 +3478,7 @@
           if (on) window.addEventListener('deviceorientation', onOri, { passive: true });
           else { window.removeEventListener('deviceorientation', onOri); b0 = g0 = null; gx = gy = 0; if (!raf) raf = requestAnimationFrame(step); }
         }
-        return { sync, ask };
+        return { sync, ask, /** 지금 기울기 시차(px, ±10). 메시 캐릭터가 살짝 따라 기욺 */ get x() { return tx; } };
       })();
 
       /** 날씨 캐릭터: 추천 옷차림을 입고, 필요하면 우산·마스크. kind: long | puffer | coat | jacket | sleeve | tee */
@@ -3452,9 +3522,408 @@
           <g class="b-body">${legs}${torso}${arms}${umbrella ? `<g class="b-umb">${umb}${armR}</g>` : ''}${neck}${face}</g>
         </svg>`;
       }
+      // ---- 메시 캐릭터(v3.70): 그림 한 장 + 격자 메시 변형. 순수 WebGL2(외부 라이브러리 0) ----
+      // 변형 4층(모두 '정지 자세 + 이동량', 0 이면 원본 그대로): 숨쉬기(세로만) → 발 고정 스웨이 → 고개 → 감쇠 진자 2마디(+우산 회전)
+      // 눈·웃음·마스크 패치는 같은 메시에서 같은 UV 로 한 번에 그림 → 고개가 기울어도 얼굴에서 어긋나지 않음. 가슴 좌우 변형은 없음(어깨 세로 숨쉬기만)
+      // 강풍(10m/s 이상)만 비선형 부스트: 잠잠하다 확 몰아치는 돌풍, 끝 진폭 ×1.18~1.28, 12~18Hz 잔물결, 몸 젖힘·고개 버팀, 우산 3.5~4.5°. 돌풍 신호(gust)는 앞쪽 입자가 읽음
+      // 길이(px)는 모두 840 기준 값 × G.u (그림은 1260 = 1.5배). 리그 좌표는 빌드가 그림 px 로 바꿔 둠
+      const MeshBuddy = (() => {
+        const CELL = 9, PAD = { l: 44, t: 34, r: 72, b: 4 }, MAXH = 1 / 120, DEG = Math.PI / 180;
+        const cl = (v, a, b) => v < a ? a : v > b ? b : v;
+        const sstep = (a, b, x) => { const t = cl((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+        const soft = (v, m) => { const n = Math.hypot(v[0], v[1]); if (n < 1e-6) return [0, 0]; const k = m * Math.tanh(n / m) / n; return [v[0] * k, v[1] * k]; };
+        const noise = (t) => 0.5 * Math.sin(t * 1.9) + 0.3 * Math.sin(t * 3.3 + 1.3) + 0.2 * Math.sin(t * 7.1 + 2.1);
+        /** 잔잔한 돌풍(10m/s 이하): 0.45~0.85 위로 가끔 +0.5 */
+        const gust = (t) => cl(0.62 + 0.24 * noise(t * 0.8) + 0.5 * Math.pow(Math.max(0, Math.sin(t * 0.61) * Math.sin(t * 0.23 + 1.1)), 1.5), 0.2, 1.35);
+        /** 강풍 세기 0~1: 10m/s 까지 0, 20m/s 에서 1 */
+        const strongOf = (wind) => cl((wind - 10) / 10, 0, 1);
+        function spring(s, target, k, z, h) { const a = -k * (s[0] - target) - 2 * z * Math.sqrt(k) * s[1]; s[1] += a * h; s[0] += s[1] * h; return a; }
+        const VS = `#version 300 es
+in vec2 aPos; in vec2 aUV; uniform vec4 uMap; uniform vec2 uSize; out vec2 vUV;
+void main() { vec2 d = uMap.xy + aPos * uMap.zw; gl_Position = vec4(d.x / uSize.x * 2. - 1., 1. - d.y / uSize.y * 2., 0., 1.); vUV = aUV; }`;
+        /** 조각 셰이더 두 벌: CUBIC 1 = 선명(Catmull-Rom 쌍삼차), 0 = 삼선형. 한 벌에 분기로 두면 소프트웨어 렌더러가 두 길을 다 돌려 3배 느려져서 따로 컴파일 */
+        const FS = (cubic) => `#version 300 es
+#define CUBIC ${cubic ? 1 : 0}
+precision highp float;
+uniform sampler2D uBase, uEye, uSmile, uMask; uniform vec4 uEyeBox, uSmileBox, uMaskBox, uTone, uGlow; uniform float uEyeA, uSmileA, uMaskA, uLod, uBias, uCubic, uSepia; uniform vec2 uBlur;
+in vec2 vUV; out vec4 o;
+bool inside(vec2 q) { return all(greaterThanEqual(q, vec2(0.))) && all(lessThanEqual(q, vec2(1.))); }
+#if CUBIC
+vec4 cubic(sampler2D t, vec2 uv) {
+  vec2 ts = vec2(textureSize(t, 0)), sp = uv * ts, tc = floor(sp - .5) + .5, f = sp - tc;
+  vec2 w0 = f * (-.5 + f * (1. - .5 * f)), w1 = 1. + f * f * (-2.5 + 1.5 * f), w2 = f * (.5 + f * (2. - 1.5 * f)), w3 = f * f * (-.5 + .5 * f);
+  vec2 w12 = w1 + w2, p0 = (tc - 1.) / ts, p3 = (tc + 2.) / ts, p12 = (tc + w2 / w12) / ts;
+  vec4 r = (textureLod(t, vec2(p0.x, p0.y), 0.) * w0.x + textureLod(t, vec2(p12.x, p0.y), 0.) * w12.x + textureLod(t, vec2(p3.x, p0.y), 0.) * w3.x) * w0.y
+         + (textureLod(t, vec2(p0.x, p12.y), 0.) * w0.x + textureLod(t, p12, 0.) * w12.x + textureLod(t, vec2(p3.x, p12.y), 0.) * w3.x) * w12.y
+         + (textureLod(t, vec2(p0.x, p3.y), 0.) * w0.x + textureLod(t, vec2(p12.x, p3.y), 0.) * w12.x + textureLod(t, vec2(p3.x, p3.y), 0.) * w3.x) * w3.y;
+  r.a = clamp(r.a, 0., 1.); r.rgb = clamp(r.rgb, 0., r.a); return r;
+}
+vec4 samp(sampler2D t, vec2 q, vec2 gx, vec2 gy) {
+  if (!inside(q) || textureLod(t, q, 3.).a <= 0.) return vec4(0.);
+  vec2 ts = vec2(textureSize(t, 0)); float r = max(length(gx * ts), length(gy * ts)), b = exp2(uBias);
+  float k = smoothstep(uCubic, uCubic * 1.25, r);
+  if (k <= 0.) return cubic(t, q);
+  vec4 m = textureGrad(t, q, gx * b, gy * b);
+  return k >= 1. ? m : mix(cubic(t, q), m, k);
+}
+#endif
+vec4 tex(sampler2D t, vec2 q) { return inside(q) ? texture(t, q, uBias) : vec4(0.); }
+float aAt(vec2 q) { return inside(q) ? textureLod(uBase, q, uLod).a : 0.; }
+void main() {
+  vec4 c, p; vec2 qs = (vUV - uSmileBox.xy) / uSmileBox.zw, qe = (vUV - uEyeBox.xy) / uEyeBox.zw, qm = (vUV - uMaskBox.xy) / uMaskBox.zw;
+#if CUBIC
+    vec2 gx = dFdx(vUV), gy = dFdy(vUV);
+    c = samp(uBase, vUV, gx, gy);
+    if (uSmileA > 0.) { p = samp(uSmile, qs, gx / uSmileBox.zw, gy / uSmileBox.zw) * uSmileA; c = p + c * (1. - p.a); }
+    if (uMaskA > 0.) { p = samp(uMask, qm, gx / uMaskBox.zw, gy / uMaskBox.zw) * uMaskA; c = p + c * (1. - p.a); }
+    if (uEyeA > 0.) { p = samp(uEye, qe, gx / uEyeBox.zw, gy / uEyeBox.zw) * uEyeA; c = p + c * (1. - p.a); }
+#else
+    c = tex(uBase, vUV);
+    if (uSmileA > 0.) { p = tex(uSmile, qs) * uSmileA; c = p + c * (1. - p.a); }
+    if (uMaskA > 0.) { p = tex(uMask, qm) * uMaskA; c = p + c * (1. - p.a); }
+    if (uEyeA > 0.) { p = tex(uEye, qe) * uEyeA; c = p + c * (1. - p.a); }
+#endif
+  if (uTone.w > 0.) {      // CSS brightness → contrast → sepia → saturate 순서 그대로(.buddy-art 의 filter 와 같은 값), 프리멀티 풀었다 다시
+    vec3 k = c.a > 0. ? c.rgb / c.a : vec3(0.);
+    k *= uTone.x; k = (k - .5) * uTone.y + .5;
+    if (uSepia > 0.) k = mix(k, vec3(dot(k, vec3(.393, .769, .189)), dot(k, vec3(.349, .686, .168)), dot(k, vec3(.272, .534, .131))), uSepia);
+    k = mix(vec3(dot(k, vec3(.2126, .7152, .0722))), k, uTone.z);
+    c.rgb = clamp(k, 0., 1.) * c.a;
+    if (uGlow.a > 0.) {    // drop-shadow(0 0 12px) 흉내: 밉맵으로 미리 흐린 알파 17탭
+      float g = aAt(vUV) * .2;
+      for (int i = 0; i < 8; i++) { float an = float(i) * .7854; vec2 d = vec2(cos(an), sin(an)) * uBlur; g += aAt(vUV + d) * .07 + aAt(vUV + d * 2.) * .03; }
+      c += vec4(uGlow.rgb * uGlow.a, uGlow.a) * g * (1. - c.a);
+    }
+  }
+  o = c;
+}`;
+        const PARTS = ['eye', 'smile', 'mask'];
+
+        function create(canvas, hooks = {}) {
+          let gl = null, PR = {}, B = null, T = null, ready = false, ext = null, look = null, M = null, css = null, devFix = 0, alphaMap = null;
+          const rnd = seeded(7);
+          const S = { t: 0, wind: 0, windT: 0, dir: 1, dirT: 1, cold: false, still: false, mode: 'rich', tilt: 0, leftCap: 8, leftK: 1,
+            tone: [1, 1, 1, 0], sepia: 0, glow: [0, 0, 0, 0],
+            gust: 0, gEnv: 0, gEvt: -9, gPk: 1, gNext: 1.2, xs: 0, boost: 1, ripple: 1,
+            sway: [0, 0], head: [0, 0], shrug: [0, 0], nod: [0, 0], umb: [0, 0], tapT: -9, hopT: -9, hopK: 3, shivT: -9, shivNext: 2, pins: [], eyeA: 0, smileA: 0, maskA: 0,
+            bias: -0.5, cubic: 1.6 };
+          const stats = { cpu: 0, deform: 0, draws: 0, peakD: 0, peakLeft: 0, peakPin: {}, peakHead: 0, peakSway: 0, braceDeg: 0, renderer: '', soft: false };
+
+          function initGL() {
+            gl = gl || canvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, preserveDrawingBuffer: false, powerPreference: 'low-power' });
+            if (!gl || gl.isContextLost()) return false;
+            const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); return s; };
+            const vs = sh(gl.VERTEX_SHADER, VS);
+            PR = {};
+            for (const cubic of [1, 0]) {
+              const pr = gl.createProgram(), u = {}; gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS(cubic)));
+              gl.bindAttribLocation(pr, 0, 'aPos'); gl.bindAttribLocation(pr, 1, 'aUV'); gl.linkProgram(pr);
+              if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+              'uMap uSize uBase uEye uSmile uMask uEyeBox uSmileBox uMaskBox uEyeA uSmileA uMaskA uTone uSepia uGlow uBlur uLod uBias uCubic'.split(' ').forEach(n => { u[n] = gl.getUniformLocation(pr, n); });
+              gl.useProgram(pr); gl.uniform1i(u.uBase, 0); gl.uniform1i(u.uEye, 1); gl.uniform1i(u.uSmile, 2); gl.uniform1i(u.uMask, 3);
+              PR[cubic] = { P: pr, U: u };
+            }
+            gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);      // 프리멀티 알파: 투명 테두리에 검은 번짐 없음
+            ext = gl.getExtension('WEBGL_lose_context');
+            const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            stats.renderer = String(dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+            stats.soft = /swiftshader|llvmpipe|software|basic render/i.test(stats.renderer);      // GPU 없는 렌더러: 쌍삼차를 끄고 삼선형(프레임 4배 차이)
+            B = T = null;
+            return true;
+          }
+          function texture(img) {
+            const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+            if (img) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+            else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+            gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            return t;
+          }
+          function upload() {
+            if (T) Object.values(T).forEach(t => gl.deleteTexture(t));
+            if (B) { ['pos', 'uv', 'tri'].forEach(k => gl.deleteBuffer(B[k])); gl.deleteVertexArray(B.vao); }
+            T = { base: texture(look.base) }; PARTS.forEach(k => { T[k] = texture(look[k]); });
+            B = { vao: gl.createVertexArray(), pos: gl.createBuffer(), uv: gl.createBuffer(), tri: gl.createBuffer() };
+            gl.bindVertexArray(B.vao);
+            gl.bindBuffer(gl.ARRAY_BUFFER, B.pos); gl.bufferData(gl.ARRAY_BUFFER, M.pos, gl.DYNAMIC_DRAW); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, B.uv); gl.bufferData(gl.ARRAY_BUFFER, M.uv, gl.STATIC_DRAW); gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.tri); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, M.tri, gl.STATIC_DRAW);
+            gl.bindVertexArray(null);
+            ready = true;
+          }
+
+          /** 격자와 정점마다 변하지 않는 가중치(코디를 바꿀 때 한 번). 좌표는 그 그림의 px */
+          function buildMesh(L) {
+            const { G, rig } = L, u = G.u || 1, w = G.w, h = G.h, cell = CELL * u, x0 = -PAD.l * u, y0 = -PAD.t * u, x1 = w + PAD.r * u, y1 = h + PAD.b * u;
+            const nx = Math.ceil((x1 - x0) / cell), ny = Math.ceil((y1 - y0) / cell), cols = nx + 1, n = cols * (ny + 1);
+            const rest = new Float32Array(n * 2), uv = new Float32Array(n * 2), tri = [];
+            for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) {
+              const k = j * cols + i, X = x0 + (x1 - x0) * i / nx, Y = y0 + (y1 - y0) * j / ny;
+              rest[2 * k] = X; rest[2 * k + 1] = Y; uv[2 * k] = X / w; uv[2 * k + 1] = Y / h;
+              if (i < nx && j < ny) { const a = k, b = k + 1, c = k + cols, d = c + 1; if ((i + j) & 1) tri.push(a, b, d, a, d, c); else tri.push(a, b, c, b, d, c); }
+            }
+            const eye = G.eye, foot = h * (1 - G.pad / 100), D = foot - eye[1], neck = rig.neck || [eye[0], eye[1] + 0.07 * D];
+            const A = { foot, D, neck, u, sh: eye[1] + 0.125 * D, waist: eye[1] + 0.34 * D };
+            const keep = (X, Y, f) => (rig.keep || []).reduce((m, z) => (z.b || 'p').includes(f) ? Math.max(m, 1 - sstep(0.55 * z.r, z.r, Math.hypot(X - z.at[0], Y - z.at[1]))) : m, 0);
+            const polyIn = (X, Y, poly) => {      // 다각형 안쪽까지의 부호 거리(안 +)
+              let inside = false, dmin = 1e9;
+              for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+                const [ax, ay] = poly[i], [bx, by] = poly[j];
+                if ((ay > Y) !== (by > Y) && X < (bx - ax) * (Y - ay) / (by - ay) + ax) inside = !inside;
+                const vx = bx - ax, vy = by - ay, t = cl(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+                dmin = Math.min(dmin, Math.hypot(X - ax - vx * t, Y - ay - vy * t));
+              }
+              return inside ? dmin : -dmin;
+            };
+            const pins = rig.pins || [], F = () => new Float32Array(n);
+            const W = { f: F(), b: F(), h: F(), r: rig.rot ? F() : null, pm: pins.map(F), pt: pins.map(F) };
+            for (let k = 0; k < n; k++) {
+              const X = rest[2 * k], Y = rest[2 * k + 1];
+              W.f[k] = Math.pow(cl((foot - Y) / D, 0, 1), 1.5);
+              W.b[k] = sstep(A.waist, A.sh, Y);
+              const wr = W.r ? Math.max(...rig.rot.poly.map(p => sstep(-3 * u, 5 * u, polyIn(X, Y, p)))) * (1 - keep(X, Y, 'u')) : 0;
+              if (W.r) W.r[k] = wr;
+              W.h[k] = sstep(neck[1] + 0.025 * D, neck[1] - 0.04 * D, Y) * (1 - sstep(0.1 * D, 0.15 * D, Math.hypot(X - eye[0], Y - eye[1]))) * (1 - keep(X, Y, 'h')) * (1 - wr);
+              const kp = 1 - keep(X, Y, 'p');
+              pins.forEach((p, i) => {
+                const [ax, ay] = p.root, vx = p.tip[0] - ax, vy = p.tip[1] - ay, t = cl(((X - ax) * vx + (Y - ay) * vy) / (vx * vx + vy * vy), 0, 1);
+                let lw = (1 - sstep(0.45 * p.r, p.r, Math.hypot(X - ax - vx * t, Y - ay - vy * t))) * kp;
+                if (p.cut) { const [cx1, cy1, cx2, cy2] = p.cut, cs = (p.cs || 4) * u; lw *= sstep(-0.75 * cs, cs, ((cx2 - cx1) * (Y - cy1) - (cy2 - cy1) * (X - cx1)) / Math.hypot(cx2 - cx1, cy2 - cy1)); }
+                W.pm[i][k] = lw * 6.75 * t * t * (1 - t); W.pt[i][k] = lw * t * t * t;
+              });
+            }
+            const U16 = n < 65536 ? Uint16Array : Uint32Array;
+            return { n, cols, rest, uv, pos: new Float32Array(rest), tri: new U16(tri), A, W, idx: U16 === Uint16Array ? 0x1403 : 0x1405, vis: null };
+          }
+          /** 그림 px (x, y) 가 그림 안(알파 > 0.2)인지 — 글자 쪽 안전장치·검수는 보이는 곳만 셈 */
+          function opaque(x, y) {
+            if (!alphaMap) {
+              const G = look.G, s = 4, c = document.createElement('canvas'); c.width = Math.ceil(G.w / s); c.height = Math.ceil(G.h / s);
+              const x2 = c.getContext('2d', { willReadFrequently: true }); x2.drawImage(look.base, 0, 0, c.width, c.height);
+              alphaMap = { d: x2.getImageData(0, 0, c.width, c.height).data, w: c.width, h: c.height, s };
+            }
+            const i = Math.round(x / alphaMap.s), j = Math.round(y / alphaMap.s); if (i < 0 || j < 0 || i >= alphaMap.w || j >= alphaMap.h) return false;
+            return alphaMap.d[(j * alphaMap.w + i) * 4 + 3] > 51;
+          }
+          /** 글자 쪽 안전장치에 쓰는 정점: 허리 위의 그림 안(불투명)만 */
+          function visTop() {
+            if (M.vis) return M.vis;
+            const out = [];
+            try { for (let k = 0; k < M.n; k++) if (M.rest[2 * k + 1] < M.A.waist && opaque(M.rest[2 * k], M.rest[2 * k + 1])) out.push(k); } catch { /* 그림을 못 읽으면 허리 위 전부 */ for (let k = 0; k < M.n; k++) if (M.rest[2 * k + 1] < M.A.waist) out.push(k); }
+            return (M.vis = Uint32Array.from(out));
+          }
+
+          /** 물리 한 걸음(h 초). 입력은 풍속·풍향·한파·탭·폴짝·기울기뿐 */
+          function step(h) {
+            const t = (S.t += h), R = look.rig, u = M.A.u;
+            S.wind += (S.windT - S.wind) * (1 - Math.exp(-h / 0.7));      // 바람은 0.7초에 걸쳐 바뀜
+            S.dir += (S.dirT - S.dir) * (1 - Math.exp(-h / 1.2));
+            const dir = S.dir * (S.dir < 0 ? S.leftK : 1);      // 글자 쪽(왼쪽)으로 불 때는 안전장치가 줄인 만큼
+            const xs = strongOf(S.wind), cs = sstep(0, 0.4, xs), ab = 1 + 0.28 * Math.sqrt(xs);
+            if (t >= S.gNext) { S.gEvt = t; S.gPk = 0.8 + 0.4 * rnd(); S.gNext = t + 2.6 + 2.4 * rnd(); }      // 돌풍 이벤트: 2.6~5초마다, 세기 0.8~1.2
+            const ge = t - S.gEvt, env = ge < 0 ? 0 : ge < 0.3 ? sstep(0, 0.3, ge) : Math.exp(-(ge - 0.3) / 0.85);
+            const gS = 0.3 + 0.12 * noise(t * 1.2) + 1.45 * S.gPk * env;
+            const w = Math.min(1, S.wind / 14), g = gust(t) * (1 - cs) + gS * cs, wg = w * g;
+            S.gust = g; S.gEnv = env * cs; S.xs = xs; S.boost = ab;
+            const aS = spring(S.sway, u * (dir * 6.5 * (1 + 1.1 * xs) * Math.pow(w, 1.2) * g + 0.7 * Math.sin(t * 1.0) + 0.35 * Math.sin(t * 0.43 + 1) + 0.35 * S.tilt), 9, 0.3, h);
+            const e = t - S.tapT;
+            const brace = cs * (0.85 + 0.15 * xs) * cl(g - 0.45, 0, 1.5) / 1.5;
+            spring(S.head, (e < 0.42 ? 2.4 : 0) * DEG + 0.4 * DEG * Math.sin(t * 0.85) - dir * 3.1 * DEG * brace, 70, 0.3, h);
+            spring(S.nod, (e < 0.2 ? 1.6 * u : 0) + 1.8 * u * brace * Math.abs(dir), 90, 0.45, h);
+            spring(S.shrug, e < 0.3 ? 2.6 * u : 0, 60, 0.4, h);
+            if (S.cold && t >= S.shivNext) { S.shivT = t; S.shivNext = t + 6 + 2 * rnd(); }
+            if (R.rot) spring(S.umb, dir * R.rot.amp * (1 + 0.62 * Math.sqrt(xs)) * DEG * Math.pow(w, 1.1) * g + (0.25 + 0.35 * w) * DEG * Math.sin(t * 1.3), 25, 0.22, h);
+            const he = t - S.hopT, kick = [[0.08, 95], [0.27, -110], [0.44, 100]];      // 폴짝: 뛰어오름·꼭대기·착지에 세로 충격 → 머리·밑단이 한 박자 늦게 출렁
+            while (S.hopK < 3 && he >= kick[S.hopK][0]) { const v = kick[S.hopK++][1] * u; S.pins.forEach(q => { q.mv[1] += v * 0.5; q.qv[1] += v; }); S.umb[1] -= kick[S.hopK - 1][1] * 0.0009; }
+            (R.pins || []).forEach((p, i) => {
+              const q = S.pins[i], k = 38 * (p.k || 1), z = 2 * 0.22 * Math.sqrt(k), amp = p.amp * ab, fr = Math.pow(cl((M.A.foot - p.root[1]) / M.A.D, 0, 1), 1.5), pw = p.wind ?? 1;
+              const ww = Math.max(wg, 0.05) * pw, tx = dir * amp * ww * 0.55 - 0.25 * u * S.tilt * pw, ty = -amp * ww * 0.12;
+              const wf = w * (0.55 + 0.45 * g) * pw;
+              const fm = amp * wf * 0.2 * Math.sin(t * 2 * Math.PI * (2.6 + 0.25 * i) + i * 1.7) + amp * wf * 0.08 * Math.sin(t * 2 * Math.PI * 1.1 + i);
+              const fl = amp * wf * 0.16 * Math.sin(t * 2 * Math.PI * (8 + 0.9 * i) + i * 2) * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * 0.7 + i));
+              const sd = dir >= 0 ? 1 : -1;
+              const am = [-k * (q.m[0] - tx - sd * Math.abs(dir) * fm) - z * q.mv[0] - aS * fr * 0.9, -k * (q.m[1] - ty + Math.abs(fm) * 0.15) - z * q.mv[1]];
+              const k2 = k * 1.6, z2 = 2 * 0.18 * Math.sqrt(k2);
+              const aq = [-k2 * (q.q[0] - q.m[0] - tx * 0.6 - sd * Math.abs(dir) * fl) - z2 * q.qv[0] - am[0] * 0.5, -k2 * (q.q[1] - q.m[1] - ty * 0.5 + Math.abs(fl) * 0.2) - z2 * q.qv[1] - am[1] * 0.5];
+              for (let a = 0; a < 2; a++) { q.mv[a] += am[a] * h; q.m[a] += q.mv[a] * h; q.qv[a] += aq[a] * h; q.q[a] += q.qv[a] * h; }
+              const rw = cs * S.ripple * pw * amp * 0.075 * cl(g, 0, 2), ph = t * 2 * Math.PI;      // 강풍 잔물결 12~18Hz: 스프링을 거치면 깎여서 끝 마디에 직접 얹음
+              q.r = [dir * rw * (0.6 * Math.sin(ph * (12.5 + 0.7 * i) + i) + 0.4 * Math.sin(ph * (16.5 + 0.6 * i) + 2 * i)),
+                     rw * 0.5 * (0.6 * Math.sin(ph * (13.3 + 0.5 * i) + 0.5 + i) + 0.4 * Math.sin(ph * (17.4 + 0.4 * i) + 1.7 * i))];
+            });
+          }
+          function update(dt) {
+            if (!look) return;
+            const n = Math.max(1, Math.ceil(dt / MAXH));
+            for (let i = 0; i < n; i++) step(dt / n);
+            const f = hooks.face ? hooks.face() : {};
+            S.eyeA = f.shut ? 1 : 0;
+            S.smileA = cl(S.smileA + (f.smile ? 1 : -1) * dt / 0.1, 0, 1);      // CSS 의 opacity 0.1s 와 같게
+            S.maskA = cl(S.maskA + (f.mask ? 1 : -1) * dt / 0.3, 0, 1);
+          }
+          /** 정점 옮기기: 모든 층을 더함. still 이면 정지 자세 그대로, subtle 이면 숨쉬기만 */
+          function deform() {
+            const t0 = performance.now(), z = S.still ? 0 : 1, zr = S.mode === 'rich' ? z : 0, { n, rest: r, pos: p, W, A } = M, R = look.rig, u = A.u;
+            const br = 0.5 - 0.5 * Math.cos(S.t * 2 * Math.PI / 4.8), se = S.t - S.shivT, shv = zr && se >= 0 && se < 0.4 ? Math.sin(Math.PI * se / 0.4) : 0;
+            const sw = (S.sway[0] + 0.9 * u * Math.sin(2 * Math.PI * 16 * se) * shv) * zr, lift = (1.6 * u * br + (S.shrug[0] + 1.2 * u * shv) * zr) * z;
+            const th = S.head[0] * zr, hc = Math.cos(th) - 1, hs = Math.sin(th), nod = S.nod[0] * zr, [nx, ny] = A.neck;
+            const ab = S.boost, xs = S.xs, cs = sstep(0, 0.4, xs);
+            const pins = (R.pins || []).map((q, i) => { const rr = S.pins[i].r || [0, 0], tq = soft(S.pins[i].q, q.amp * ab); return [soft(S.pins[i].m, q.amp * 0.75 * ab).map(v => v * zr), [(tq[0] + rr[0]) * zr, (tq[1] + rr[1]) * zr]]; });
+            const um = R.rot ? R.rot.amp * DEG * (1.08 + 0.5 * Math.sqrt(xs)) : 1, flut = R.rot ? cs * 0.25 * DEG * cl(S.gust, 0, 2) / 2 * (0.6 * Math.sin(S.t * 2 * Math.PI * 9.3) + 0.4 * Math.sin(S.t * 2 * Math.PI * 13.7 + 1)) : 0;
+            const ph = (um * Math.tanh(S.umb[0] / um) + flut) * zr, uc = Math.cos(ph) - 1, us = Math.sin(ph), [px, py] = R.rot ? R.rot.pivot : [0, 0];
+            let peak = 0;
+            // 글자 쪽 마지노선: 허리 위가 왼쪽으로 leftCap 의 60% 를 넘으면 부드럽게 눌러 leftCap 안에서 멈춤(단조 함수라 격자가 뒤집히지 않음). 허리 아래 0.15D 에서 풀림
+            const s = css ? css.w / look.G.w : 1, capI = S.leftCap / s, c0 = 0.6 * capI, c1 = 0.4 * capI, wy = A.waist + 0.15 * A.D;
+            for (let k = 0; k < n; k++) {
+              const X = r[2 * k], Y = r[2 * k + 1];
+              let dx = sw * W.f[k], dy = -lift * W.b[k];
+              const wh = W.h[k];
+              if (wh) { const rx = X - nx, ry = Y - ny; dx += (hc * rx - hs * ry) * wh; dy += (hs * rx + hc * ry + nod) * wh; }
+              for (let i = 0; i < pins.length; i++) { const a = W.pm[i][k], b = W.pt[i][k]; if (a || b) { dx += pins[i][0][0] * a + pins[i][1][0] * b; dy += pins[i][0][1] * a + pins[i][1][1] * b; } }
+              if (W.r && W.r[k]) { const wr = W.r[k], rx = X - px, ry = Y - py; dx += (uc * rx - us * ry) * wr; dy += (us * rx + uc * ry) * wr; }
+              if (dx < -c0 && Y < wy) { const lw = Y < A.waist ? 1 : 1 - sstep(A.waist, wy, Y); dx += (-c0 - c1 * Math.tanh((-dx - c0) / c1) - dx) * lw; }
+              p[2 * k] = X + dx; p[2 * k + 1] = Y + dy;
+              const d = dx * dx + dy * dy; if (d > peak) peak = d;
+            }
+            // 글자 쪽 안전장치: 허리 위 그림이 왼쪽으로 leftCap(CSS px) 넘게 가면 왼쪽 바람을 줄이고, 여유가 있으면 천천히 되돌림
+            const vis = visTop();
+            let left = 0;
+            for (let i = 0; i < vis.length; i++) { const k = vis[i], dx = p[2 * k] - r[2 * k]; if (dx < left) left = dx; }
+            left *= s;
+            if (S.dir < 0 && zr) S.leftK = -left > S.leftCap * 0.85 ? Math.max(0.2, S.leftK * 0.92) : Math.min(1, S.leftK + 0.002);
+            stats.left = left;
+            stats.peakD = Math.max(stats.peakD, Math.sqrt(peak) * s); stats.peakLeft = Math.min(stats.peakLeft, left);
+            (R.pins || []).forEach((q, i) => { const d = Math.hypot(...pins[i][1]) * s; stats.peakPin[q.id] = Math.max(stats.peakPin[q.id] || 0, d); });
+            if (R.rot) stats.peakPin.umbDeg = Math.max(stats.peakPin.umbDeg || 0, Math.abs(ph) / DEG);
+            stats.peakHead = Math.max(stats.peakHead, Math.abs(th) / DEG); stats.braceDeg = Math.max(stats.braceDeg, -th * Math.sign(S.dir || 1) / DEG); stats.peakSway = Math.max(stats.peakSway, Math.abs(sw) * s);
+            stats.headDeg = th / DEG; stats.umbNow = ph / DEG;
+            stats.deform = performance.now() - t0;
+          }
+          function draw() {
+            if (!ready || !css || gl.isContextLost()) return;
+            const G = look.G, cw = canvas.width, ch = canvas.height;
+            gl.bindBuffer(gl.ARRAY_BUFFER, B.pos); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.pos);
+            gl.viewport(0, 0, cw, ch); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+            const cub = stats.soft && !S.forceCubic ? 0 : S.cubic, { P, U } = PR[cub > 0 ? 1 : 0];
+            gl.useProgram(P); gl.bindVertexArray(B.vao);
+            gl.uniform4f(U.uMap, ...css.map); gl.uniform2f(U.uSize, cw, ch);
+            ['base', ...PARTS].forEach((k, i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, T[k]); });
+            const box = (b) => b ? b.box.map(v => v / 100) : [0, 0, 1, 1];
+            gl.uniform4fv(U.uEyeBox, box(G.blink)); gl.uniform4fv(U.uSmileBox, box(G.smile)); gl.uniform4fv(U.uMaskBox, box(G.mask));
+            gl.uniform1f(U.uEyeA, look.eye ? S.eyeA : 0); gl.uniform1f(U.uSmileA, look.smile ? S.smileA : 0); gl.uniform1f(U.uMaskA, look.mask ? S.maskA : 0);
+            gl.uniform4f(U.uTone, ...S.tone); gl.uniform1f(U.uSepia, S.sepia);
+            gl.uniform4f(U.uGlow, ...S.glow);
+            gl.uniform2f(U.uBlur, 6 / css.w, 6 / css.h);      // 번짐 12px = 표준편차 6 CSS px
+            gl.uniform1f(U.uLod, Math.log2(Math.max(1, 6 * G.w / css.w * 0.5)));
+            gl.uniform1f(U.uBias, S.bias); gl.uniform1f(U.uCubic, cub);
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, B.tri); gl.drawElements(gl.TRIANGLES, M.tri.length, M.idx, 0);
+            gl.bindVertexArray(null); stats.draws++;
+          }
+          // 소수 DPR 실기기: 브라우저가 실제로 그릴 기기 픽셀 크기(device-pixel-content-box)를 알려 주면 뒷버퍼를 거기에 맞춤(2px 넘게 다르면 믿지 않음)
+          if (typeof ResizeObserver === 'function') {
+            try {
+              new ResizeObserver((es) => {
+                const b = es[0].devicePixelContentBoxSize && es[0].devicePixelContentBoxSize[0]; if (!b || !css) return;
+                const Wd = b.inlineSize, Hd = b.blockSize;
+                if ((Wd !== canvas.width || Hd !== canvas.height) && Math.abs(Wd - canvas.width) <= 2 && Math.abs(Hd - canvas.height) <= 2) { canvas.width = Wd; canvas.height = Hd; devFix++; if (ready && M) draw(); }
+              }).observe(canvas, { box: 'device-pixel-content-box' });
+            } catch { /* 이 상자를 모르는 브라우저: 계산값 그대로 */ }
+          }
+          canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); ready = false; hooks.state && hooks.state('lost'); });
+          canvas.addEventListener('webglcontextrestored', () => { let ok = false; try { ok = initGL() && !!look; if (ok) upload(); } catch { ok = false; } hooks.state && hooks.state(ok && ready ? 'restored' : 'failed'); });
+
+          return {
+            S, stats, PAD,
+            get ok() { return ready && !!gl && !gl.isContextLost(); },
+            get look() { return look; },
+            init: () => { try { return initGL(); } catch (e) { console.warn('MeshBuddy', e); return false; } },
+            setLook(L) {
+              look = L; M = buildMesh(L); alphaMap = null;
+              S.pins = (L.rig.pins || []).map(() => ({ m: [0, 0], mv: [0, 0], q: [0, 0], qv: [0, 0] })); S.umb = [0, 0]; S.leftK = 1;
+              if (gl && !gl.isContextLost()) upload();
+            },
+            /** 패치(눈·웃음·마스크)가 늦게 받아지면 그 텍스처만 */
+            patch(kind, img) {
+              if (!look) return;
+              look[kind] = img;
+              if (!ready || !T || gl.isContextLost()) return;
+              gl.deleteTexture(T[kind]); T[kind] = texture(img);
+            },
+            /** <img> 상자(CSS px)·DPR·화면 위치 → 캔버스 자리·뒷버퍼. 캔버스는 img 둘레로 여백만큼 크고, 왼쪽 위가 기기 픽셀에 붙음. DPR 은 4 까지 */
+            layout(w, h, dpr, x = 0, y = 0) {
+              if (!look) return null;
+              dpr = Math.min(dpr || 1, 4);
+              const G = look.G, u = G.u || 1, sx = w / G.w, sy = h / G.h, pl = Math.ceil(PAD.l * u * sx), pt = Math.ceil(PAD.t * u * sy), R = Math.round;
+              css = { w, h, dpr, pl, pt, cw: w + pl + Math.ceil(PAD.r * u * sx), ch: h + pt + Math.ceil(PAD.b * u * sy) };
+              const cx0 = R((x - pl) * dpr), cy0 = R((y - pt) * dpr);
+              canvas.width = Math.max(1, R((x - pl + css.cw) * dpr) - cx0); canvas.height = Math.max(1, R((y - pt + css.ch) * dpr) - cy0);
+              Object.assign(canvas.style, { left: `${cx0 / dpr - x}px`, top: `${cy0 / dpr - y}px`, width: `${canvas.width / dpr}px`, height: `${canvas.height / dpr}px` });
+              css.map = [x * dpr - cx0, y * dpr - cy0, w * dpr / G.w, h * dpr / G.h];
+              css.ox = x - cx0 / dpr; css.oy = y - cy0 / dpr;
+              css.texelPerPx = G.h / (h * dpr);
+              return css;
+            },
+            update, deform, draw,
+            frame(dt) { const t0 = performance.now(); update(dt); deform(); draw(); stats.cpu = performance.now() - t0; },
+            tap() { S.tapT = S.t; },
+            hop() { S.hopT = S.t; S.hopK = 0; },
+            shiver() { S.shivT = S.t; },
+            lose() { ext && ext.loseContext(); },
+            restore() { ext && ext.restoreContext(); },
+            /** n 프레임을 GPU 가 끝낼 때까지 → 프레임당 ms */
+            bench(n = 120) {
+              const px = new Uint8Array(4), sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+              sync(); let t0 = performance.now();
+              for (let i = 0; i < n; i++) { update(1 / 60); deform(); draw(); }
+              sync(); const all = (performance.now() - t0) / n; t0 = performance.now();
+              for (let i = 0; i < n; i++) deform();
+              const def = (performance.now() - t0) / n;
+              return { frame: all, deform: def, verts: M.n, tris: M.tri.length / 3, canvas: [canvas.width, canvas.height], tex: [look.G.w, look.G.h], soft: stats.soft };
+            },
+            /** 검수용: 그림 px → 캔버스 CSS px, 흔들 자리와 지금 끝 변위 */
+            geom() {
+              if (!look || !css) return null;
+              const R = look.rig;
+              return { sx: css.w / look.G.w, sy: css.h / look.G.h, ox: css.ox, oy: css.oy, keep: R.keep || [], rot: R.rot || null, A: M.A,
+                pins: (R.pins || []).map((p, i) => ({ ...p, d: soft(S.pins[i].q, p.amp * S.boost) })) };
+            },
+            get verts() { return M ? M.n : 0; },
+            /** 돌풍 신호(앞쪽 입자가 읽음): gust 지금 세기, env 돌풍 포락선(강풍에서만), evt 마지막 돌풍 시작 시각, xs 강풍 세기, wind 지금 풍속, dir 방향(+ 오른쪽) */
+            get gust() { return { gust: S.gust, env: S.gEnv, evt: S.gEvt, xs: S.xs, wind: S.wind, t: S.t, dir: S.dir }; },
+            /** 검수: 그림 안(불투명) 정점의 지금 위치(img 상자 기준 CSS px) */
+            pts() {
+              if (!M.opq) { M.opq = []; for (let k = 0; k < M.n; k++) if (opaque(M.rest[2 * k], M.rest[2 * k + 1])) M.opq.push(k); }
+              const s = css.w / look.G.w, out = [];
+              M.opq.forEach((k) => { out.push(M.pos[2 * k] * s, M.pos[2 * k + 1] * s); });
+              return out;
+            },
+            gustNow(pk = 1.1) { S.gEvt = S.t; S.gPk = pk; S.gNext = S.t + 3.4; },
+            /** 뭉개짐 재기: 격자 변 길이 변화 |새/원래 − 1| 최댓값. zones = [[x, y, r], …](그림 px) 안의 변만 따로 */
+            strain(zones = []) {
+              const { rest: r, pos: p } = M; let all = 0; const per = zones.map(() => 0);
+              const E = (a, b) => { const L0 = Math.hypot(r[2 * b] - r[2 * a], r[2 * b + 1] - r[2 * a + 1]), L1 = Math.hypot(p[2 * b] - p[2 * a], p[2 * b + 1] - p[2 * a + 1]); return Math.abs(L1 / L0 - 1); };
+              for (let k = 0; k + 1 < M.n; k++) {
+                for (const nb of [k + 1, k + M.cols]) {
+                  if (nb >= M.n || (nb === k + 1 && (k + 1) % M.cols === 0)) continue;
+                  const mx = (r[2 * k] + r[2 * nb]) / 2, my = (r[2 * k + 1] + r[2 * nb + 1]) / 2;
+                  if (!opaque(mx, my)) continue;
+                  const v = E(k, nb); all = Math.max(all, v);
+                  zones.forEach(([zx, zy, zr], i) => { if (Math.hypot(mx - zx, my - zy) < zr) per[i] = Math.max(per[i], v); });
+                }
+              }
+              return { all, zones: per };
+            },
+            get css() { return css; },
+            get devFix() { return devFix; },
+          };
+        }
+        return { create, PAD, CELL };
+      })();
       // ---- 그림 캐릭터 ----
       // 코디 목록·크기·패치 좌표는 src/chars/looks.json + geo/*.json 을 빌드가 합쳐 심음 (그림이 실제로 있는 코디만)
-      const CHARS = {"std":840,"buckets":[["long",-5],["puffer",0],["coat",7],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"name":"네이비 벨티드 롱다운","bucket":"long","mood":"office","wx":[],"img":"long-1.410ac6e7.webp","w":333,"h":840,"head":0.006,"body":[0.051,0.808],"say":{"y":0.145,"x":0.114},"foot":0.727,"sil":[36,28,25,23,22,23,18,17,12,8,6,3,0,1,2,16,14,12,10,9],"feet":[13.8,73.0],"pad":0.48,"mouth":[39.46,14.6],"blink":{"img":"long-1.eye.b42f286e.webp","box":[27.9279,7.9762,24.3243,5.119]},"smile":{"img":"long-1.smile.9589dd81.webp","box":[27.9279,7.619,24.3243,8.5714]}},"long-2":{"name":"아이보리 코쿤 롱패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-2.07deb379.webp","w":268,"h":840,"head":0.0024,"body":[0.049,0.888],"say":{"y":0.145,"x":0.149},"foot":0.69,"sil":[39,32,30,28,27,27,20,18,15,11,8,5,1,1,1,4,14,13,11,10],"feet":[26.1,69.0],"pad":0.48,"mouth":[47.8,14.6],"blink":{"img":"long-2.eye.7c20a6fc.webp","box":[33.5821,8.0952,30.2239,5.0]},"smile":{"img":"long-2.smile.f8e7328c.webp","box":[33.5821,7.7381,30.2239,9.7619]}},"long-3":{"name":"차콜 방풍 롱파카","bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.7ec675e3.webp","w":308,"h":840,"head":0.0083,"body":[0.071,0.873],"say":{"y":0.145,"x":0.068},"foot":0.864,"sil":[40,34,31,28,22,18,12,9,7,4,2,0,1,3,22,20,18,16,15,14],"feet":[20.1,86.7],"pad":0.36,"only":true,"mouth":[48.93,14.6],"blink":{"img":"long-3.eye.0d6bb20c.webp","box":[36.6883,8.0952,26.6234,5.0]},"smile":{"img":"long-3.smile.14f5c6dc.webp","box":[36.3636,7.8571,26.9481,9.6429]}},"long-6":{"name":"버건디 롱 퀼팅 패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-6.c08944b0.webp","w":277,"h":829,"head":0.006,"body":[0.105,0.884],"say":{"y":0.134,"x":0.076},"foot":0.7,"sil":[41,36,31,30,22,21,14,10,6,3,1,1,2,25,25,22,19,17,16,14],"feet":[31.4,70.4],"pad":0.48,"mouth":[50.69,13.46],"blink":{"img":"long-6.eye.747355c4.webp","box":[33.213,6.8758,32.852,5.0663]},"smile":{"img":"long-6.smile.423da7db.webp","box":[36.4621,6.7551,29.6029,9.7708]}},"long-7":{"name":"실버 롱다운과 바라클라바","bucket":"long","mood":"weekend","wx":[],"img":"long-7.22e5645c.webp","w":291,"h":832,"head":0.0048,"body":[0.052,0.876],"say":{"y":0.137,"x":0.131},"foot":0.656,"sil":[37,32,30,29,28,27,22,18,12,8,5,3,1,1,4,17,15,14,12,11],"feet":[26.1,66.0],"pad":0.48,"mouth":[46.22,13.77],"blink":{"img":"long-7.eye.938bfa1a.webp","box":[32.9897,7.4519,27.8351,4.8077]},"smile":{"img":"long-7.smile.ebec3672.webp","box":[32.9897,6.0096,27.8351,10.6971]}},"long-8":{"name":"플럼 롱다운과 배럴팬츠","bucket":"long","mood":"office","wx":[],"img":"long-8.ef2f8f33.webp","w":288,"h":828,"head":0.006,"body":[0.059,0.844],"say":{"y":0.133,"x":0.128},"foot":0.646,"sil":[36,31,27,26,27,28,22,17,11,8,5,2,1,1,3,17,15,14,13,12],"feet":[25.7,64.6],"pad":0.36,"mouth":[45.38,13.36],"blink":{"img":"long-8.eye.71194416.webp","box":[31.9444,6.8841,28.8194,4.9517]},"smile":{"img":"long-8.smile.46589b96.webp","box":[31.9444,6.6425,28.4722,9.6618]}},"puffer-1":{"name":"초콜릿 하이넥 푸퍼","bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.6c61dddb.webp","w":301,"h":828,"head":0.006,"body":[0.07,0.864],"say":{"y":0.133,"x":0.179},"foot":0.847,"sil":[38,33,30,28,28,27,23,20,17,13,7,6,4,4,5,10,7,3,1,1],"feet":[20.9,84.7],"pad":0.48,"mouth":[47.51,13.36],"blink":{"img":"puffer-1.eye.ba398dd2.webp","box":[34.8837,6.6425,26.5781,5.1932]},"smile":{"img":"puffer-1.smile.4cd551db.webp","box":[34.8837,6.5217,26.5781,9.7826]}},"puffer-2":{"name":"파우더 블루 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.298b7aaf.webp","w":289,"h":845,"head":0.0059,"body":[0.138,0.851],"say":{"y":0.15,"x":0.145},"foot":0.647,"sil":[38,32,29,26,25,25,22,20,15,12,6,4,2,1,1,4,15,14,13,13],"feet":[25.3,64.7],"pad":0.47,"mouth":[45.19,15.1],"blink":{"img":"puffer-2.eye.82d0738c.webp","box":[31.8339,8.6391,28.3737,4.9704]},"smile":{"img":"puffer-2.smile.a90fb25b.webp","box":[31.8339,8.284,28.0277,9.7041]}},"puffer-3":{"name":"블랙 방수 후드 패딩","bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.997fb4d6.webp","w":296,"h":840,"head":0.0083,"body":[0.203,0.919],"say":{"y":0.145,"x":0.051},"foot":0.73,"sil":[44,38,34,28,20,19,12,9,5,2,1,1,3,27,26,25,22,22,20,20],"feet":[34.5,73.0],"pad":0.36,"only":true,"mouth":[53.55,14.6],"blink":{"img":"puffer-3.eye.65d57529.webp","box":[40.8784,8.2143,27.027,4.881]},"smile":{"img":"puffer-3.smile.3d665071.webp","box":[40.8784,7.9762,27.027,9.5238]}},"puffer-4":{"name":"크림 볼륨 푸퍼","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-4.23803396.webp","w":312,"h":829,"head":0.006,"body":[0.048,0.811],"say":{"y":0.134,"x":0.154},"foot":0.615,"sil":[35,31,28,25,25,25,21,18,14,12,8,6,4,1,1,1,2,3,1,1],"feet":[27.2,61.5],"pad":0.36,"mouth":[44.23,13.46],"blink":{"img":"puffer-4.eye.2fdc386c.webp","box":[31.7308,6.7551,25.9615,5.3076]},"smile":{"img":"puffer-4.smile.53b499c9.webp","box":[31.7308,6.6345,25.9615,9.8914]}},"puffer-6":{"name":"차콜 퀼팅 숏다운","bucket":"puffer","mood":"office","wx":[],"img":"puffer-6.fa014c46.webp","w":288,"h":829,"head":0.006,"body":[0.139,0.858],"say":{"y":0.134,"x":0.132},"foot":0.642,"sil":[36,31,28,26,26,25,20,17,12,9,5,2,1,2,4,16,14,13,12,13],"feet":[27.1,64.2],"pad":0.48,"mouth":[45.69,13.46],"blink":{"img":"puffer-6.eye.8d690c16.webp","box":[32.2917,6.7551,28.125,5.187]},"smile":{"img":"puffer-6.smile.fdd8092b.webp","box":[32.2917,6.6345,28.125,9.7708]}},"puffer-7":{"name":"코발트 크롭 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-7.c0d0e5a4.webp","w":295,"h":827,"head":0.0048,"body":[0.153,0.871],"say":{"y":0.132,"x":0.139},"foot":0.664,"sil":[37,33,29,28,28,30,26,18,12,8,5,2,1,2,5,14,14,17,17,18],"feet":[25.1,66.4],"pad":0.48,"mouth":[47.05,13.25],"blink":{"img":"puffer-7.eye.f0c0e342.webp","box":[33.8983,6.7715,27.4576,5.0786]},"smile":{"img":"puffer-7.smile.5f1bc213.webp","box":[33.8983,6.5296,27.4576,9.7944]}},"puffer-8":{"name":"살구 숏다운과 데님","bucket":"puffer","mood":"office","wx":[],"img":"puffer-8.100d04cd.webp","w":292,"h":827,"head":0.0048,"body":[0.127,0.904],"say":{"y":0.132,"x":0.134},"foot":0.651,"sil":[36,32,28,27,27,31,21,17,11,8,5,2,1,1,4,14,12,11,11,17],"feet":[25.3,65.4],"pad":0.36,"mouth":[46.06,13.25],"blink":{"img":"puffer-8.eye.a6942b10.webp","box":[32.8767,6.7715,27.7397,5.0786]},"smile":{"img":"puffer-8.smile.4e832fe2.webp","box":[32.8767,6.5296,27.7397,9.7944]}},"puffer-9":{"name":"로즈 패딩과 플리츠","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-9.78b37642.webp","w":296,"h":840,"head":0.0048,"body":[0.118,0.875],"say":{"y":0.145,"x":0.152},"foot":0.652,"sil":[43,35,31,28,27,28,23,21,16,9,6,3,1,1,3,17,20,18,16,14],"feet":[28.7,65.2],"pad":0.48,"mouth":[46.96,14.6],"blink":{"img":"puffer-9.eye.20f4bef3.webp","box":[33.7838,8.0952,27.7027,5.0]},"smile":{"img":"puffer-9.smile.c3eed863.webp","box":[34.1216,7.9762,27.027,9.5238]}},"puffer-10":{"name":"블루 체크 패딩과 벌룬진","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-10.7dead3ac.webp","w":296,"h":836,"head":0.006,"body":[0.074,0.872],"say":{"y":0.141,"x":0.142},"foot":0.666,"sil":[43,35,32,29,28,29,24,22,14,9,6,1,1,2,4,5,2,2,2,9],"feet":[25.7,66.6],"pad":0.48,"mouth":[47.03,14.19],"blink":{"img":"puffer-10.eye.e511f2d2.webp","box":[30.7432,6.4593,30.7432,6.5789]},"smile":{"img":"puffer-10.smile.70959304.webp","box":[33.7838,7.6555,27.7027,9.8086]}},"puffer-11":{"name":"차콜 퍼 후드 봄버","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-11.b1c1f4c9.webp","w":294,"h":835,"head":0.006,"body":[0.136,0.871],"say":{"y":0.14,"x":0.129},"foot":0.667,"sil":[37,32,30,28,28,19,12,12,13,8,5,2,1,2,4,17,20,18,17,15],"feet":[25.9,66.7],"pad":0.48,"mouth":[46.94,14.08],"blink":{"img":"puffer-11.eye.7858e1a6.webp","box":[33.6735,7.5449,27.551,5.0299]},"smile":{"img":"puffer-11.smile.04be47d8.webp","box":[33.6735,6.1078,27.8912,10.8982]}},"coat-1":{"name":"베이지 벨티드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-1.c8eb8ac8.webp","w":293,"h":840,"head":0.006,"body":[0.058,0.898],"say":{"y":0.145,"x":0.143},"foot":0.648,"sil":[42,34,30,27,26,27,23,21,15,10,8,5,3,3,4,20,18,16,13,12],"feet":[28.0,65.2],"pad":0.48,"mouth":[46.18,14.6],"blink":{"img":"coat-1.eye.dee95a18.webp","box":[32.7645,7.9762,27.9863,5.119]},"smile":{"img":"coat-1.smile.a4ae7f1a.webp","box":[32.7645,7.8571,27.9863,9.6429]}},"coat-2":{"name":"차콜 퍼널넥 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-2.cc3ea90e.webp","w":351,"h":840,"head":0.0071,"body":[0.134,0.88],"say":{"y":0.145,"x":0.311},"foot":0.707,"sil":[52,45,42,39,39,39,35,34,31,29,29,27,27,26,25,23,21,20,18,17],"feet":[39.9,70.7],"pad":0.48,"mouth":[55.19,14.6],"blink":{"img":"coat-2.eye.8f6cd2b1.webp","box":[44.1595,8.0952,23.0769,5.0]},"smile":{"img":"coat-2.smile.a42510d8.webp","box":[44.1595,7.8571,23.0769,9.7619]}},"coat-3":{"name":"초콜릿 하프 무스탕","bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.0d68069f.webp","w":271,"h":829,"head":0.006,"body":[0.081,0.808],"say":{"y":0.134,"x":0.162},"foot":0.697,"sil":[39,34,31,28,29,28,22,19,15,11,5,3,1,1,4,5,3,2,2,12],"feet":[29.2,69.7],"pad":0.48,"mouth":[49.45,13.46],"blink":{"img":"coat-3.eye.d66ce9eb.webp","box":[35.0554,6.8758,30.2583,4.9457]},"smile":{"img":"coat-3.smile.2207b572.webp","box":[35.0554,6.6345,30.2583,9.7708]}},"coat-4":{"name":"네이비 맥코트와 우산","bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.eedf2328.webp","w":436,"h":966,"head":0.0041,"body":[0.351,0.908],"say":{"y":0.257,"x":0.326},"foot":0.764,"sil":[42,20,11,5,0,5,9,30,46,45,44,42,40,38,36,35,34,34,36,44],"feet":[50.7,76.6],"pad":0.41,"only":true,"mouth":[63.9,25.73],"blink":{"img":"coat-4.eye.89933f56.webp","box":[55.0459,20.0828,18.578,4.3478]},"smile":{"img":"coat-4.smile.abc81b25.webp","box":[55.0459,19.8758,18.578,8.3851]}},"coat-5":{"name":"아이보리 트위드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-5.caa93037.webp","w":245,"h":829,"head":0.006,"body":[0.057,0.914],"say":{"y":0.134,"x":0.114},"foot":0.927,"sil":[33,27,23,21,21,20,15,13,11,9,6,6,2,2,2,4,10,10,8,6],"feet":[15.5,92.7],"pad":0.48,"mouth":[44.33,13.46],"blink":{"img":"coat-5.eye.0fc2c51a.webp","box":[28.5714,6.8758,33.0612,5.0663]},"smile":{"img":"coat-5.smile.a508f66a.webp","box":[28.5714,6.6345,33.0612,9.7708]}},"coat-6":{"name":"모카 발마칸 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-6.fccbb5e9.webp","w":316,"h":844,"head":0.0059,"body":[0.098,0.908],"say":{"y":0.149,"x":0.294},"foot":0.744,"sil":[51,44,42,40,39,40,36,33,30,28,26,25,24,22,20,19,17,16,13,12],"feet":[38.3,74.4],"pad":0.47,"mouth":[56.58,15.0],"blink":{"img":"coat-6.eye.e534160b.webp","box":[44.3038,9.4787,26.2658,4.0284]},"smile":{"img":"coat-6.smile.dd59c0c0.webp","box":[44.3038,8.4123,26.2658,9.5972]}},"coat-7":{"name":"클래식 레드 연말 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-7.63af36ea.webp","w":260,"h":828,"head":0.0048,"body":[0.058,0.881],"say":{"y":0.133,"x":0.142},"foot":0.681,"sil":[36,31,28,25,25,24,20,16,13,11,8,6,3,2,3,16,12,11,10,8],"feet":[26.9,68.5],"pad":0.48,"season":["12-20","12-31"],"mouth":[47.15,13.36],"blink":{"img":"coat-7.eye.603b6ba9.webp","box":[32.3077,6.8841,31.1538,5.1932]},"smile":{"img":"coat-7.smile.08054f12.webp","box":[31.9231,6.6425,31.5385,9.7826]}},"coat-8":{"name":"크롭 무스탕과 카고","bucket":"coat","mood":"weekend","wx":[],"img":"coat-8.be356a42.webp","w":289,"h":831,"head":0.006,"body":[0.145,0.862],"say":{"y":0.136,"x":0.128},"foot":0.664,"sil":[37,33,30,28,27,25,21,17,12,9,6,2,1,2,4,13,12,17,16,16],"feet":[24.9,66.4],"pad":0.48,"mouth":[46.19,13.67],"blink":{"img":"coat-8.eye.6ebcb533.webp","box":[32.526,6.7389,28.7197,5.4152]},"smile":{"img":"coat-8.smile.b8e236b3.webp","box":[32.526,5.8965,28.3737,10.71]}},"long-4":{"name":"크림 롱 테디 코트","bucket":"coat","mood":"weekend","wx":[],"img":"long-4.3978a1c9.webp","w":264,"h":829,"head":0.006,"body":[0.061,0.871],"say":{"y":0.134,"x":0.144},"foot":0.693,"sil":[38,32,29,26,26,25,21,17,13,10,7,4,2,1,2,5,14,12,10,9],"feet":[27.3,69.7],"pad":0.48,"mouth":[48.14,13.46],"blink":{"img":"long-4.eye.dae764cc.webp","box":[33.3333,6.7551,31.0606,5.3076]},"smile":{"img":"long-4.smile.b4b34ad7.webp","box":[33.3333,6.6345,31.0606,9.8914]}},"long-5":{"name":"카멜 더블 롱코트","bucket":"coat","mood":"office","wx":[],"img":"long-5.3d600437.webp","w":297,"h":828,"head":0.0048,"body":[0.037,0.832],"say":{"y":0.133,"x":0.114},"foot":0.579,"sil":[30,26,22,20,20,19,15,12,10,9,7,7,5,3,2,2,2,2,4,7],"feet":[21.9,57.9],"pad":0.48,"mouth":[40.0,13.36],"blink":{"img":"long-5.eye.24b961dc.webp","box":[26.936,6.7633,27.2727,5.0725]},"smile":{"img":"long-5.smile.0b3b319a.webp","box":[26.936,6.5217,27.2727,9.9034]}},"puffer-5":{"name":"카멜 하프 더플코트","bucket":"coat","mood":"weekend","wx":[],"img":"puffer-5.7d88f964.webp","w":301,"h":829,"head":0.006,"body":[0.096,0.864],"say":{"y":0.134,"x":0.179},"foot":0.661,"sil":[39,34,31,29,28,28,24,20,17,15,12,10,7,6,7,9,6,4,1,1],"feet":[28.6,66.4],"pad":0.48,"mouth":[47.87,13.46],"blink":{"img":"puffer-5.eye.8f22b41c.webp","box":[35.2159,6.8758,26.9103,5.0663]},"smile":{"img":"puffer-5.smile.14033fe5.webp","box":[35.2159,6.7551,26.9103,9.6502]}},"coat-11":{"name":"빨간 머플러와 오트밀 숏코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-11.eb2a24df.webp","w":290,"h":848,"head":0.0059,"body":[0.107,0.855],"say":{"y":0.153,"x":0.134},"foot":0.645,"sil":[36,32,28,22,22,25,24,20,16,11,7,3,1,1,2,13,11,10,9,10],"feet":[27.6,64.5],"pad":0.47,"mouth":[45.83,15.4],"blink":{"img":"coat-11.eye.042860a0.webp","box":[32.4138,7.9009,28.2759,6.0142]},"smile":{"img":"coat-11.smile.b6a78c80.webp","box":[32.4138,7.9009,28.2759,10.3774]}},"coat-12":{"name":"아이보리 퍼와 벌룬 미니","bucket":"coat","mood":"weekend","wx":[],"img":"coat-12.2f47e35f.webp","w":292,"h":827,"head":0.0048,"body":[0.113,0.86],"say":{"y":0.132,"x":0.12},"foot":0.647,"sil":[36,32,29,29,29,25,21,17,11,7,4,1,1,2,5,14,13,15,13,9],"feet":[27.7,65.1],"pad":0.48,"mouth":[46.23,13.25],"blink":{"img":"coat-12.eye.d1226a66.webp","box":[32.8767,6.6505,28.4247,5.0786]},"smile":{"img":"coat-12.smile.f2b6af07.webp","box":[32.8767,6.5296,28.0822,9.6735]}},"coat-13":{"name":"라일락 퍼와 도트 미니","bucket":"coat","mood":"weekend","wx":[],"img":"coat-13.6376f12c.webp","w":292,"h":827,"head":0.0048,"body":[0.099,0.863],"say":{"y":0.132,"x":0.13},"foot":0.658,"sil":[36,32,29,27,27,25,21,17,11,8,5,1,1,2,4,10,8,7,7,13],"feet":[26.7,65.8],"pad":0.48,"mouth":[46.47,13.25],"blink":{"img":"coat-13.eye.227099c7.webp","box":[33.2192,4.9577,27.7397,6.7715]},"smile":{"img":"coat-13.smile.f7f16ef5.webp","box":[33.2192,4.8368,27.7397,11.3664]}},"jacket-1":{"name":"네이비 블레이저","bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.63f0dc20.webp","w":270,"h":829,"head":0.006,"body":[0.13,0.904],"say":{"y":0.134,"x":0.159},"foot":0.681,"sil":[38,32,29,27,27,25,21,17,14,10,7,2,1,1,3,16,14,12,10,10],"feet":[27.4,68.5],"pad":0.48,"mouth":[47.96,13.46],"blink":{"img":"jacket-1.eye.ce2dba85.webp","box":[33.7037,6.8758,30.0,5.0663]},"smile":{"img":"jacket-1.smile.853c2a62.webp","box":[33.7037,6.7551,30.0,9.6502]}},"jacket-2":{"name":"스웨이드 블루종","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.3107b57f.webp","w":295,"h":829,"head":0.006,"body":[0.071,0.858],"say":{"y":0.134,"x":0.173},"foot":0.654,"sil":[37,32,29,27,27,26,22,20,16,12,7,5,3,3,5,9,5,2,2,1],"feet":[27.5,65.8],"pad":0.48,"mouth":[46.75,13.46],"blink":{"img":"jacket-2.eye.3a4a7019.webp","box":[33.5593,6.8758,27.4576,5.0663]},"smile":{"img":"jacket-2.smile.eddcb134.webp","box":[33.5593,6.7551,27.4576,9.7708]}},"jacket-3":{"name":"베이지 방수 재킷과 우산","bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.ad7a02b8.webp","w":466,"h":1008,"head":0.005,"body":[0.326,0.899],"say":{"y":0.288,"x":0.345},"foot":0.85,"sil":[42,19,10,4,0,6,9,23,32,45,43,42,39,34,34,35,35,34,34,37],"feet":[46.6,85.2],"pad":0.3,"only":true,"mouth":[62.94,28.83],"blink":{"img":"jacket-3.eye.635ca9fd.webp","box":[54.721,23.3135,17.382,4.2659]},"smile":{"img":"jacket-3.smile.9378801b.webp","box":[54.721,23.2143,17.382,8.0357]}},"jacket-4":{"name":"체리 트랙 재킷","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-4.a132cfa0.webp","w":288,"h":829,"head":0.006,"body":[0.069,0.854],"say":{"y":0.134,"x":0.146},"foot":0.649,"sil":[35,31,28,27,23,23,20,17,13,9,5,2,1,1,4,15,16,15,13,12],"feet":[24.7,64.9],"pad":0.48,"mouth":[45.87,13.46],"blink":{"img":"jacket-4.eye.41e48240.webp","box":[31.9444,6.8758,29.1667,5.0663]},"smile":{"img":"jacket-4.smile.72a027e9.webp","box":[31.25,5.3076,29.8611,11.0977]}},"jacket-5":{"name":"그레이 데님과 버뮤다","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-5.06b06881.webp","w":288,"h":829,"head":0.006,"body":[0.135,0.872],"say":{"y":0.134,"x":0.139},"foot":0.646,"sil":[36,31,27,26,27,30,25,17,13,9,6,2,1,2,4,14,13,16,15,14],"feet":[25.0,64.6],"pad":0.48,"mouth":[45.56,13.46],"blink":{"img":"jacket-5.eye.0b8ec03f.webp","box":[32.2917,6.8758,28.125,5.0663]},"smile":{"img":"jacket-5.smile.46577122.webp","box":[31.5972,5.3076,29.5139,11.0977]}},"coat-9":{"name":"인디고 데님 재킷","bucket":"jacket","mood":"office","wx":[],"img":"coat-9.3a43a7a0.webp","w":304,"h":829,"head":0.0048,"body":[0.089,0.839],"say":{"y":0.134,"x":0.184},"foot":0.668,"sil":[39,34,31,29,30,32,28,21,17,13,10,6,5,6,9,9,8,5,2,1],"feet":[29.6,67.1],"pad":0.48,"mouth":[48.36,13.46],"blink":{"img":"coat-9.eye.5abc5ea4.webp","box":[35.8553,7.117,26.6447,4.8251]},"smile":{"img":"coat-9.smile.6a080415.webp","box":[35.1974,5.6695,27.3026,10.7358]}},"coat-10":{"name":"라일락 후드 점퍼","bucket":"jacket","mood":"office","wx":[],"img":"coat-10.4bdb6865.webp","w":291,"h":829,"head":0.0048,"body":[0.151,0.866],"say":{"y":0.134,"x":0.148},"foot":0.653,"sil":[36,32,28,26,26,25,21,17,13,8,5,2,1,2,4,13,13,15,15,17],"feet":[25.8,65.6],"pad":0.48,"mouth":[46.25,13.46],"blink":{"img":"coat-10.eye.b8fc47df.webp","box":[32.646,6.7551,28.866,5.187]},"smile":{"img":"coat-10.smile.dff885c3.webp","box":[32.9897,5.3076,28.5223,10.9771]}},"jacket-6":{"name":"차콜 퍼 후드 집업","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-6.9b6151ef.webp","w":284,"h":826,"head":0.0061,"body":[0.144,0.852],"say":{"y":0.131,"x":0.13},"foot":0.644,"sil":[35,32,28,26,28,23,14,13,12,8,6,1,1,2,4,18,16,14,14,14],"feet":[25.7,64.4],"pad":0.48,"mouth":[45.49,13.15],"blink":{"img":"jacket-6.eye.134ffeae.webp","box":[31.6901,6.9007,28.8732,5.0847]},"smile":{"img":"jacket-6.smile.f750bb7c.webp","box":[31.6901,6.4165,28.8732,10.0484]}},"jacket-7":{"name":"빨간 장갑과 아이보리 퀼팅","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-7.6a2cd932.webp","w":295,"h":840,"head":0.0131,"body":[0.115,0.868],"say":{"y":0.145,"x":0.149},"foot":0.658,"sil":[43,34,31,28,27,28,23,21,15,10,7,2,1,1,4,15,13,11,10,10],"feet":[26.1,65.8],"pad":0.48,"mouth":[46.61,14.6],"blink":{"img":"jacket-7.eye.7ae229c4.webp","box":[33.5593,8.0952,27.4576,5.0]},"smile":{"img":"jacket-7.smile.86ab4729.webp","box":[33.5593,7.619,27.4576,9.881]}},"jacket-8":{"name":"크림 퀼팅 니트와 플리츠","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-8.5ec993df.webp","w":318,"h":840,"head":0.0071,"body":[0.088,0.887],"say":{"y":0.145,"x":0.123},"foot":0.582,"sil":[37,29,27,23,23,24,18,15,12,9,7,3,1,1,3,17,15,12,9,6],"feet":[24.2,58.2],"pad":0.36,"mouth":[41.16,14.6],"blink":{"img":"jacket-8.eye.8e1a0018.webp","box":[28.9308,8.0952,25.4717,5.0]},"smile":{"img":"jacket-8.smile.8f6c770e.webp","box":[28.9308,7.2619,25.4717,10.3571]}},"sleeve-1":{"name":"블루 셔츠와 카디건","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.ba57b85f.webp","w":288,"h":829,"head":0.006,"body":[0.076,0.823],"say":{"y":0.134,"x":0.108},"foot":0.597,"sil":[31,26,23,21,21,20,15,13,9,7,6,4,2,1,1,4,6,5,5,11],"feet":[21.2,59.7],"pad":0.36,"mouth":[40.76,13.46],"blink":{"img":"sleeve-1.eye.7ae33b41.webp","box":[27.4306,6.8758,28.125,5.0663]},"smile":{"img":"sleeve-1.smile.eb767f11.webp","box":[27.4306,6.7551,28.125,9.6502]}},"sleeve-2":{"name":"핑크 카디건과 미디스커트","bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.a5851902.webp","w":294,"h":829,"head":0.0048,"body":[0.048,0.874],"say":{"y":0.134,"x":0.167},"foot":0.646,"sil":[37,32,29,27,27,26,22,19,15,11,8,4,3,4,6,12,7,4,3,2],"feet":[28.2,64.6],"pad":0.48,"mouth":[46.46,13.46],"blink":{"img":"sleeve-2.eye.23751288.webp","box":[33.3333,6.7551,27.551,5.187]},"smile":{"img":"sleeve-2.smile.e037d544.webp","box":[33.3333,6.5139,27.551,9.8914]}},"sleeve-3":{"name":"오버셔츠와 마스크","bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.f1b7f18e.webp","w":287,"h":830,"head":0.0048,"body":[0.125,0.857],"say":{"y":0.135,"x":0.146},"foot":0.652,"sil":[35,31,26,26,25,24,20,17,13,9,6,2,1,1,3,15,13,11,10,10],"feet":[25.1,65.2],"pad":0.36,"only":true,"masked":true,"mouth":[45.37,13.57],"blink":{"img":"sleeve-3.eye.cfa7cfd1.webp","box":[32.0557,6.8675,28.223,5.3012]},"smile":{"img":"sleeve-3.smile.bdf62d48.webp","box":[31.7073,5.5422,28.5714,6.6265]}},"sleeve-4":{"name":"라벤더 윈드브레이커와 우산","bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.ed627132.webp","w":432,"h":963,"head":0.0052,"body":[0.315,0.907],"say":{"y":0.254,"x":0.315},"foot":0.755,"sil":[24,11,2,0,7,8,19,29,44,42,41,37,31,31,34,34,34,34,37,43],"feet":[49.8,75.7],"pad":0.42,"only":true,"mouth":[62.92,25.5],"blink":{"img":"sleeve-4.eye.d13bc2ac.webp","box":[54.1667,19.73,18.5185,4.4652]},"smile":{"img":"sleeve-4.smile.d1d14aee.webp","box":[53.7037,19.2108,18.9815,8.8266]}},"sleeve-5":{"name":"블루 볼레로와 슬랙스","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-5.087c361e.webp","w":284,"h":829,"head":0.006,"body":[0.137,0.789],"say":{"y":0.134,"x":0.134},"foot":0.634,"sil":[34,30,26,25,26,28,23,15,12,10,6,2,1,1,3,19,16,14,13,13],"feet":[25.4,63.7],"pad":0.48,"mouth":[44.72,13.46],"blink":{"img":"sleeve-5.eye.c306cec1.webp","box":[30.9859,7.5995,29.2254,4.3426]},"smile":{"img":"sleeve-5.smile.b58d5f21.webp","box":[30.9859,6.6345,28.8732,9.7708]}},"tee-1":{"name":"버터 옐로 반팔 니트","bucket":"tee","mood":"office","wx":[],"img":"tee-1.e55f6c54.webp","w":312,"h":829,"head":0.006,"body":[0.147,0.897],"say":{"y":0.134,"x":0.272},"foot":0.737,"sil":[48,43,40,38,38,37,33,30,26,25,25,23,23,25,23,22,21,20,19,17],"feet":[38.5,73.7],"pad":0.48,"mouth":[56.35,13.46],"blink":{"img":"tee-1.eye.ac4a461f.webp","box":[43.9103,6.8758,25.9615,5.0663]},"smile":{"img":"tee-1.smile.be942213.webp","box":[43.9103,6.7551,25.9615,9.7708]}},"tee-2":{"name":"화이트 티와 린넨 팬츠","bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.ce77edb1.webp","w":350,"h":829,"head":0.0048,"body":[0.12,0.849],"say":{"y":0.134,"x":0.311},"foot":0.706,"sil":[47,43,40,38,38,38,34,32,30,28,25,25,29,28,26,24,24,22,21,18],"feet":[39.1,70.9],"pad":0.36,"mouth":[55.03,13.46],"blink":{"img":"tee-2.eye.701aa5bf.webp","box":[44.0,6.7551,23.1429,5.187]},"smile":{"img":"tee-2.smile.e75c1f3b.webp","box":[44.0,6.6345,23.1429,9.7708]}},"tee-3":{"name":"시어서커 셔츠와 우산","bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.0a5fb840.webp","w":473,"h":988,"head":0.0051,"body":[0.323,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"sil":[43,20,11,4,0,5,8,21,32,45,45,44,41,34,34,36,39,39,41,47],"feet":[55.0,78.6],"pad":0.3,"only":true,"mouth":[66.91,27.39],"blink":{"img":"tee-3.eye.431b1dad.webp","box":[58.7738,21.7611,17.1247,4.3522]},"smile":{"img":"tee-3.smile.75eb7370.webp","box":[58.7738,21.6599,17.1247,8.1984]}},"tee-4":{"name":"핑크 링거와 버뮤다","bucket":"tee","mood":"weekend","wx":[],"img":"tee-4.de961f96.webp","w":280,"h":840,"head":0.0036,"body":[0.093,0.846],"say":{"y":0.145,"x":0.125},"foot":0.636,"sil":[40,31,27,24,24,27,27,18,12,8,5,4,1,1,2,17,15,13,11,10],"feet":[23.2,63.9],"pad":0.48,"mouth":[43.79,14.6],"blink":{"img":"tee-4.eye.56c4b75a.webp","box":[30.0,6.9048,29.2857,6.1905]},"smile":{"img":"tee-4.smile.64a5c5db.webp","box":[30.0,6.1905,29.2857,11.3095]}}}};
+      const CHARS = {"std":1260,"u":1.5,"buckets":[["long",-5],["puffer",0],["coat",7],["jacket",12],["sleeve",20],["tee",null]],"looks":{"long-1":{"name":"네이비 벨티드 롱다운","bucket":"long","mood":"office","wx":[],"img":"long-1.8d9c72e9.webp","w":499,"h":1260,"head":0.0063,"body":[0.052,0.81],"say":{"y":0.145,"x":0.112},"foot":0.729,"sil":[35,28,25,23,22,23,19,17,11,8,6,3,1,1,2,16,14,12,10,9],"feet":[13.8,72.9],"pad":0.48,"mouth":[39.5,14.6],"eye":[200.1,138.9],"rig":{"pins":[{"id":"hairR","root":[333.1,237.0],"tip":[381.1,402.0],"r":45.0,"amp":30.0,"wind":1.0,"cs":8,"cut":[360.1,438.0,342.1,282.0]},{"id":"hemL","root":[84.4,725.0],"tip":[-1.4,948.0],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[182.6,725.0],"tip":[268.4,948.0],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[200.1,150.0],"r":74.7},{"at":[144.3,283.8],"r":55.8,"b":"ph"},{"at":[447.9,839.1],"r":50.2,"b":"ph"},{"at":[382.5,750.0],"r":90.0}]},"blink":{"img":"long-1.eye.8e4ced5d.webp","box":[28.4569,8.254,23.2465,4.5238]},"smile":{"img":"long-1.smile.4c6ddf82.webp","box":[28.4569,7.9365,23.2465,9.127]}},"long-2":{"name":"아이보리 코쿤 롱패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-2.0afdeba6.webp","w":402,"h":1260,"head":0.0024,"body":[0.05,0.888],"say":{"y":0.145,"x":0.147},"foot":0.689,"sil":[39,33,30,28,27,27,20,18,15,12,8,5,1,1,1,4,14,13,12,10],"feet":[26.4,69.2],"pad":0.48,"mouth":[47.81,14.6],"eye":[195.2,138.9],"rig":{"pins":[{"id":"hairR","root":[328.2,237.0],"tip":[379.2,413.4],"r":48.2,"amp":35.2,"wind":1.0,"cs":8,"cut":[340.0,446.8,312.1,147.8]},{"id":"hairL","root":[109.2,117.0],"tip":[66.9,268.4],"r":33.0,"amp":22.5,"wind":0.7,"cs":6,"cut":[123.8,103.6,105.9,301.8]},{"id":"hemL","root":[79.9,752.0],"tip":[-5.8,975.0],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,752.0],"tip":[320.9,975.0],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[195.1,150.0],"r":74.7},{"at":[139.5,283.8],"r":55.8,"b":"ph"},{"at":[329.0,611.1],"r":50.2,"b":"ph"},{"at":[270.0,427.5],"r":67.5}]},"blink":{"img":"long-2.eye.c6a4aabd.webp","box":[34.3284,8.3333,29.1045,4.5238]},"smile":{"img":"long-2.smile.d50d48a5.webp","box":[34.0796,8.0159,28.8557,9.3651]}},"long-3":{"name":"차콜 방풍 롱파카","bucket":"long","mood":"wx","wx":["snow","wind","rain"],"img":"long-3.c022f476.webp","w":462,"h":1260,"head":0.0079,"body":[0.071,0.874],"say":{"y":0.145,"x":0.069},"foot":0.864,"sil":[40,33,31,28,22,18,12,9,7,4,2,1,1,3,22,20,18,16,15,14],"feet":[20.1,86.6],"pad":0.4,"only":true,"mouth":[48.92,14.6],"eye":[229.0,138.9],"rig":{"pins":[{"id":"hairR","root":[362.1,237.0],"tip":[410.1,402.0],"r":45.0,"amp":12.0,"wind":1.0,"cs":8,"cut":[389.1,438.0,371.1,282.0]},{"id":"hemL","root":[117.4,714.5],"tip":[31.7,937.5],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[272.5,714.5],"tip":[358.4,937.5],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[229.0,150.0],"r":74.7},{"at":[173.2,283.8],"r":55.8,"b":"ph"},{"at":[416.0,689.1],"r":50.2,"b":"ph"}]},"blink":{"img":"long-3.eye.9e7af5d8.webp","box":[37.4459,8.4127,25.5411,4.4444]},"smile":{"img":"long-3.smile.a1c08ada.webp","box":[37.013,8.0159,25.974,9.3651]}},"long-6":{"name":"버건디 롱 퀼팅 패딩","bucket":"long","mood":"weekend","wx":[],"img":"long-6.ee9b95d6.webp","w":415,"h":1243,"head":0.0056,"body":[0.104,0.887],"say":{"y":0.134,"x":0.075},"foot":0.704,"sil":[41,36,31,30,22,21,14,10,6,3,1,1,2,25,25,22,19,17,16,14],"feet":[31.6,70.4],"pad":0.48,"mouth":[50.75,13.43],"eye":[213.6,121.9],"rig":{"pins":[{"id":"hairR","root":[346.6,220.0],"tip":[344.1,231.5],"r":31.5,"amp":14.9,"wind":1.0,"cs":8,"cut":[373.4,264.9,346.6,130.8]},{"id":"hemL","root":[132.4,662.0],"tip":[46.7,885.0],"r":79.3,"amp":27.3,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,662.0],"tip":[320.9,885.0],"r":71.4,"amp":27.3,"wind":0.85,"k":0.8}],"keep":[{"at":[213.6,133.1],"r":74.7},{"at":[157.8,266.9],"r":55.8,"b":"ph"},{"at":[336.0,617.1],"r":50.2,"b":"ph"},{"at":[292.5,435.0],"r":67.5}]},"blink":{"img":"long-6.eye.f7bc2c15.webp","box":[33.9759,7.1601,31.5663,4.5052]},"smile":{"img":"long-6.smile.074a62ff.webp","box":[37.1084,6.9992,28.4337,9.3323]}},"long-7":{"name":"실버 롱다운과 바라클라바","bucket":"long","mood":"weekend","wx":[],"img":"long-7.54d7edc5.webp","w":436,"h":1248,"head":0.0048,"body":[0.05,0.881],"say":{"y":0.137,"x":0.131},"foot":0.658,"sil":[37,32,30,29,28,27,22,18,12,9,5,2,1,1,4,17,15,13,12,11],"feet":[26.1,65.8],"pad":0.48,"mouth":[46.26,13.77],"eye":[204.7,126.9],"rig":{"pins":[{"id":"hemL","root":[76.9,744.5],"tip":[-8.9,967.5],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[250.0,744.5],"tip":[335.9,967.5],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[204.8,138.0],"r":74.7},{"at":[148.9,271.8],"r":55.8,"b":"ph"},{"at":[390.0,677.1],"r":50.2,"b":"ph"},{"at":[277.5,375.0],"r":67.5}]},"blink":{"img":"long-7.eye.48be1225.webp","box":[33.7156,7.6923,26.3761,4.2468]},"smile":{"img":"long-7.smile.850c62d1.webp","box":[33.7156,6.5705,26.6055,9.9359]}},"long-8":{"name":"플럼 롱다운과 배럴팬츠","bucket":"long","mood":"office","wx":[],"img":"long-8.20925392.webp","w":432,"h":1242,"head":0.0056,"body":[0.06,0.843],"say":{"y":0.133,"x":0.127},"foot":0.646,"sil":[36,31,27,26,27,28,22,17,12,8,5,1,1,1,3,17,15,14,13,12],"feet":[25.7,64.6],"pad":0.4,"mouth":[45.37,13.36],"eye":[199.0,120.9],"rig":{"pins":[{"id":"hairR","root":[332.1,219.0],"tip":[353.1,323.4],"r":31.5,"amp":20.9,"wind":1.0,"cs":8,"cut":[358.8,356.9,316.0,129.8]},{"id":"hairL","root":[113.1,99.0],"tip":[97.8,225.5],"r":33.0,"amp":14.4,"wind":0.7,"cs":6,"cut":[127.5,85.7,113.1,258.9]},{"id":"hemL","root":[102.4,737.0],"tip":[16.6,960.0],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,737.0],"tip":[320.9,960.0],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[199.0,132.0],"r":74.7},{"at":[143.2,265.8],"r":55.8,"b":"ph"},{"at":[384.9,671.1],"r":50.2,"b":"ph"},{"at":[315.0,450.0],"r":67.5}]},"blink":{"img":"long-8.eye.6eb029fb.webp","box":[32.4074,7.1659,27.5463,4.4283]},"smile":{"img":"long-8.smile.ca9e0404.webp","box":[32.4074,6.9243,27.0833,9.2593]}},"puffer-1":{"name":"초콜릿 하이넥 푸퍼","bucket":"puffer","mood":"office","wx":[],"img":"puffer-1.23f7c689.webp","w":451,"h":1241,"head":0.0048,"body":[0.071,0.863],"say":{"y":0.132,"x":0.18},"foot":0.849,"sil":[38,33,30,28,28,27,23,20,17,13,7,6,4,4,5,11,7,4,2,1],"feet":[21.1,84.9],"pad":0.48,"mouth":[47.56,13.29],"eye":[217.5,119.9],"rig":{"pins":[{"id":"hairR","root":[350.5,218.0],"tip":[429.2,600.5],"r":49.5,"amp":16.5,"wind":1.0,"cs":8,"cut":[294.1,633.9,292.0,128.9]},{"id":"hairL","root":[131.6,97.9],"tip":[123.9,209.4],"r":29.2,"amp":17.5,"wind":0.7,"cs":6,"cut":[146.1,84.6,131.6,242.9]},{"id":"hemL","root":[154.9,499.0],"tip":[69.2,600.0],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,499.0],"tip":[328.4,600.0],"r":48.3,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[217.5,131.1],"r":74.7},{"at":[161.7,264.9],"r":55.8,"b":"ph"},{"at":[404.0,670.2],"r":50.2,"b":"ph"},{"at":[45.0,555.0],"r":67.5}]},"blink":{"img":"puffer-1.eye.bea156ec.webp","box":[35.4767,6.8493,25.4989,4.6737]},"smile":{"img":"puffer-1.smile.b246e083.webp","box":[35.4767,6.6076,25.4989,9.5085]}},"puffer-2":{"name":"파우더 블루 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-2.d0b31a09.webp","w":433,"h":1267,"head":0.0055,"body":[0.136,0.855],"say":{"y":0.15,"x":0.143},"foot":0.649,"sil":[38,32,29,27,25,25,22,20,15,12,6,4,2,1,1,5,15,14,13,13],"feet":[25.2,64.9],"pad":0.47,"mouth":[45.24,15.07],"eye":[198.9,145.9],"rig":{"pins":[{"id":"hairR","root":[332.0,244.0],"tip":[370.2,403.3],"r":43.5,"amp":32.0,"wind":1.0,"cs":8,"cut":[338.1,436.8,315.1,154.8]},{"id":"hemL","root":[124.9,525.0],"tip":[39.2,600.0],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[205.0,525.0],"tip":[290.9,600.0],"r":48.3,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[198.9,157.1],"r":74.7},{"at":[143.1,290.9],"r":55.8,"b":"ph"},{"at":[386.0,699.2],"r":50.2,"b":"ph"}]},"blink":{"img":"puffer-2.eye.ccd207a1.webp","box":[32.5635,7.6559,27.0208,5.6038]},"smile":{"img":"puffer-2.smile.63df6c58.webp","box":[32.3326,8.603,26.7898,9.2344]}},"puffer-3":{"name":"블랙 방수 후드 패딩","bucket":"puffer","mood":"wx","wx":["rain","snow"],"img":"puffer-3.940a409c.webp","w":444,"h":1260,"head":0.0087,"body":[0.203,0.917],"say":{"y":0.145,"x":0.05},"foot":0.727,"sil":[44,38,34,27,20,19,12,9,5,2,1,1,3,27,26,25,22,22,20,20],"feet":[34.5,73.0],"pad":0.4,"only":true,"mouth":[53.56,14.6],"eye":[240.8,138.9],"rig":{"pins":[{"id":"hairR","root":[373.8,237.0],"tip":[421.8,402.0],"r":45.0,"amp":12.0,"wind":1.0,"cs":8,"cut":[400.8,438.0,382.8,282.0]},{"id":"hemL","root":[132.4,518.1],"tip":[46.7,667.5],"r":58.1,"amp":10.6,"wind":0.85,"k":0.8},{"id":"hemR","root":[212.5,518.1],"tip":[298.4,667.5],"r":52.3,"amp":10.6,"wind":0.85,"k":0.8}],"keep":[{"at":[240.8,150.0],"r":74.7},{"at":[185.1,283.8],"r":55.8,"b":"ph"},{"at":[377.0,657.2],"r":50.2,"b":"ph"},{"at":[412.5,577.5],"r":67.5}]},"blink":{"img":"puffer-3.eye.85cfafd2.webp","box":[41.4414,8.4127,25.9009,4.4444]},"smile":{"img":"puffer-3.smile.d1811587.webp","box":[41.6667,8.254,25.6757,9.127]}},"puffer-4":{"name":"크림 볼륨 푸퍼","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-4.b59e865c.webp","w":467,"h":1243,"head":0.0048,"body":[0.049,0.814],"say":{"y":0.134,"x":0.154},"foot":0.617,"sil":[35,31,28,26,26,25,21,18,14,11,8,6,4,1,1,1,2,3,1,1],"feet":[27.2,61.7],"pad":0.4,"mouth":[44.33,13.43],"eye":[210.0,121.9],"rig":{"pins":[{"id":"hairL","root":[124.1,100.1],"tip":[110.9,218.4],"r":31.2,"amp":16.2,"wind":0.7,"cs":6,"cut":[138.6,86.6,124.1,251.9]},{"id":"hemL","root":[79.9,677.0],"tip":[-5.8,900.0],"r":80.8,"amp":28.3,"wind":0.85,"k":0.8},{"id":"hemR","root":[287.5,677.0],"tip":[373.4,900.0],"r":72.8,"amp":28.3,"wind":0.85,"k":0.8}],"keep":[{"at":[210.0,133.1],"r":74.7},{"at":[154.2,266.9],"r":55.8,"b":"ph"},{"at":[45.0,510.0],"r":67.5},{"at":[412.5,240.0],"r":60.0,"b":"ph"}]},"blink":{"img":"puffer-4.eye.1e614d97.webp","box":[32.334,6.9992,24.8394,4.827]},"smile":{"img":"puffer-4.smile.72e7cec2.webp","box":[32.1199,6.9187,25.0535,9.3323]}},"puffer-6":{"name":"차콜 퀼팅 숏다운","bucket":"puffer","mood":"office","wx":[],"img":"puffer-6.523e6c36.webp","w":432,"h":1243,"head":0.0048,"body":[0.139,0.859],"say":{"y":0.134,"x":0.13},"foot":0.644,"sil":[36,31,28,26,26,25,20,17,12,9,5,2,1,2,4,16,14,13,12,13],"feet":[27.1,64.4],"pad":0.4,"mouth":[45.69,13.43],"eye":[200.4,121.9],"rig":{"pins":[{"id":"hairL","root":[114.4,100.1],"tip":[100.8,225.5],"r":33.0,"amp":13.0,"wind":0.7,"cs":6,"cut":[129.0,86.6,114.4,258.9]},{"id":"hemL","root":[132.4,501.0],"tip":[46.7,600.0],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[212.5,501.0],"tip":[298.4,600.0],"r":48.3,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[200.4,133.1],"r":74.7},{"at":[144.6,266.9],"r":55.8,"b":"ph"},{"at":[386.0,673.2],"r":50.2,"b":"ph"},{"at":[337.5,607.5],"r":67.5},{"at":[397.5,622.5],"r":52.5,"b":"ph"}]},"blink":{"img":"puffer-6.eye.a75393cb.webp","box":[32.8704,6.9992,27.0833,4.5857]},"smile":{"img":"puffer-6.smile.83f9a1e2.webp","box":[32.8704,6.9187,26.8519,9.3323]}},"puffer-7":{"name":"코발트 크롭 패딩","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-7.fabb9308.webp","w":443,"h":1241,"head":0.0056,"body":[0.151,0.871],"say":{"y":0.132,"x":0.138},"foot":0.664,"sil":[37,33,29,27,28,30,26,18,12,8,5,2,1,2,4,14,14,17,18,18],"feet":[25.3,66.6],"pad":0.48,"mouth":[47.0,13.29],"eye":[211.2,119.9],"rig":{"pins":[],"keep":[{"at":[211.2,131.1],"r":74.7},{"at":[155.4,264.9],"r":55.8,"b":"ph"},{"at":[396.0,671.1],"r":50.2,"b":"ph"}]},"blink":{"img":"puffer-7.eye.a4a7a17d.webp","box":[31.377,7.0105,29.1196,4.5931]},"smile":{"img":"puffer-7.smile.fa36eadd.webp","box":[34.5372,6.8493,25.9594,9.3473]}},"puffer-8":{"name":"살구 숏다운과 데님","bucket":"puffer","mood":"office","wx":[],"img":"puffer-8.beb6885f.webp","w":437,"h":1241,"head":0.0056,"body":[0.128,0.906],"say":{"y":0.132,"x":0.133},"foot":0.654,"sil":[36,32,28,27,27,31,21,17,12,8,5,2,1,1,4,13,12,11,11,17],"feet":[25.4,65.4],"pad":0.4,"mouth":[46.16,13.29],"eye":[204.7,119.9],"rig":{"pins":[{"id":"hemL","root":[79.9,499.0],"tip":[-5.8,547.5],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[204.8,131.1],"r":74.7},{"at":[148.9,264.9],"r":55.8,"b":"ph"},{"at":[390.9,592.2],"r":50.2,"b":"ph"},{"at":[337.5,495.0],"r":90.0}]},"blink":{"img":"puffer-8.eye.83c076f8.webp","box":[33.8673,7.0105,29.0618,4.5931]},"smile":{"img":"puffer-8.smile.41d443b9.webp","box":[33.6384,6.8493,29.7483,9.3473]}},"puffer-9":{"name":"로즈 패딩과 플리츠","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-9.ee898f7a.webp","w":444,"h":1260,"head":0.0048,"body":[0.117,0.874],"say":{"y":0.145,"x":0.149},"foot":0.651,"sil":[43,34,31,28,27,28,24,21,15,9,6,3,1,1,3,18,20,19,16,14],"feet":[28.6,65.3],"pad":0.48,"mouth":[46.96,14.6],"eye":[211.5,138.9],"rig":{"pins":[{"id":"hairR","root":[344.5,237.0],"tip":[389.1,417.5],"r":49.2,"amp":36.2,"wind":1.0,"cs":8,"cut":[359.1,450.9,330.1,147.8]},{"id":"hairL","root":[125.6,117.0],"tip":[111.9,242.4],"r":33.0,"amp":13.8,"wind":0.7,"cs":6,"cut":[140.1,103.6,125.6,275.9]},{"id":"hemL","root":[162.4,527.0],"tip":[76.7,750.0],"r":65.6,"amp":16.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,527.0],"tip":[320.9,750.0],"r":59.1,"amp":16.5,"wind":0.85,"k":0.8}],"keep":[{"at":[211.5,150.0],"r":74.7},{"at":[155.7,283.8],"r":55.8,"b":"ph"},{"at":[396.9,691.2],"r":50.2,"b":"ph"},{"at":[345.0,570.0],"r":60.0}]},"blink":{"img":"puffer-9.eye.704f2c36.webp","box":[34.6847,8.3333,25.9009,4.5238]},"smile":{"img":"puffer-9.smile.ad99c8cf.webp","box":[34.6847,8.254,25.6757,9.127]}},"puffer-10":{"name":"블루 체크 패딩과 벌룬진","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-10.068cc0b5.webp","w":443,"h":1253,"head":0.0056,"body":[0.074,0.876],"say":{"y":0.14,"x":0.14},"foot":0.666,"sil":[43,35,32,29,28,29,24,21,14,9,6,1,1,2,4,4,2,2,2,9],"feet":[26.0,66.6],"pad":0.48,"mouth":[47.13,14.12],"eye":[211.8,131.9],"rig":{"pins":[{"id":"hairR","root":[344.9,230.0],"tip":[387.2,406.3],"r":48.2,"amp":35.2,"wind":1.0,"cs":8,"cut":[358.0,439.8,326.1,140.9]},{"id":"hemL","root":[117.4,511.0],"tip":[31.7,592.5],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,511.0],"tip":[328.4,592.5],"r":48.3,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[211.8,143.1],"r":74.7},{"at":[156.0,276.9],"r":55.8,"b":"ph"},{"at":[396.0,682.2],"r":50.2,"b":"ph"},{"at":[22.5,540.0],"r":67.5}]},"blink":{"img":"puffer-10.eye.c550ef6d.webp","box":[31.6027,6.5443,29.3454,6.1453]},"smile":{"img":"puffer-10.smile.f999bfdd.webp","box":[34.763,7.6616,25.9594,9.6568]}},"puffer-11":{"name":"차콜 퍼 후드 봄버","bucket":"puffer","mood":"weekend","wx":[],"img":"puffer-11.22aaa9aa.webp","w":441,"h":1252,"head":0.0056,"body":[0.134,0.871],"say":{"y":0.14,"x":0.127},"foot":0.667,"sil":[37,32,30,28,28,18,12,12,13,8,5,2,1,2,4,17,19,18,17,15],"feet":[25.9,66.7],"pad":0.48,"mouth":[46.94,14.05],"eye":[210.0,130.9],"rig":{"pins":[{"id":"hairR","root":[343.0,229.0],"tip":[330.1,231.5],"r":31.5,"amp":14.9,"wind":1.0,"cs":8,"cut":[284.1,264.9,299.1,139.8]},{"id":"hairL","root":[124.1,109.1],"tip":[101.9,224.4],"r":30.3,"amp":18.1,"wind":0.7,"cs":6,"cut":[139.9,95.6,124.1,257.9]},{"id":"hemL","root":[109.9,510.0],"tip":[24.2,555.0],"r":53.7,"amp":4.3,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,510.0],"tip":[320.9,555.0],"r":48.3,"amp":4.3,"wind":0.85,"k":0.8}],"keep":[{"at":[210.0,142.1],"r":74.7},{"at":[154.2,275.9],"r":55.8,"b":"ph"},{"at":[395.0,681.2],"r":50.2,"b":"ph"}]},"blink":{"img":"puffer-11.eye.8b0390c1.webp","box":[34.4671,6.7093,25.8503,5.5112]},"smile":{"img":"puffer-11.smile.317d55d2.webp","box":[34.4671,6.3099,26.3039,10.4633]}},"coat-1":{"name":"베이지 벨티드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-1.7db63125.webp","w":439,"h":1260,"head":0.0056,"body":[0.059,0.902],"say":{"y":0.145,"x":0.144},"foot":0.649,"sil":[42,34,30,27,27,28,23,20,15,11,8,5,3,3,4,20,18,15,14,12],"feet":[28.2,65.1],"pad":0.48,"mouth":[46.24,14.6],"eye":[206.0,138.9],"rig":{"neck":[207.0,225.0],"pins":[{"id":"hairR","root":[339.0,237.0],"tip":[387.0,402.0],"r":45.0,"amp":33.0,"wind":1.0,"cs":8,"cut":[366.0,438.0,348.0,282.0]},{"id":"hairL","root":[120.0,117.0],"tip":[96.0,231.0],"r":30.0,"amp":18.0,"wind":0.7,"cs":6,"cut":[135.0,105.0,120.0,240.0]},{"id":"scarf","root":[171.0,300.0],"tip":[150.0,426.0],"r":54.0,"amp":18.0,"wind":0.6,"k":1.3},{"id":"hemL","root":[87.0,702.0],"tip":[15.0,927.0],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[345.0,714.0],"tip":[405.0,903.0],"r":72.0,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[205.5,150.0],"r":75.0},{"at":[132.0,255.0],"r":45.0,"b":"ph"},{"at":[402.0,675.0],"r":39.0,"b":"ph"}]},"blink":{"img":"coat-1.eye.973043c0.webp","box":[33.4852,8.254,26.8793,4.5238]},"smile":{"img":"coat-1.smile.48cad9d5.webp","box":[33.713,8.0952,26.6515,9.2063]}},"coat-2":{"name":"차콜 퍼널넥 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-2.e0954b48.webp","w":526,"h":1260,"head":0.0063,"body":[0.133,0.88],"say":{"y":0.145,"x":0.31},"foot":0.705,"sil":[52,45,42,39,39,39,35,34,31,29,29,27,27,26,25,23,21,20,18,18],"feet":[40.1,70.7],"pad":0.48,"mouth":[55.25,14.6],"eye":[293.6,138.9],"rig":{"pins":[{"id":"hairL","root":[207.6,117.0],"tip":[196.8,258.5],"r":33.0,"amp":16.8,"wind":0.7,"cs":6,"cut":[222.1,103.6,227.9,291.9]},{"id":"hemL","root":[147.4,737.0],"tip":[61.7,960.0],"r":81.0,"amp":17.1,"wind":0.85,"k":0.8},{"id":"hemR","root":[260.5,737.0],"tip":[346.4,960.0],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[293.5,150.0],"r":74.7},{"at":[237.9,283.8],"r":55.8,"b":"ph"},{"at":[479.0,688.2],"r":50.2,"b":"ph"},{"at":[67.5,870.0],"r":90.0}]},"blink":{"img":"coat-2.eye.4024f918.webp","box":[44.8669,8.3333,21.8631,4.5238]},"smile":{"img":"coat-2.smile.bd6ae587.webp","box":[44.6768,8.1746,22.0532,9.2063]}},"coat-3":{"name":"초콜릿 하프 무스탕","bucket":"coat","mood":"weekend","wx":[],"img":"coat-3.caa7de7c.webp","w":406,"h":1243,"head":0.0056,"body":[0.079,0.81],"say":{"y":0.134,"x":0.16},"foot":0.697,"sil":[39,34,31,28,29,28,22,19,15,10,5,3,1,1,4,5,3,2,2,12],"feet":[29.3,69.7],"pad":0.48,"mouth":[49.53,13.43],"eye":[204.1,121.9],"rig":{"pins":[{"id":"hairR","root":[337.2,220.0],"tip":[385.2,385.0],"r":45.0,"amp":27.0,"wind":1.0,"cs":8,"cut":[364.2,421.0,346.2,265.0]},{"id":"hemL","root":[79.9,501.0],"tip":[-5.8,630.0],"r":56.2,"amp":9.1,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,501.0],"tip":[328.4,630.0],"r":50.7,"amp":9.1,"wind":0.85,"k":0.8}],"keep":[{"at":[204.1,133.1],"r":74.7},{"at":[148.4,266.9],"r":55.8,"b":"ph"},{"at":[30.0,525.0],"r":67.5},{"at":[267.0,202.5],"r":52.5,"b":"ph"}]},"blink":{"img":"coat-3.eye.5b071549.webp","box":[35.7143,7.0796,29.064,4.5052]},"smile":{"img":"coat-3.smile.ce095a40.webp","box":[35.7143,6.9187,29.064,9.2518]}},"coat-4":{"name":"네이비 맥코트와 우산","bucket":"coat","mood":"wx","wx":["rain","snow"],"img":"coat-4.712c41be.webp","w":654,"h":1449,"head":0.0041,"body":[0.352,0.908],"say":{"y":0.257,"x":0.326},"foot":0.765,"sil":[42,20,11,5,0,5,9,30,46,46,44,42,40,38,36,35,34,34,37,44],"feet":[50.8,76.6],"pad":0.41,"only":true,"mouth":[63.88,25.73],"eye":[420.8,327.9],"rig":{"neck":[423.0,408.0],"pins":[{"id":"hairR","root":[525.0,429.0],"tip":[603.0,594.0],"r":42.0,"amp":22.5,"wind":1.0,"cs":7,"cut":[582.0,630.0,556.5,450.0]},{"id":"hemL","root":[282.0,840.0],"tip":[249.0,1035.0],"r":57.0,"amp":18.0,"wind":0.8,"k":0.8},{"id":"hemR","root":[537.0,885.0],"tip":[570.0,1029.0],"r":54.0,"amp":18.0,"wind":0.8,"k":0.8}],"keep":[{"at":[427.5,333.0],"r":105.0,"b":"pu"},{"at":[297.0,477.0],"r":45.0,"b":"ph"},{"at":[502.5,787.5],"r":72.0},{"at":[618.0,867.0],"r":42.0,"b":"ph"}],"rot":{"pivot":[306.0,450.0],"amp":2.8,"poly":[[[-36.0,150.0],[54.0,66.0],[198.0,12.0],[333.0,-42.0],[462.0,6.0],[582.0,72.0],[687.0,225.0],[618.0,288.0],[525.0,264.0],[502.5,240.0],[477.0,207.0],[450.0,195.0],[423.0,210.0],[393.0,219.0],[360.0,240.0],[336.0,267.0],[210.0,276.0],[51.0,255.0],[-36.0,192.0]],[[297.0,264.0],[336.0,264.0],[321.0,438.0],[297.0,438.0]]]}},"blink":{"img":"coat-4.eye.4ffdda06.webp","box":[55.6575,19.4617,17.5841,4.7619]},"smile":{"img":"coat-4.smile.40e92237.webp","box":[55.5046,20.1518,17.5841,8.0055]}},"coat-5":{"name":"아이보리 트위드 코트","bucket":"coat","mood":"office","wx":[],"img":"coat-5.cb0ee761.webp","w":367,"h":1243,"head":0.0056,"body":[0.057,0.918],"say":{"y":0.134,"x":0.114},"foot":0.926,"sil":[33,27,23,21,21,19,15,13,10,9,7,6,2,2,1,4,10,10,8,6],"feet":[15.8,92.6],"pad":0.48,"mouth":[44.36,13.43],"eye":[165.8,121.9],"rig":{"pins":[{"id":"hairR","root":[298.8,220.0],"tip":[341.1,403.3],"r":49.5,"amp":36.8,"wind":1.0,"cs":8,"cut":[306.1,436.8,287.1,130.8]},{"id":"hairL","root":[79.8,100.1],"tip":[76.8,252.5],"r":33.0,"amp":16.8,"wind":0.7,"cs":6,"cut":[94.3,86.6,100.9,285.9]},{"id":"hemL","root":[94.9,564.5],"tip":[9.1,787.5],"r":70.5,"amp":20.4,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,564.5],"tip":[328.4,787.5],"r":63.4,"amp":20.4,"wind":0.85,"k":0.8}],"keep":[{"at":[165.8,133.1],"r":74.7},{"at":[110.1,266.9],"r":55.8,"b":"ph"},{"at":[309.9,629.1],"r":50.2,"b":"ph"},{"at":[292.5,630.0],"r":67.5}]},"blink":{"img":"coat-5.eye.244a1fbc.webp","box":[29.4278,7.0796,31.6076,4.5052]},"smile":{"img":"coat-5.smile.7fb7cfe7.webp","box":[29.4278,6.9187,31.3351,9.3323]}},"coat-6":{"name":"모카 발마칸 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-6.5a6cd4b5.webp","w":474,"h":1265,"head":0.0047,"body":[0.097,0.92],"say":{"y":0.149,"x":0.293},"foot":0.743,"sil":[50,44,41,40,39,40,35,33,29,28,26,24,23,22,20,19,17,16,13,12],"feet":[38.4,74.3],"pad":0.47,"mouth":[56.58,14.93],"eye":[271.2,143.9],"rig":{"pins":[{"id":"hairR","root":[404.2,242.0],"tip":[452.2,407.0],"r":45.0,"amp":27.0,"wind":1.0,"cs":8,"cut":[431.2,443.0,413.2,287.0]},{"id":"hemL","root":[147.4,662.0],"tip":[61.7,885.0],"r":77.4,"amp":14.1,"wind":0.85,"k":0.8},{"id":"hemR","root":[355.0,662.0],"tip":[440.8,885.0],"r":69.6,"amp":10.2,"wind":0.85,"k":0.8}],"keep":[{"at":[271.2,155.1],"r":74.7},{"at":[215.4,288.9],"r":55.8,"b":"ph"},{"at":[401.0,840.2],"r":50.2,"b":"ph"},{"at":[52.5,885.0],"r":82.5},{"at":[315.0,420.0],"r":52.5,"b":"ph"}]},"blink":{"img":"coat-6.eye.bb27fe44.webp","box":[44.9367,8.1423,24.8945,5.0593]},"smile":{"img":"coat-6.smile.77e98f88.webp","box":[44.9367,8.6166,24.8945,9.17]}},"coat-7":{"name":"클래식 레드 연말 코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-7.41f4c460.webp","w":390,"h":1242,"head":0.0048,"body":[0.056,0.882],"say":{"y":0.133,"x":0.141},"foot":0.682,"sil":[37,31,27,25,25,24,20,16,13,11,8,5,3,2,4,16,12,12,10,8],"feet":[26.9,68.2],"pad":0.48,"season":["12-20","12-31"],"mouth":[47.15,13.36],"eye":[186.9,120.9],"rig":{"pins":[{"id":"hairR","root":[320.0,219.0],"tip":[342.1,423.5],"r":49.5,"amp":41.0,"wind":1.0,"cs":8,"cut":[311.1,456.9,310.0,129.8]},{"id":"hemL","root":[139.9,609.5],"tip":[54.2,832.5],"r":74.7,"amp":23.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[265.0,609.5],"tip":[350.9,832.5],"r":67.2,"amp":23.5,"wind":0.85,"k":0.8}],"keep":[{"at":[186.9,132.0],"r":74.7},{"at":[131.1,265.8],"r":55.8,"b":"ph"},{"at":[314.0,607.2],"r":50.2,"b":"ph"},{"at":[247.5,570.0],"r":67.5}]},"blink":{"img":"coat-7.eye.bb74156c.webp","box":[33.0769,7.1659,29.4872,5.6361]},"smile":{"img":"coat-7.smile.d44753e6.webp","box":[32.5641,6.9243,30.2564,9.3398]}},"coat-8":{"name":"크롭 무스탕과 카고","bucket":"coat","mood":"weekend","wx":[],"img":"coat-8.b8920f27.webp","w":434,"h":1246,"head":0.0056,"body":[0.145,0.859],"say":{"y":0.136,"x":0.127},"foot":0.661,"sil":[37,33,29,28,27,25,21,17,11,9,6,1,1,2,4,13,12,18,17,16],"feet":[24.9,66.4],"pad":0.48,"mouth":[46.13,13.64],"eye":[203.2,124.9],"rig":{"pins":[{"id":"hemL","root":[94.9,504.0],"tip":[9.1,600.0],"r":53.7,"amp":4.3,"wind":0.85,"k":0.8},{"id":"hemR","root":[250.0,504.0],"tip":[335.9,600.0],"r":48.3,"amp":4.3,"wind":0.85,"k":0.8}],"keep":[{"at":[203.2,136.1],"r":74.7},{"at":[147.4,269.9],"r":55.8,"b":"ph"},{"at":[387.0,675.2],"r":50.2,"b":"ph"},{"at":[232.5,570.0],"r":67.5}]},"blink":{"img":"coat-8.eye.e135eacc.webp","box":[33.4101,6.8218,29.4931,5.0562]},"smile":{"img":"coat-8.smile.45f54b0b.webp","box":[33.1797,6.0995,27.1889,10.3531]}},"long-4":{"name":"크림 롱 테디 코트","bucket":"coat","mood":"weekend","wx":[],"img":"long-4.b5ac75ff.webp","w":396,"h":1243,"head":0.0048,"body":[0.058,0.869],"say":{"y":0.134,"x":0.144},"foot":0.694,"sil":[38,32,29,27,27,25,21,17,13,11,7,4,2,1,2,5,13,12,10,9],"feet":[27.3,69.4],"pad":0.48,"mouth":[48.13,13.43],"eye":[193.6,121.9],"rig":{"pins":[{"id":"hairL","root":[107.7,100.1],"tip":[85.8,207.5],"r":28.2,"amp":17.0,"wind":0.7,"cs":6,"cut":[122.1,86.6,107.7,240.9]},{"id":"hemL","root":[147.4,677.0],"tip":[61.7,900.0],"r":80.8,"amp":28.3,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,677.0],"tip":[328.4,900.0],"r":72.8,"amp":11.4,"wind":0.85,"k":0.8}],"keep":[{"at":[193.6,133.1],"r":74.7},{"at":[137.9,266.9],"r":55.8,"b":"ph"},{"at":[311.0,823.2],"r":50.2,"b":"ph"},{"at":[127.5,360.0],"r":52.5,"b":"ph"}]},"blink":{"img":"long-4.eye.fd182a0c.webp","box":[34.3434,6.9992,29.5455,4.827]},"smile":{"img":"long-4.smile.95b1d575.webp","box":[34.3434,6.9187,29.5455,9.4127]}},"long-5":{"name":"카멜 더블 롱코트","bucket":"coat","mood":"office","wx":[],"img":"long-5.fcb093e1.webp","w":445,"h":1242,"head":0.0048,"body":[0.036,0.834],"say":{"y":0.133,"x":0.112},"foot":0.58,"sil":[31,26,22,20,20,19,15,13,10,9,7,6,5,3,2,2,2,2,4,7],"feet":[21.8,58.2],"pad":0.48,"mouth":[40.04,13.36],"eye":[181.2,120.9],"rig":{"pins":[{"id":"hairR","root":[314.2,219.0],"tip":[341.1,397.3],"r":48.6,"amp":35.7,"wind":1.0,"cs":8,"cut":[313.0,430.8,302.1,129.8]},{"id":"hairL","root":[95.2,99.0],"tip":[81.9,239.4],"r":33.0,"amp":22.2,"wind":0.7,"cs":6,"cut":[109.8,85.7,109.9,272.9]},{"id":"hemL","root":[117.4,699.5],"tip":[31.7,922.5],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,699.5],"tip":[320.9,922.5],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[181.2,132.0],"r":74.7},{"at":[125.4,265.8],"r":55.8,"b":"ph"},{"at":[383.0,820.2],"r":50.2,"b":"ph"},{"at":[360.0,840.0],"r":82.5}]},"blink":{"img":"long-5.eye.f94ef0cf.webp","box":[27.6404,7.0853,26.0674,4.5894]},"smile":{"img":"long-5.smile.f17d5081.webp","box":[27.6404,6.8438,26.0674,9.4203]}},"puffer-5":{"name":"카멜 하프 더플코트","bucket":"coat","mood":"weekend","wx":[],"img":"puffer-5.dc8617db.webp","w":451,"h":1243,"head":0.0056,"body":[0.095,0.865],"say":{"y":0.134,"x":0.18},"foot":0.663,"sil":[39,34,31,29,29,28,24,20,17,15,12,10,7,6,7,9,7,4,1,1],"feet":[28.6,66.3],"pad":0.4,"mouth":[47.92,13.43],"eye":[219.1,121.9],"rig":{"pins":[{"id":"hairR","root":[352.2,220.0],"tip":[397.2,399.5],"r":48.9,"amp":35.8,"wind":1.0,"cs":8,"cut":[357.1,432.9,336.1,130.8]},{"id":"hairL","root":[133.2,100.1],"tip":[119.9,220.4],"r":31.7,"amp":19.0,"wind":0.7,"cs":6,"cut":[147.6,86.6,133.2,253.8]},{"id":"hemL","root":[117.4,519.5],"tip":[31.7,742.5],"r":66.4,"amp":17.1,"wind":0.85,"k":0.8},{"id":"hemR","root":[310.0,519.5],"tip":[395.8,742.5],"r":59.8,"amp":17.1,"wind":0.85,"k":0.8}],"keep":[{"at":[219.1,133.1],"r":74.7},{"at":[163.4,266.9],"r":55.8,"b":"ph"},{"at":[404.0,671.1],"r":50.2,"b":"ph"},{"at":[22.5,592.5],"r":67.5}]},"blink":{"img":"puffer-5.eye.bfff319f.webp","box":[35.6984,7.1601,25.9424,4.5052]},"smile":{"img":"puffer-5.smile.ad448bff.webp","box":[35.6984,6.9992,25.7206,9.2518]}},"coat-11":{"name":"빨간 머플러와 오트밀 숏코트","bucket":"coat","mood":"weekend","wx":[],"img":"coat-11.c7ec6d50.webp","w":435,"h":1272,"head":0.0055,"body":[0.108,0.855],"say":{"y":0.153,"x":0.133},"foot":0.644,"sil":[36,32,28,22,22,25,23,20,16,11,8,3,1,1,2,9,11,10,9,11],"feet":[27.6,64.6],"pad":0.47,"mouth":[45.82,15.4],"eye":[202.3,150.9],"rig":{"pins":[{"id":"hairR","root":[335.4,249.0],"tip":[383.4,414.0],"r":45.0,"amp":27.0,"wind":1.0,"cs":8,"cut":[362.4,450.0,344.4,294.0]},{"id":"hemL","root":[94.9,530.1],"tip":[9.1,750.0],"r":64.5,"amp":15.6,"wind":0.85,"k":0.8},{"id":"hemR","root":[190.1,530.1],"tip":[275.9,750.0],"r":58.1,"amp":15.6,"wind":0.85,"k":0.8},{"id":"scarf","root":[97.5,345.0],"tip":[82.5,570.0],"r":45.0,"amp":15.0,"wind":0.6,"k":1.3}],"keep":[{"at":[202.4,162.0],"r":74.7},{"at":[146.6,295.8],"r":55.8,"b":"ph"},{"at":[387.9,702.2],"r":50.2,"b":"ph"}]},"blink":{"img":"coat-11.eye.6f0eebeb.webp","box":[33.1034,8.0975,26.8966,5.5031]},"smile":{"img":"coat-11.smile.d95224b3.webp","box":[33.1034,8.0189,26.8966,10.1415]}},"coat-12":{"name":"아이보리 퍼와 벌룬 미니","bucket":"coat","mood":"weekend","wx":[],"img":"coat-12.0a26f6e5.webp","w":437,"h":1241,"head":0.0056,"body":[0.112,0.863],"say":{"y":0.132,"x":0.119},"foot":0.65,"sil":[37,32,29,29,29,25,21,17,11,8,4,1,1,2,5,14,13,15,13,9],"feet":[27.7,65.0],"pad":0.48,"mouth":[46.34,13.29],"eye":[205.5,119.9],"rig":{"pins":[{"id":"hairR","root":[338.5,218.0],"tip":[375.1,404.4],"r":49.5,"amp":37.3,"wind":1.0,"cs":8,"cut":[345.1,437.8,325.0,128.9]},{"id":"hairL","root":[119.6,97.9],"tip":[101.9,226.4],"r":33.0,"amp":17.0,"wind":0.7,"cs":6,"cut":[134.1,84.6,119.6,259.8]},{"id":"hemL","root":[132.4,499.0],"tip":[46.7,690.0],"r":61.9,"amp":13.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[190.1,499.0],"tip":[275.9,690.0],"r":55.7,"amp":13.5,"wind":0.85,"k":0.8}],"keep":[{"at":[205.5,131.1],"r":74.7},{"at":[149.7,264.9],"r":55.8,"b":"ph"},{"at":[390.0,668.1],"r":50.2,"b":"ph"}]},"blink":{"img":"coat-12.eye.8c61bf4b.webp","box":[33.6384,6.9299,27.0023,4.5931]},"smile":{"img":"coat-12.smile.d9959059.webp","box":[33.4096,6.7687,27.0023,9.3473]}},"coat-13":{"name":"라일락 퍼와 도트 미니","bucket":"coat","mood":"weekend","wx":[],"img":"coat-13.8d4b9582.webp","w":438,"h":1241,"head":0.0056,"body":[0.1,0.865],"say":{"y":0.132,"x":0.128},"foot":0.658,"sil":[36,32,29,27,27,25,21,17,11,8,5,1,1,2,4,10,8,7,7,13],"feet":[26.7,65.8],"pad":0.48,"mouth":[46.48,13.29],"eye":[206.6,119.9],"rig":{"pins":[{"id":"hairR","root":[339.6,218.0],"tip":[387.6,383.0],"r":45.0,"amp":27.0,"wind":1.0,"cs":8,"cut":[366.6,419.0,348.6,263.0]},{"id":"hemL","root":[124.9,499.0],"tip":[39.2,682.5],"r":61.2,"amp":13.0,"wind":0.85,"k":0.8},{"id":"hemR","root":[190.1,499.0],"tip":[275.9,682.5],"r":55.1,"amp":13.0,"wind":0.85,"k":0.8}],"keep":[{"at":[206.5,131.1],"r":74.7},{"at":[150.9,264.9],"r":55.8,"b":"ph"},{"at":[392.0,672.2],"r":50.2,"b":"ph"},{"at":[37.5,510.0],"r":67.5}]},"blink":{"img":"coat-13.eye.145d5799.webp","box":[34.0183,5.1571,26.2557,6.3658]},"smile":{"img":"coat-13.smile.8153a894.webp","box":[34.0183,5.0766,26.0274,11.0395]}},"jacket-1":{"name":"네이비 블레이저","bucket":"jacket","mood":"office","wx":[],"img":"jacket-1.e4be40a9.webp","w":404,"h":1243,"head":0.0056,"body":[0.131,0.903],"say":{"y":0.134,"x":0.156},"foot":0.683,"sil":[38,32,29,27,26,25,21,17,14,10,6,2,1,1,3,16,14,12,10,10],"feet":[27.5,68.6],"pad":0.48,"mouth":[48.07,13.43],"eye":[197.2,121.9],"rig":{"pins":[{"id":"hairL","root":[111.3,100.1],"tip":[97.8,226.4],"r":33.0,"amp":13.2,"wind":0.7,"cs":6,"cut":[125.7,86.6,111.3,259.8]},{"id":"hemL","root":[109.9,501.0],"tip":[24.2,600.0],"r":53.7,"amp":7.2,"wind":0.85,"k":0.8}],"keep":[{"at":[197.2,133.1],"r":74.7},{"at":[141.4,266.9],"r":55.8,"b":"ph"},{"at":[357.9,625.2],"r":50.2,"b":"ph"},{"at":[300.0,600.0],"r":67.5}]},"blink":{"img":"jacket-1.eye.a84a1a43.webp","box":[34.4059,7.1601,28.9604,4.5052]},"smile":{"img":"jacket-1.smile.a52f9aa2.webp","box":[34.4059,6.9992,28.7129,9.2518]}},"jacket-2":{"name":"스웨이드 블루종","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-2.a4e37ee6.webp","w":442,"h":1243,"head":0.0056,"body":[0.07,0.86],"say":{"y":0.134,"x":0.17},"foot":0.656,"sil":[38,32,29,27,27,26,22,19,16,12,7,5,3,3,5,10,5,2,2,1],"feet":[27.6,65.6],"pad":0.48,"mouth":[46.79,13.43],"eye":[209.8,121.9],"rig":{"pins":[{"id":"hemR","root":[227.5,501.0],"tip":[313.4,577.5],"r":48.3,"amp":4.3,"wind":0.85,"k":0.8}],"keep":[{"at":[209.9,133.1],"r":74.7},{"at":[154.1,266.9],"r":55.8,"b":"ph"},{"at":[395.0,672.2],"r":50.2,"b":"ph"},{"at":[52.5,570.0],"r":67.5}]},"blink":{"img":"jacket-2.eye.a735d8dc.webp","box":[34.3891,7.0796,26.2443,4.5857]},"smile":{"img":"jacket-2.smile.a939195b.webp","box":[34.3891,6.9992,26.0181,9.2518]}},"jacket-3":{"name":"베이지 방수 재킷과 우산","bucket":"jacket","mood":"wx","wx":["rain","snow"],"img":"jacket-3.6c31efa1.webp","w":698,"h":1511,"head":0.0046,"body":[0.327,0.901],"say":{"y":0.287,"x":0.345},"foot":0.851,"sil":[41,19,10,4,0,6,9,23,32,45,44,42,39,34,34,35,35,34,35,38],"feet":[46.7,85.2],"pad":0.33,"only":true,"mouth":[63.02,28.78],"eye":[442.9,389.9],"rig":{"pins":[{"id":"hairR","root":[576.0,488.0],"tip":[605.1,664.3],"r":48.2,"amp":35.2,"wind":1.0,"cs":8,"cut":[578.1,697.8,559.0,398.8]},{"id":"hemL","root":[365.0,769.1],"tip":[279.1,877.5],"r":54.4,"amp":7.6,"wind":0.85,"k":0.8},{"id":"hemR","root":[497.5,769.1],"tip":[583.3,877.5],"r":48.9,"amp":7.6,"wind":0.85,"k":0.8}],"keep":[{"at":[443.0,401.1],"r":74.7,"b":"pu"},{"at":[629.0,942.2],"r":50.2,"b":"ph"},{"at":[300.0,492.0],"r":45.0,"b":"ph"}],"rot":{"pivot":[300.0,465.0],"amp":2.8,"poly":[[[-33.0,150.0],[60.0,72.0],[195.0,15.0],[375.0,-36.0],[510.0,21.0],[630.0,105.0],[720.0,273.0],[666.0,351.0],[600.0,357.0],[576.0,333.0],[558.0,306.0],[534.0,279.0],[504.0,246.0],[474.0,255.0],[432.0,252.0],[393.0,273.0],[366.0,306.0],[348.0,318.0],[225.0,339.0],[54.0,273.0],[-33.0,192.0]],[[312.0,282.0],[348.0,282.0],[318.0,456.0],[291.0,456.0]]]}},"blink":{"img":"jacket-3.eye.ee3116de.webp","box":[55.1576,23.4944,16.7622,3.7723]},"smile":{"img":"jacket-3.smile.6a98f0d2.webp","box":[55.1576,23.4282,16.6189,7.677]}},"jacket-4":{"name":"체리 트랙 재킷","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-4.817b2b16.webp","w":431,"h":1243,"head":0.0056,"body":[0.072,0.856],"say":{"y":0.134,"x":0.144},"foot":0.65,"sil":[35,31,28,26,24,23,20,16,13,9,5,2,1,1,4,15,16,16,13,12],"feet":[24.8,65.0],"pad":0.48,"mouth":[45.99,13.43],"eye":[201.2,121.9],"rig":{"pins":[{"id":"hairR","root":[334.2,220.0],"tip":[378.1,397.3],"r":48.4,"amp":35.5,"wind":1.0,"cs":8,"cut":[334.0,430.8,318.1,130.8]},{"id":"hairL","root":[115.2,100.1],"tip":[75.9,247.4],"r":33.0,"amp":22.5,"wind":0.7,"cs":6,"cut":[135.9,86.6,103.9,280.8]},{"id":"hemL","root":[72.4,647.0],"tip":[-13.4,870.0],"r":78.0,"amp":26.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[235.0,647.0],"tip":[320.9,870.0],"r":70.2,"amp":26.2,"wind":0.85,"k":0.8}],"keep":[{"at":[201.1,133.1],"r":74.7},{"at":[145.5,266.9],"r":55.8,"b":"ph"},{"at":[384.9,673.2],"r":50.2,"b":"ph"},{"at":[232.5,555.0],"r":67.5}]},"blink":{"img":"jacket-4.eye.91649e91.webp","box":[32.7146,7.0796,27.6102,4.5052]},"smile":{"img":"jacket-4.smile.cfc4ad15.webp","box":[32.2506,5.8729,28.0742,10.3781]}},"jacket-5":{"name":"그레이 데님과 버뮤다","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-5.32b66a2a.webp","w":431,"h":1243,"head":0.0056,"body":[0.137,0.872],"say":{"y":0.134,"x":0.139},"foot":0.647,"sil":[36,31,27,26,28,30,24,17,12,9,6,2,1,2,4,14,13,16,15,15],"feet":[25.3,65.0],"pad":0.48,"mouth":[45.66,13.43],"eye":[199.8,121.9],"rig":{"pins":[],"keep":[{"at":[199.8,133.1],"r":74.7},{"at":[144.0,266.9],"r":55.8,"b":"ph"},{"at":[384.9,673.2],"r":50.2,"b":"ph"},{"at":[285.0,495.0],"r":75.0}]},"blink":{"img":"jacket-5.eye.511af812.webp","box":[33.1787,7.0796,26.6821,4.5857]},"smile":{"img":"jacket-5.smile.e9c12ffd.webp","box":[32.7146,5.8729,27.6102,10.3781]}},"coat-9":{"name":"인디고 데님 재킷","bucket":"jacket","mood":"office","wx":[],"img":"coat-9.4d51d945.webp","w":456,"h":1244,"head":0.0048,"body":[0.09,0.836],"say":{"y":0.134,"x":0.182},"foot":0.669,"sil":[39,34,31,30,30,32,28,21,17,13,10,6,6,6,8,9,8,5,3,1],"feet":[29.6,67.1],"pad":0.48,"mouth":[48.36,13.5],"eye":[223.5,122.9],"rig":{"pins":[{"id":"hemR","root":[265.0,502.0],"tip":[350.9,585.0],"r":48.3,"amp":4.3,"wind":0.85,"k":0.8}],"keep":[{"at":[223.5,134.1],"r":74.7},{"at":[167.7,267.9],"r":55.8,"b":"ph"},{"at":[408.9,672.2],"r":50.2,"b":"ph"},{"at":[22.5,555.0],"r":67.5}]},"blink":{"img":"coat-9.eye.d0c369fe.webp","box":[36.6228,7.3955,25.2193,4.2605]},"smile":{"img":"coat-9.smile.399d6ab0.webp","box":[36.1842,6.2701,25.6579,10.0482]}},"coat-10":{"name":"라일락 후드 점퍼","bucket":"jacket","mood":"office","wx":[],"img":"coat-10.aa43f860.webp","w":437,"h":1244,"head":0.0056,"body":[0.151,0.865],"say":{"y":0.134,"x":0.146},"foot":0.654,"sil":[36,32,29,26,26,25,21,18,13,8,5,2,1,2,4,13,13,15,15,17],"feet":[25.9,65.4],"pad":0.48,"mouth":[46.2,13.5],"eye":[204.9,122.9],"rig":{"pins":[{"id":"hairR","root":[338.0,221.0],"tip":[382.2,400.3],"r":48.9,"amp":35.8,"wind":1.0,"cs":8,"cut":[346.0,433.8,321.1,131.9]}],"keep":[{"at":[204.9,134.1],"r":74.7},{"at":[149.1,267.9],"r":55.8,"b":"ph"},{"at":[390.0,673.2],"r":50.2,"b":"ph"},{"at":[285.0,615.0],"r":67.5}]},"blink":{"img":"coat-10.eye.ef3c9fbe.webp","box":[33.1808,7.074,27.6888,4.7428]},"smile":{"img":"coat-10.smile.a0a4d54f.webp","box":[33.6384,5.8682,27.2311,10.3698]}},"jacket-6":{"name":"차콜 퍼 후드 집업","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-6.b8d6c0de.webp","w":426,"h":1238,"head":0.0048,"body":[0.146,0.854],"say":{"y":0.13,"x":0.131},"foot":0.643,"sil":[35,32,27,26,28,23,14,12,12,8,6,1,1,2,4,18,16,15,14,14],"feet":[25.8,64.6],"pad":0.48,"mouth":[45.47,13.08],"eye":[196.7,116.9],"rig":{"pins":[{"id":"hairR","root":[329.7,215.0],"tip":[377.7,380.0],"r":45.0,"amp":27.0,"wind":1.0,"cs":8,"cut":[356.7,416.0,338.7,260.0]}],"keep":[{"at":[196.6,128.1],"r":74.7},{"at":[141.0,261.9],"r":55.8,"b":"ph"},{"at":[378.9,666.2],"r":50.2,"b":"ph"},{"at":[367.5,667.5],"r":52.5,"b":"ph"}]},"blink":{"img":"jacket-6.eye.fc225707.webp","box":[32.6291,7.1082,27.23,4.5234]},"smile":{"img":"jacket-6.smile.d2bb3fbd.webp","box":[32.3944,6.5428,27.4648,9.6931]}},"jacket-7":{"name":"빨간 장갑과 아이보리 퀼팅","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-7.b86545aa.webp","w":443,"h":1260,"head":0.0135,"body":[0.115,0.865],"say":{"y":0.145,"x":0.147},"foot":0.657,"sil":[42,34,31,28,27,28,23,21,15,10,7,2,1,1,3,15,13,11,10,10],"feet":[26.0,65.7],"pad":0.48,"mouth":[46.57,14.6],"eye":[209.3,138.9],"rig":{"pins":[{"id":"hairR","root":[342.3,237.0],"tip":[384.2,420.5],"r":49.5,"amp":36.8,"wind":1.0,"cs":8,"cut":[352.0,453.9,324.1,147.8]},{"id":"hemL","root":[102.4,518.1],"tip":[16.6,660.0],"r":57.4,"amp":10.1,"wind":0.85,"k":0.8}],"keep":[{"at":[209.2,150.0],"r":74.7},{"at":[153.6,283.8],"r":55.8,"b":"ph"},{"at":[396.0,689.1],"r":50.2,"b":"ph"},{"at":[375.0,682.5],"r":52.5,"b":"ph"}]},"blink":{"img":"jacket-7.eye.4f25438e.webp","box":[34.5372,8.3333,25.7336,4.5238]},"smile":{"img":"jacket-7.smile.37f274a3.webp","box":[34.3115,7.7778,25.9594,9.6032]}},"jacket-8":{"name":"크림 퀼팅 니트와 플리츠","bucket":"jacket","mood":"weekend","wx":[],"img":"jacket-8.3b0a623a.webp","w":477,"h":1260,"head":0.0063,"body":[0.088,0.887],"say":{"y":0.145,"x":0.122},"foot":0.581,"sil":[37,29,27,23,23,24,18,15,12,9,7,3,1,1,3,17,14,12,9,6],"feet":[24.3,58.3],"pad":0.4,"mouth":[41.15,14.6],"eye":[199.3,138.9],"rig":{"pins":[{"id":"hairR","root":[332.4,237.0],"tip":[321.1,229.4],"r":31.5,"amp":14.9,"wind":1.0,"cs":8,"cut":[359.1,262.8,332.4,147.8]},{"id":"hemL","root":[147.4,518.1],"tip":[61.7,675.0],"r":58.8,"amp":11.1,"wind":0.85,"k":0.8},{"id":"hemR","root":[242.5,518.1],"tip":[328.4,675.0],"r":52.9,"amp":11.1,"wind":0.85,"k":0.8}],"keep":[{"at":[199.4,150.0],"r":74.7},{"at":[143.6,283.8],"r":55.8,"b":"ph"},{"at":[429.9,838.2],"r":50.2,"b":"ph"},{"at":[322.5,840.0],"r":75.0},{"at":[322.5,705.0],"r":52.5,"b":"ph"}]},"blink":{"img":"jacket-8.eye.b127994d.webp","box":[26.6247,6.6667,27.2537,6.1905]},"smile":{"img":"jacket-8.smile.616cf06c.webp","box":[29.3501,7.381,24.3187,10.0]}},"sleeve-1":{"name":"블루 셔츠와 카디건","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-1.85911b87.webp","w":431,"h":1243,"head":0.0056,"body":[0.077,0.824],"say":{"y":0.134,"x":0.107},"foot":0.599,"sil":[31,26,23,21,21,20,16,13,9,7,6,4,2,1,1,6,7,5,5,11],"feet":[21.3,59.9],"pad":0.4,"mouth":[40.88,13.43],"eye":[179.2,121.9],"rig":{"pins":[{"id":"hairR","root":[312.3,220.0],"tip":[356.1,400.3],"r":49.2,"amp":36.2,"wind":1.0,"cs":8,"cut":[314.1,433.8,296.1,130.8]},{"id":"hairL","root":[93.3,100.1],"tip":[80.8,240.5],"r":33.0,"amp":16.0,"wind":0.7,"cs":6,"cut":[107.7,86.6,110.9,273.9]}],"keep":[{"at":[179.2,133.1],"r":74.7},{"at":[123.4,266.9],"r":55.8,"b":"ph"},{"at":[371.0,821.1],"r":50.2,"b":"ph"},{"at":[292.5,817.5],"r":82.5}]},"blink":{"img":"sleeve-1.eye.f604079b.webp","box":[28.0742,7.0796,27.1462,4.5857]},"smile":{"img":"sleeve-1.smile.7f8c27ac.webp","box":[28.0742,6.9992,26.6821,9.2518]}},"sleeve-2":{"name":"핑크 카디건과 미디스커트","bucket":"sleeve","mood":"weekend","wx":[],"img":"sleeve-2.87931526.webp","w":440,"h":1244,"head":0.0056,"body":[0.048,0.882],"say":{"y":0.134,"x":0.166},"foot":0.648,"sil":[37,32,29,27,27,26,22,19,15,11,8,4,3,4,6,12,7,4,3,2],"feet":[28.4,64.8],"pad":0.48,"mouth":[46.57,13.5],"eye":[207.9,122.9],"rig":{"pins":[{"id":"hairR","root":[341.0,221.0],"tip":[386.1,401.4],"r":49.2,"amp":36.2,"wind":1.0,"cs":8,"cut":[338.1,434.8,324.1,131.9]},{"id":"hairL","root":[121.9,100.9],"tip":[108.9,226.4],"r":33.0,"amp":14.2,"wind":0.7,"cs":6,"cut":[136.5,87.6,121.9,259.8]},{"id":"hemL","root":[79.9,767.0],"tip":[-5.8,990.0],"r":81.0,"amp":28.5,"wind":0.85,"k":0.8},{"id":"hemR","root":[287.5,767.0],"tip":[373.4,990.0],"r":72.9,"amp":28.5,"wind":0.85,"k":0.8}],"keep":[{"at":[207.9,134.1],"r":74.7},{"at":[152.1,267.9],"r":55.8,"b":"ph"},{"at":[393.0,671.1],"r":50.2,"b":"ph"},{"at":[45.0,600.0],"r":67.5}]},"blink":{"img":"sleeve-2.eye.964e1efd.webp","box":[34.0909,7.074,26.1364,4.582]},"smile":{"img":"sleeve-2.smile.e7d2d88a.webp","box":[34.0909,6.9132,26.3636,9.3248]}},"sleeve-3":{"name":"오버셔츠와 마스크","bucket":"sleeve","mood":"wx","wx":["dust"],"img":"sleeve-3.36317738.webp","w":431,"h":1245,"head":0.0048,"body":[0.125,0.854],"say":{"y":0.135,"x":0.146},"foot":0.65,"sil":[35,31,26,26,25,25,20,17,13,9,6,2,1,1,3,15,13,12,10,10],"feet":[25.3,65.2],"pad":0.4,"only":true,"masked":true,"mouth":[45.34,13.57],"eye":[198.4,123.9],"rig":{"pins":[{"id":"hairR","root":[331.5,222.0],"tip":[365.1,439.3],"r":49.5,"amp":41.2,"wind":1.0,"cs":8,"cut":[336.1,472.8,310.0,132.8]},{"id":"hairL","root":[112.5,102.0],"tip":[26.8,326.4],"r":33.0,"amp":22.5,"wind":0.7,"cs":6,"cut":[122.9,88.7,75.9,359.9]},{"id":"hemL","root":[72.4,503.1],"tip":[-13.4,630.0],"r":56.1,"amp":5.4,"wind":0.85,"k":0.8},{"id":"hemR","root":[272.5,503.1],"tip":[358.4,630.0],"r":50.4,"amp":5.4,"wind":0.85,"k":0.8}],"keep":[{"at":[198.5,135.0],"r":74.7},{"at":[142.6,268.8],"r":55.8,"b":"ph"},{"at":[384.0,676.2],"r":50.2,"b":"ph"},{"at":[322.5,547.5],"r":67.5}]},"blink":{"img":"sleeve-3.eye.9bc9cb90.webp","box":[32.7146,7.0683,26.6821,4.8193]},"smile":{"img":"sleeve-3.smile.eba9ecfa.webp","box":[32.4826,5.8635,26.9142,6.2651]}},"sleeve-4":{"name":"라벤더 윈드브레이커와 우산","bucket":"sleeve","mood":"wx","wx":["rain"],"img":"sleeve-4.ef7348ab.webp","w":648,"h":1444,"head":0.0048,"body":[0.315,0.907],"say":{"y":0.254,"x":0.313},"foot":0.755,"sil":[23,11,2,0,7,8,20,29,44,42,41,37,31,31,34,33,33,33,37,43],"feet":[49.8,75.6],"pad":0.42,"only":true,"mouth":[62.92,25.48],"eye":[410.7,322.9],"rig":{"pins":[{"id":"hairR","root":[543.8,421.0],"tip":[584.1,609.5],"r":49.5,"amp":37.7,"wind":1.0,"cs":8,"cut":[546.2,642.9,523.0,331.8]},{"id":"hemL","root":[335.0,702.0],"tip":[249.1,817.5],"r":55.1,"amp":8.2,"wind":0.85,"k":0.8},{"id":"hemR","root":[422.5,702.0],"tip":[508.3,817.5],"r":49.5,"amp":8.2,"wind":0.85,"k":0.8}],"keep":[{"at":[410.7,334.0],"r":74.7,"b":"pu"},{"at":[596.0,874.2],"r":50.2,"b":"ph"},{"at":[457.5,750.0],"r":67.5},{"at":[258.0,444.0],"r":45.0,"b":"ph"}],"rot":{"pivot":[264.0,417.0],"amp":2.8,"poly":[[[-33.0,90.0],[60.0,30.0],[195.0,-15.0],[360.0,-36.0],[495.0,15.0],[600.0,105.0],[672.0,252.0],[630.0,324.0],[573.0,342.0],[540.0,327.0],[522.0,294.0],[504.0,249.0],[477.0,201.0],[423.0,186.0],[378.0,195.0],[339.0,237.0],[318.0,276.0],[210.0,312.0],[45.0,228.0],[-33.0,135.0]],[[276.0,273.0],[312.0,273.0],[279.0,411.0],[252.0,411.0]]]}},"blink":{"img":"sleeve-4.eye.06666736.webp","box":[54.6296,19.8753,17.7469,4.0166]},"smile":{"img":"sleeve-4.smile.e2a16592.webp","box":[54.321,19.1828,17.9012,8.7258]}},"sleeve-5":{"name":"블루 볼레로와 슬랙스","bucket":"sleeve","mood":"office","wx":[],"img":"sleeve-5.ce4e7ed9.webp","w":425,"h":1243,"head":0.0056,"body":[0.139,0.788],"say":{"y":0.134,"x":0.134},"foot":0.638,"sil":[34,30,26,25,27,28,23,15,12,9,6,2,1,1,4,19,16,14,13,13],"feet":[25.4,63.8],"pad":0.48,"mouth":[44.8,13.43],"eye":[193.4,121.9],"rig":{"pins":[],"keep":[{"at":[193.4,133.1],"r":74.7},{"at":[137.7,266.9],"r":55.8,"b":"ph"},{"at":[378.9,673.2],"r":50.2,"b":"ph"},{"at":[337.5,540.0],"r":67.5}]},"blink":{"img":"sleeve-5.eye.57e818b8.webp","box":[31.7647,7.4014,27.7647,4.2639]},"smile":{"img":"sleeve-5.smile.52944e44.webp","box":[32.0,6.9187,27.5294,9.2518]}},"tee-1":{"name":"버터 옐로 반팔 니트","bucket":"tee","mood":"office","wx":[],"img":"tee-1.c8dfdedf.webp","w":468,"h":1243,"head":0.0056,"body":[0.147,0.9],"say":{"y":0.134,"x":0.274},"foot":0.737,"sil":[48,43,40,38,38,37,33,30,26,25,25,23,23,25,23,22,21,20,19,17],"feet":[38.5,73.7],"pad":0.48,"mouth":[56.35,13.43],"eye":[266.7,121.9],"rig":{"pins":[{"id":"hairR","root":[399.8,220.0],"tip":[443.1,402.5],"r":49.5,"amp":36.5,"wind":1.0,"cs":8,"cut":[402.2,435.9,383.1,130.8]},{"id":"hairL","root":[180.8,100.1],"tip":[166.8,239.4],"r":33.0,"amp":15.5,"wind":0.7,"cs":6,"cut":[195.3,86.6,194.0,272.9]}],"keep":[{"at":[266.7,133.1],"r":74.7},{"at":[210.9,266.9],"r":55.8,"b":"ph"},{"at":[392.0,558.2],"r":50.2,"b":"ph"},{"at":[82.5,780.0],"r":67.5}]},"blink":{"img":"tee-1.eye.1754643f.webp","box":[44.6581,7.0796,24.7863,4.5857]},"smile":{"img":"tee-1.smile.ffe7b5c4.webp","box":[44.6581,6.9187,24.5726,9.4127]}},"tee-2":{"name":"화이트 티와 린넨 팬츠","bucket":"tee","mood":"weekend","wx":[],"img":"tee-2.f693a34c.webp","w":524,"h":1244,"head":0.0056,"body":[0.12,0.851],"say":{"y":0.134,"x":0.311},"foot":0.708,"sil":[47,43,40,38,38,37,34,33,30,28,25,25,29,28,26,24,23,22,21,18],"feet":[39.3,70.8],"pad":0.4,"mouth":[55.13,13.5],"eye":[291.9,122.9],"rig":{"pins":[{"id":"hairR","root":[425.0,221.0],"tip":[447.2,421.3],"r":49.5,"amp":40.0,"wind":1.0,"cs":8,"cut":[413.1,454.8,407.1,131.9]},{"id":"hairL","root":[206.0,100.9],"tip":[195.9,242.4],"r":33.0,"amp":17.9,"wind":0.7,"cs":6,"cut":[220.5,87.6,227.0,275.9]}],"keep":[{"at":[291.9,134.1],"r":74.7},{"at":[236.1,267.9],"r":55.8,"b":"ph"},{"at":[477.0,671.1],"r":50.2,"b":"ph"},{"at":[105.0,900.0],"r":67.5}]},"blink":{"img":"tee-2.eye.6d4fcc04.webp","box":[44.6565,7.074,22.1374,4.582]},"smile":{"img":"tee-2.smile.579bea3b.webp","box":[44.6565,6.9936,21.9466,9.3248]}},"tee-3":{"name":"시어서커 셔츠와 우산","bucket":"tee","mood":"wx","wx":["rain"],"img":"tee-3.1c1a2aa9.webp","w":709,"h":1481,"head":0.0047,"body":[0.324,0.922],"say":{"y":0.273,"x":0.323},"foot":0.784,"sil":[43,20,11,4,0,6,8,22,32,45,45,44,41,34,34,36,39,39,41,47],"feet":[55.0,78.7],"pad":0.34,"only":true,"mouth":[66.97,27.34],"eye":[477.8,359.9],"rig":{"pins":[{"id":"hairR","root":[610.8,458.0],"tip":[655.2,642.5],"r":49.5,"amp":36.9,"wind":1.0,"cs":8,"cut":[628.0,675.9,594.2,368.9]},{"id":"hemL","root":[350.0,909.4],"tip":[264.1,1132.5],"r":80.2,"amp":27.9,"wind":0.85,"k":0.8},{"id":"hemR","root":[595.0,909.4],"tip":[680.8,1132.5],"r":72.3,"amp":27.9,"wind":0.85,"k":0.8}],"keep":[{"at":[477.8,371.1],"r":74.7,"b":"pu"},{"at":[663.0,909.2],"r":50.2,"b":"ph"},{"at":[532.5,795.0],"r":67.5},{"at":[303.0,486.0],"r":45.0,"b":"ph"}],"rot":{"pivot":[312.0,456.0],"amp":2.8,"poly":[[[-33.0,150.0],[60.0,69.0],[195.0,12.0],[378.0,-36.0],[510.0,21.0],[630.0,105.0],[726.0,267.0],[669.0,351.0],[606.0,357.0],[585.0,333.0],[567.0,300.0],[546.0,252.0],[510.0,225.0],[465.0,225.0],[420.0,252.0],[393.0,294.0],[369.0,318.0],[225.0,342.0],[51.0,276.0],[-33.0,192.0]],[[330.0,285.0],[366.0,285.0],[321.0,453.0],[297.0,453.0]]]}},"blink":{"img":"tee-3.eye.660c9872.webp","box":[59.2384,21.9446,16.3611,3.8488]},"smile":{"img":"tee-3.smile.d8f93254.webp","box":[59.2384,21.8771,16.22,7.8325]}},"tee-4":{"name":"핑크 링거와 버뮤다","bucket":"tee","mood":"weekend","wx":[],"img":"tee-4.cf24e377.webp","w":419,"h":1260,"head":0.0032,"body":[0.093,0.85],"say":{"y":0.145,"x":0.124},"foot":0.64,"sil":[39,31,27,24,24,27,27,18,12,8,5,4,1,1,2,17,15,13,11,10],"feet":[23.4,64.0],"pad":0.48,"mouth":[43.89,14.6],"eye":[186.9,138.9],"rig":{"pins":[{"id":"hairR","root":[320.0,237.0],"tip":[347.1,354.5],"r":32.0,"amp":23.5,"wind":1.0,"cs":8,"cut":[346.6,387.9,302.1,147.8]}],"keep":[{"at":[186.9,150.0],"r":74.7},{"at":[131.1,283.8],"r":55.8,"b":"ph"},{"at":[372.0,687.2],"r":50.2,"b":"ph"},{"at":[247.5,517.5],"r":67.5}]},"blink":{"img":"tee-4.eye.52a5231d.webp","box":[31.0263,7.0635,27.9236,5.7143]},"smile":{"img":"tee-4.smile.68ec2c2f.webp","box":[30.7876,6.3492,27.4463,11.0317]}}}};
       const CHAR_DIR = 'chars/';
       const bucketOf = (feel) => CHARS.buckets.find(([, lim]) => lim == null || feel <= lim)[0];
       /** 'YYYY-MM-DD' → 1970-01-01 부터 며칠째 (기기 시간대와 상관없음) */
@@ -3614,7 +4083,7 @@
       /** 얼굴이 움직여도 되는 때: 요약 화면의 캐릭터가 보이고, 움직임을 끄거나 줄이지 않았을 때 */
       const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy();
       /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
-      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); };
+      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); };
       /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
       const SMILE_MS = 820;
       const Smile = (() => {
@@ -3654,6 +4123,7 @@
           b.innerHTML = '<i></i><i></i><i></i>';
           b.lastChild.addEventListener('animationend', () => b.remove());
           art.appendChild(b);
+          MeshArt.shiver();      // 메시 캐릭터: 입김과 같은 박자로 0.4초 살짝 떪
           rest(5000 + Math.random() * 4000);
         }
         return {
@@ -3689,6 +4159,137 @@
         }
         return { sync, now: () => { if (can()) blink(false); } };
       })();
+      /** 메시 캐릭터 지휘: 캔버스 하나·GL 컨텍스트 하나를 앱 내내 씀. 입은 옷(.buddy-art)으로 캔버스를 옮겨 붙이고, 준비되면 .gl-on 으로 <img> 위를 덮음.
+       *  <img>·패치는 늘 그대로 두어 컨텍스트를 잃거나 WebGL2 가 없으면 바로 예전 그림으로. 움직임 끄기·줄이기 설정(prefers-reduced-motion)이면 캔버스를 만들지 않음.
+       *  대기 30fps, 탭·폴짝 뒤 1초와 강풍(10m/s 이상)은 60fps(못 지키는 폰은 30fps), 요약 화면이 안 보이거나 시트가 열리면 rAF 를 완전히 멈춤 */
+      const MeshArt = (() => {
+        const SHEETS = ['cityBackdrop', 'settingsBackdrop', 'skyBackdrop', 'closetBackdrop'];
+        let eng = null, cv = null, dead = false, art = null, raf = null, last = 0, boostUntil = 0, slow = false, slowN = 0, lost = false;
+        let wind = 0, wdir = null, geo = null;
+        const meter = { n: 0, t0: 0, fps: 0, frames: 0, cpu: 0 };
+        const can = () => !dead && state.settings.motionMode !== 'off' && !prefersReducedMotion && typeof WebGL2RenderingContext !== 'undefined';
+        const sheetOpen = () => SHEETS.some(id => { const b = $(id); return b && b.classList.contains('open'); });
+        const on = () => !!eng && eng.ok && !!art && art.isConnected && art.classList.contains('gl-on');
+        const awake = () => on() && faceAwake() && !sheetOpen();
+        function face() {
+          const a = art;
+          return a ? { shut: a.classList.contains('can-blink') && a.classList.contains('shut'), smile: a.classList.contains('can-smile') && a.classList.contains('smile'), mask: a.classList.contains('can-mask') && a.classList.contains('masked') } : {};
+        }
+        /** .buddy-art 의 filter 와 같은 톤(밤·노을·흐린 낮). 셰이더 유니폼으로 */
+        function tone() {
+          const r = document.documentElement, th = r.dataset.theme, wx = r.dataset.wx, S = eng.S;
+          if (th === 'night') { S.tone = [0.74, 1.06, 0.82, 1]; S.sepia = 0; S.glow = [1, 224 / 255, 155 / 255, 0.16]; }
+          else if (th === 'sunset' || th === 'dawn') { S.tone = [0.9, 1, 1.06, 1]; S.sepia = 0.16; S.glow = [1, 175 / 255, 115 / 255, 0.22]; }
+          else if (th === 'day' && ['rain', 'storm', 'fog'].includes(wx)) { S.tone = [0.93, 1, 0.9, 1]; S.sepia = 0; S.glow = [0, 0, 0, 0]; }
+          else { S.tone = [1, 1, 1, 0]; S.sepia = 0; S.glow = [0, 0, 0, 0]; }
+        }
+        /** 풍향(°, 불어오는 쪽) → 화면 좌우: + 오른쪽. 글자 쪽(왼쪽)으로 불 때는 0.6 배까지만, 나머지는 안전장치(leftCap)가 지킴 */
+        function dirOf(deg) {
+          if (deg == null || !Number.isFinite(deg)) return 1;
+          const x = -Math.sin(deg * Math.PI / 180);
+          return x < -0.2 ? -0.6 : 0.6 + 0.4 * Math.max(0, x);
+        }
+        function params() {
+          const S = eng.S, rich = state.settings.motionMode === 'rich', L = art && CHARS.looks[art.dataset.look];
+          S.mode = rich ? 'rich' : 'subtle';
+          S.windT = rich ? wind : 0; S.dirT = dirOf(wdir);
+          S.cold = rich && buddyCold && !!L && (!L.mouth || !!L.masked);      // 입김이 없는 코디만 엔진이 스스로 떪(입김이 있으면 입김 박자에 맞춤)
+          S.tilt = rich ? Tilt.x : 0;
+          tone();
+        }
+        function onState(s) {
+          if (s === 'lost') { lost = true; stop(); if (art) art.classList.remove('gl-on'); return; }      // 잃는 즉시 <img> 로
+          lost = false;
+          if (s === 'failed') { dead = true; detach(); return; }
+          if (s === 'restored' && art) { layout(); if (eng.ok) { art.classList.add('gl-on'); paint(); run(); } }
+        }
+        function ensure() {
+          if (eng) return true;
+          if (dead) return false;
+          cv = document.createElement('canvas'); cv.className = 'buddy-gl'; cv.setAttribute('aria-hidden', 'true');
+          eng = MeshBuddy.create(cv, { face, state: onState });
+          if (!eng.init()) { dead = true; eng = null; cv = null; return false; }
+          return true;
+        }
+        function detach() {
+          stop();
+          if (art) art.classList.remove('gl-on');
+          if (cv) cv.remove();
+          art = null;
+        }
+        const PATCH = [['eye', 'blink', 'can-blink'], ['smile', 'smile', 'can-smile'], ['mask', 'mask', 'can-mask']];
+        const patchImg = (a, part, ready) => a.classList.contains(ready) ? a.querySelector(`.buddy-${part}`) : null;
+        function bind(a) {
+          const id = a.dataset.look, L = CHARS.looks[id], base = a.querySelector('.buddy-img');
+          a._mesh = {};
+          const P = {}; PATCH.forEach(([k, part, ready]) => { P[k] = patchImg(a, part, ready); a._mesh[k] = !!P[k]; });
+          eng.setLook({ id, base, ...P, G: { w: L.w, h: L.h, u: CHARS.u || 1, eye: L.eye, pad: L.pad, blink: L.blink, smile: L.smile, mask: L.mask }, rig: L.rig || {} });
+        }
+        /** 늦게 받아진 패치만 올림 */
+        function patches() {
+          PATCH.forEach(([k, part, ready]) => { if (!art._mesh[k]) { const im = patchImg(art, part, ready); if (im) { art._mesh[k] = true; eng.patch(k, im); } } });
+        }
+        /** <img> 의 실제 크기(소수)·화면 위치로 캔버스 자리를 맞춤 */
+        function layout() {
+          if (!eng || !art) return;
+          const im = art.querySelector('.buddy-img'), L = CHARS.looks[art.dataset.look];
+          if (!im || !L) return;
+          const h = im.offsetHeight; if (h < 10) return;
+          const r = im.getBoundingClientRect();
+          eng.layout(h * L.w / L.h, h, window.devicePixelRatio || 1, r.left, r.top);
+        }
+        function paint() { if (eng && eng.ok && eng.css) { params(); eng.deform(); eng.draw(); } }
+        function stop() { if (raf) cancelAnimationFrame(raf); raf = null; last = 0; }
+        function run() {
+          if (!awake()) { stop(); return; }
+          if (!raf) { last = 0; raf = requestAnimationFrame(loop); particleEngine.kick(); }
+        }
+        function loop(now) {
+          raf = null;
+          if (!awake()) return;
+          raf = requestAnimationFrame(loop);
+          const strong = state.settings.motionMode === 'rich' && wind >= 10;
+          const target = now < boostUntil || (strong && !slow) ? 60 : 30;
+          if (last && now - last < 1000 / target - 4) return;
+          const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 30; last = now;
+          params(); eng.frame(dt);
+          meter.frames++; meter.n++; meter.cpu += eng.stats.cpu; if (!meter.t0) meter.t0 = now;
+          if (now - meter.t0 >= 500) {
+            meter.fps = meter.n * 1000 / (now - meter.t0);
+            if (!slow && strong && now >= boostUntil) { slowN = meter.fps < 50 ? slowN + 1 : 0; if (slowN >= 4) { slow = true; eng.S.ripple = 0.35; } }      // 2초 연속 50fps 아래 → 30fps, 잔물결 35%
+            meter.n = 0; meter.t0 = now;
+          }
+        }
+        /** 상태가 바뀔 때마다 불러도 됨(syncFace 가 부름) */
+        function sync() {
+          const a = els.buddyFig.dataset.kind === 'img' ? buddyArt() : null, L = a && CHARS.looks[a.dataset.look];
+          if (!a || !L || !L.eye || !can() || !a.querySelector('.buddy-img')) { detach(); return; }
+          if (!ensure()) return;
+          if (a !== art) { detach(); art = a; a.appendChild(cv); bind(a); layout(); }
+          else patches();
+          if (!lost && eng.ok && eng.css && !a.classList.contains('gl-on')) { paint(); a.classList.add('gl-on'); }
+          if (on() && !raf) paint();
+          run();
+        }
+        return {
+          sync, layout: () => { layout(); paint(); },
+          /** 실제 바람(m/s, 풍향 °) */
+          wind(ms, deg) { wind = Number.isFinite(ms) ? ms : 0; wdir = deg; if (eng) params(); },
+          tap() { if (on() && state.settings.motionMode === 'rich') { eng.tap(); boostUntil = performance.now() + 1000; } },
+          hop() { if (on() && state.settings.motionMode === 'rich') { eng.hop(); boostUntil = performance.now() + 1000; } },
+          shiver() { if (on() && state.settings.motionMode === 'rich') { eng.shiver(); boostUntil = Math.max(boostUntil, performance.now() + 600); } },
+          /** 앞쪽 입자가 읽는 돌풍 신호와 캐릭터 둘레 자리. 메시가 돌고 있을 때만 */
+          fx() { return raf && eng && state.settings.motionMode === 'rich' && geo ? { ...eng.gust, ...geo } : null; },
+          place(g) { geo = g; },
+          get running() { return !!raf; },
+          get eng() { return eng; },
+          get slow() { return slow; },
+          get meter() { return meter; },
+          get art() { return art; }
+        };
+      })();
+      particleEngine.windSource(() => MeshArt.fx());
+      window.__wxMesh = { mesh: MeshArt, particles: particleEngine };      // 테스트·캡처가 읽음(프레임 시간·돌풍·줄기 수)
       let capTimer = null, capMid = 0;
       /** 발치 안내는 캐릭터 가운데에, 이름이 길면 화면 안으로 */
       function placeCap() {
@@ -3698,6 +4299,7 @@
       function hopBuddy() {
         if (state.settings.motionMode === 'off') return;
         els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
+        MeshArt.hop();      // 착지 충격 → 머리·밑단이 한 박자 늦게 출렁
       }
       /** 옷장에서 고른 옷으로 갈아입고 발치에 2초 안내 */
       function wearLook(id) {
@@ -3787,6 +4389,10 @@
         st.setProperty('--say-max', `${Math.round(Math.max(130, bodyLeft - sayLeft - 10))}px`);
         sayGeo = { anchor: figTop + h * G.say.y, textBot, cardTop, touch: (r, y0, y1) => touch(p, r, y0, y1) };
         placeSay();
+        // 메시 캐릭터: 바람결이 지나갈 자리(캐릭터 둘레·얼굴)와 캔버스 자리
+        const eyeG = G.eye || [G.w * 0.5, G.h * 0.11];
+        MeshArt.place({ left: figLeft, top: figTop, w: figW, h, cardTop, W, fx: figLeft + eyeG[0] * h / G.h, fy: figTop + eyeG[1] * h / G.h });
+        MeshArt.layout();
         // 입자 앞쪽 레이어: 그림 속 몸통 부분(가장자리 빈 곳 빼고)
         requestAnimationFrame(() => {
           const f = els.buddyFig, w = f.offsetWidth, y = f.offsetTop;      // offset 값: 폴짝·눌림 중에도 제자리 크기
@@ -4072,6 +4678,7 @@
         }
 
         particleEngine.configure((cur || src).code, src.wind);
+        MeshArt.wind(MOOD_DEMO.wind ? MOOD_DEMO.wind[0] : Number(src.wind) || 0, MOOD_DEMO.wind && MOOD_DEMO.wind.length > 1 ? MOOD_DEMO.wind[1] : src.wdir);      // 메시 캐릭터는 지금 바람으로
         renderMood();
       }
 
@@ -5367,12 +5974,14 @@
       function hideSheet(b) {
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
+        MeshArt.sync();
       }
       function openSheet(b) {
         if (b.classList.contains('open')) return;
         b.inert = false;
         b.classList.add('open'); b.setAttribute('aria-hidden', 'false');
         pushLayer(b.id, () => hideSheet(b));
+        MeshArt.sync();      // 시트가 열리면 메시 캐릭터 rAF 를 멈춤
       }
       function closeSheet(b) { if (!closeLayer(b.id)) hideSheet(b); }
       const openSheetEl = () => allBackdrops.find(b => b.classList.contains('open'));
@@ -5743,7 +6352,7 @@
       })();
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
-        hopBuddy();
+        hopBuddy(); MeshArt.tap();      // 고개 갸웃·어깨 들썩
         if (!Smile.show()) Blink.now();
         setBuddyLine(buddyIdx + 1, true);
       });
@@ -5767,7 +6376,7 @@
         // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 옷장을 엶
         fig.addEventListener('contextmenu', (e) => { e.preventDefault(); if (timer) fire(); });
       })();
-      els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') els.buddyFig.classList.remove('hop'); });
+      els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') { els.buddyFig.classList.remove('hop'); MeshArt.layout(); } });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
