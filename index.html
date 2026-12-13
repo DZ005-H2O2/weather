@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.af2d3423.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.015feec9.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.af2d3423.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.015feec9.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -316,6 +316,10 @@
     /* 캐릭터 */
     /* 캐릭터: 풍경 위, 오른쪽 아래. 발바닥이 카드 윗선에 닿음. 층: 풍경·비(0) < 캐릭터(1) < 앞쪽 비·눈(2) < 글·카드(3) */
     .mood-buddy, .page-mood > .mood-rain-front { display: none; }
+    /* 캐릭터를 키보드로: 초점이 들어올 때만 보임 */
+    .buddy-keys { position: absolute; left: 14px; right: 14px; bottom: calc(var(--cap-bot, 32%) + 38px); display: flex; flex-wrap: wrap; gap: 6px; opacity: 0; pointer-events: none; z-index: 5; }
+    .buddy-keys:focus-within { opacity: 1; pointer-events: auto; }
+    .buddy-keys button { height: 34px; padding: 0 12px; border: 1px solid var(--mood-glass-line); border-radius: var(--r-pill); background: var(--sheet); color: var(--text-1); font-size: 12.5px; font-weight: 600; white-space: nowrap; }
     .page-mood[data-style="buddy"] .mood-buddy { display: block; position: absolute; inset: 0; z-index: 1; pointer-events: none; }
     .page-mood > .mood-rain-front { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; pointer-events: none; }
     .page-mood[data-style="buddy"] > .mood-rain-front { display: block; }
@@ -576,6 +580,9 @@
     .sky-widget { display: flex; flex-direction: column; align-items: center; gap: 1px; flex-shrink: 0; width: 86px; }
     .sky-svg { width: 86px; height: 50px; display: block; overflow: visible; }
     .sky-caption { font-size: 10px; font-weight: 500; color: var(--text-3); white-space: nowrap; line-height: 1.2; }
+    .sky-widget { position: relative; }
+    /* 궤도 안쪽 빈자리(지평선 바로 위). 해·달은 테두리로만 다녀서 서로 안 가림 */
+    .sky-now { position: absolute; top: 19.5px; left: 50%; transform: translateX(-50%); font-size: 9px; font-weight: 600; line-height: 1; color: var(--text-3); white-space: nowrap; pointer-events: none; }
     .moon-glow { filter: drop-shadow(0 0 4px rgba(238, 241, 246, 0.55)); }
     .sun-glow { filter: drop-shadow(0 0 5px rgba(255, 196, 107, 0.75)); }
     [data-theme="day"] .moon-glow { filter: none; }
@@ -660,7 +667,15 @@
       font-size: 11.5px; font-weight: 600; line-height: 1; height: 22px; padding: 0 10px; border-radius: 7px; cursor: pointer;
       transition: background 0.15s ease, color 0.15s ease;
     }
-    .seg-mini button.active { background: var(--surface-3); color: var(--text-1); }
+    /* 누르는 자리만 위아래로 넓힘(위 탭 30px · 아래 탭 32px). 줄 높이와 눌림 배경(22px)은 그대로 → 배경은 ::before 가 그림 */
+    .seg-mini { --hit-up: 6px; --hit-dn: 2px; }
+    .panel-header .seg-mini { --hit-up: 5px; --hit-dn: 5px; }
+    .seg-mini button { position: relative; isolation: isolate; border-radius: 0; height: calc(22px + var(--hit-up) + var(--hit-dn)); margin: calc(var(--hit-up) * -1) 0 calc(var(--hit-dn) * -1); padding: var(--hit-up) 10px var(--hit-dn) !important; }
+    .seg-mini button::before { content: ''; position: absolute; inset: var(--hit-up) 0 var(--hit-dn); border-radius: 7px; z-index: -1; transition: background 0.15s ease; }
+    .seg-mini button.active { color: var(--text-1); }
+    .seg-mini button.active::before { background: var(--surface-3); }
+    .scrub-hint { font-size: 11.5px; font-weight: 600; color: var(--accent); white-space: nowrap; }
+    .sr-note { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
     .tabs-right { display: flex; align-items: center; justify-content: flex-end; gap: 9px; min-width: 0; padding-left: 8px; font-size: 11px; color: var(--text-3); }
     .legend-item { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -692,8 +707,9 @@
     }
     .panel-title { font-size: 11.5px; font-weight: 600; color: var(--text-2); white-space: nowrap; }
     .panel-header .seg-mini { pointer-events: auto; margin: -4px 0 0 -4px; }
-    .panel-header .seg-mini button { padding: 0 10px; }
     #metricTemp { cursor: pointer; }
+    #metricTemp .metric-sub::after { content: ''; display: inline-block; width: 4px; height: 4px; margin: 0 0 2.5px 5px; border: solid var(--text-3); border-width: 0 1.4px 1.4px 0; transform: rotate(45deg); transition: transform 0.15s ease; }      /* 누르면 펼쳐진다는 작은 꺾쇠 */
+    #metricTemp[aria-expanded="true"] .metric-sub::after { transform: translateY(2px) rotate(225deg); }
     .metric-sub .dtr { font-weight: 600; color: var(--text-1); }
     .metric-sub .dtr.big { font-weight: 700; color: var(--aqi-bad); }
     .day-col.is-far .day-mini-icon, .day-col.is-far .day-bottom-meta { opacity: 0.65; }
@@ -737,6 +753,8 @@
       transition: background 0.15s ease;
     }
     .day-col.is-selected { background: var(--sel-pill); }
+    .day-col.info { cursor: default; }      /* 날짜 연동을 껐을 때의 다른 날: 눌러도 아무 일이 없으니 눌리는 척하지 않음 */
+    .day-col.info:active { transform: none !important; }
     .day-rel { font-size: 11.5px; font-weight: 600; color: var(--text-2); line-height: 1.1; white-space: nowrap; }
     .day-col.is-selected .day-rel { color: var(--text-1); }
     .day-col.is-today .day-rel { color: var(--accent); }
@@ -950,6 +968,7 @@
       transition: opacity 0.2s ease, transform 0.2s ease;
       z-index: 60; max-width: 86%; text-align: center;
     }
+    .toast.why { border-radius: 14px; width: max-content; line-height: 1.5; word-break: keep-all; text-wrap: pretty; }
     /* 시작 인트로 */
     .intro { position: absolute; inset: 0; z-index: 70; display: none; pointer-events: auto; }
     .intro.show, .app-shell.intro-on .intro { display: block; }
@@ -981,6 +1000,14 @@
       box-shadow: inset 0 0 0 1px var(--card-border);
       font-size: 12px; line-height: 16px; cursor: pointer; padding: 0 6px; white-space: nowrap;
     }
+    /* '오늘 하루': [고른 시각의 옷·우산] [출근 N시] [퇴근 M시]. 첫 칸을 넓게, 두 바로 가기는 글자만 */
+    .life-row.hours { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1fr); }
+    .life-row.hours .life-item { background: transparent; }
+    .life-row.hours .life-item:not(#lifeOutfit) .ico { display: none; }
+    .life-row.hours .life-item.on { background: var(--sel-pill); }
+    .life-row.hours #lifeOutfit::before { content: '›'; order: 9; color: var(--text-3); margin-left: -1px; }
+    .life-row.hours #lifeOutfit.past .lv { color: var(--text-2); }
+    .life-row.hours #lifeOutfit.wet .lv { color: var(--precip-text); }
     .life-item .ico { width: 14px; height: 14px; color: var(--text-3); }
     .life-item .k { color: var(--text-3); font-weight: 500; }
     .life-item .lv { font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
@@ -1256,6 +1283,7 @@
       .chip { padding: 0 8px; gap: 5px; }
       .sky-widget, .sky-svg { width: 72px; }
       .sky-svg { height: 42px; }
+      .sky-now { top: 15.5px; font-size: 8.5px; }
       .cap-more { display: none; }
       .hero-num { font-size: 32px; }
     }
@@ -1342,6 +1370,7 @@
       <div class="mood-buddy" id="moodBuddy">
         <div class="buddy-say" id="buddySay"></div>
         <div class="buddy-fig" id="buddyFig" aria-hidden="true"></div>
+        <div class="buddy-keys" id="buddyKeys" role="group" aria-label="날씨 캐릭터 코디"><button type="button" id="buddyKeyName">지금 코디</button><button type="button" id="buddyKeyNext">다음 옷</button><button type="button" id="buddyKeyCloset">옷장 열기</button></div>
         <div class="buddy-shade" aria-hidden="true"></div>
         <div class="buddy-cap" id="buddyCap" aria-live="polite"></div>
       </div>
@@ -1382,11 +1411,12 @@
         <div class="sky-widget" id="skyWidget" role="button" tabindex="0" aria-label="지금 하늘 · 눌러서 해·지구·달 보기">
           <svg class="sky-svg" id="skySvg" viewBox="0 0 96 56" preserveAspectRatio="xMidYMid meet"></svg>
           <span class="sky-caption tnum" id="skyCaption"></span>
+          <span class="sky-now" aria-hidden="true">지금 하늘</span>
         </div>
       </div>
 
       <div class="kpi-metrics tnum">
-        <div class="metric" id="metricTemp" role="button" tabindex="0" title="어제와 비교">
+        <div class="metric" id="metricTemp" role="button" tabindex="0" title="어제와 비교" aria-expanded="false">
           <span class="metric-label">최고 / 최저</span>
           <span class="metric-main"><span class="c-max" id="kpiMax">--°</span><span class="slash"> / </span><span class="c-min" id="kpiMin">--°</span></span>
           <span class="metric-sub" id="kpiTempDelta">--</span>
@@ -1406,7 +1436,7 @@
       <div class="chips tnum">
         <div class="chip" id="chipPrecipWrap">
           <span class="chip-ico"><svg class="ico" viewBox="0 0 24 24" overflow="visible"><g class="drop"><path d="M12 3.5s-5.5 6.2-5.5 10.2a5.5 5.5 0 0 0 11 0C17.5 9.7 12 3.5 12 3.5z"/></g><g class="splash"><path d="M5 21.5l-1.5 1M19 21.5l1.5 1"/></g></svg></span>
-          <span class="chip-txt"><span class="k">강수</span><span class="v" id="chipPrecip">--</span></span>
+          <span class="chip-txt"><span class="k" id="chipPrecipLabel">남은 비</span><span class="v" id="chipPrecip">--</span></span>
         </div>
         <div class="chip" id="chipWindWrap">
           <span class="chip-ico compass-ico">
@@ -1421,17 +1451,17 @@
         </div>
         <div class="chip" id="chipAqiWrap">
           <span class="chip-ico"><span class="chip-dot" id="chipAqiDot"></span></span>
-          <span class="chip-txt"><span class="k" id="chipAqiLabel">미세먼지</span><span class="v" id="chipAqi">--</span></span>
+          <span class="chip-txt"><span class="k" id="chipAqiLabel">일평균 먼지</span><span class="v" id="chipAqi">--</span></span>
         </div>
         <div class="chip" id="chipUvWrap">
           <span class="chip-ico"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><g class="rays"><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4"/></g></svg></span>
-          <span class="chip-txt"><span class="k">자외선</span><span class="v" id="chipUv">--</span></span>
+          <span class="chip-txt"><span class="k" id="chipUvLabel">최고 UV</span><span class="v" id="chipUv">--</span></span>
         </div>
       </div>
 
       <div class="life-row tnum" id="lifeRow">
         <button type="button" class="life-item" id="lifeOutfit" data-name="옷차림">
-          <svg class="ico" id="outfitIco" viewBox="0 0 24 24"></svg><span class="lv">--</span>
+          <svg class="ico" id="outfitIco" viewBox="0 0 24 24"></svg><span class="k" hidden></span><span class="lv">--</span>
         </button>
         <button type="button" class="life-item" id="lifeCommute" data-name="오늘 우산">
           <svg class="ico" viewBox="0 0 24 24" overflow="visible"><g class="umb"><path d="M3.5 12a8.5 8.5 0 0 1 17 0z"/><path d="M12 12v6.5a2 2 0 0 1-4 0"/><path d="M12 3.5v-1"/></g><g class="rain"><path d="M5 15.5v2.2"/><path d="M19 14v2.2"/></g></svg><span class="k">우산</span><span class="lv">--</span>
@@ -1453,7 +1483,7 @@
       <div class="chart-tabs" id="chartTabs">
         <div class="seg-mini" role="tablist">
           <button type="button" data-mode="week" class="active" role="tab" id="weekTabBtn">7일 추이</button>
-          <button type="button" data-mode="hours" role="tab">하루</button>
+          <button type="button" data-mode="hours" role="tab">오늘 하루</button>
         </div>
         <div class="tabs-right" id="tabsRight"></div>
       </div>
@@ -1462,7 +1492,8 @@
         <svg class="chart-svg" id="tempSvg"></svg>
       </div>
 
-      <div class="xaxis-strip tnum" id="xAxisStrip" role="tablist" aria-label="선택"></div>
+      <div class="xaxis-strip tnum" id="xAxisStrip"></div>
+      <span class="sr-note" id="srNote" role="status" aria-live="polite"></span>
 
       <div class="chart-panel hum-panel" id="humPanel">
         <div class="panel-header">
@@ -1525,7 +1556,7 @@
         <div class="sheet-grab"><div class="sheet-handle"></div></div>
         <div class="sheet-header">
           <span class="sheet-title">도시 검색 · 즐겨찾기 · 비교</span>
-          <button class="icon-btn" id="closeCityBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="icon-btn sheet-close" id="closeCityBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="sheet-body">
           <div class="sheet-section">
@@ -1569,7 +1600,7 @@
           <span class="sheet-title">해 · 지구 · 달</span>
           <div class="sky-head-btns">
             <button class="mini-action-btn" id="skyTodayBtn" type="button">오늘</button>
-            <button class="icon-btn" id="closeSkyBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+            <button class="icon-btn sheet-close" id="closeSkyBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           </div>
         </div>
         <div class="sheet-body">
@@ -1604,7 +1635,7 @@
         <div class="sheet-grab"><div class="sheet-handle"></div></div>
         <div class="sheet-header">
           <span class="sheet-title">오늘의 옷장</span>
-          <button class="icon-btn" id="closeClosetBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="icon-btn sheet-close" id="closeClosetBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <button class="cl-back" id="closetBack" type="button" hidden></button>
         <div class="seg-group" id="closetTabs" role="tablist">
@@ -1622,7 +1653,7 @@
         <div class="sheet-grab"><div class="sheet-handle"></div></div>
         <div class="sheet-header">
           <span class="sheet-title">화면 · 데이터 설정</span>
-          <button class="icon-btn" id="closeSettingsBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+          <button class="icon-btn sheet-close" id="closeSettingsBtn" type="button" aria-label="닫기"><svg class="ico" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         </div>
         <div class="sheet-body">
           <div class="sheet-section">
@@ -1647,6 +1678,7 @@
               <button class="seg-btn" data-val="subtle" type="button">은은하게</button>
               <button class="seg-btn" data-val="off" type="button">끄기</button>
             </div>
+            <span class="note" id="motionNote" hidden>폰의 '동작 줄이기'가 켜져 있어 지금은 멈춰 있어요 · 고른 값은 그대로 두었다가 끄면 다시 움직여요</span>
           </div>
           <div class="sheet-section">
             <span class="sheet-sec-title">테마 <span class="sec-now" id="themeBadgeText"></span></span>
@@ -1691,6 +1723,7 @@
               <button class="seg-btn" data-val="flow" type="button">시간 흐름</button>
               <button class="seg-btn" data-val="daily" type="button">최고·최저 점</button>
             </div>
+            <div class="setting-row"><div class="setting-texts"><span class="setting-name">날짜 누르면 요약도 전환</span><span class="setting-desc">다른 날을 누르면 위 카드도 변경 · 하루는 항상 오늘</span></div><label class="switch"><input type="checkbox" id="optFollowSel" /><span class="slider"></span></label></div>
             <div class="setting-row">
               <div class="setting-texts"><span class="setting-name">앞으로 볼 날</span><span class="setting-desc tnum" id="futureDaysNote"></span></div>
               <div class="num-step" id="futureStep">
@@ -1708,6 +1741,7 @@
               <button class="seg-btn" data-val="60" type="button">6 : 4</button>
               <button class="seg-btn" data-val="50" type="button">5 : 5</button>
             </div>
+            <span class="note" id="ratioNote" hidden></span>
           </div>
           <div class="sheet-section">
             <span class="sheet-sec-title">출퇴근 시각 (아침 기온 · 옷차림 · 우산 · 하루 차트 표시 기준)</span>
@@ -1720,13 +1754,12 @@
           </div>
           <div class="sheet-section">
             <span class="sheet-sec-title">차트 · 데이터</span>
-            <div class="setting-row"><div class="setting-texts"><span class="setting-name">생활 지수</span><span class="setting-desc">옷차림(출근 시각 체감) · 우산(지금·오늘 남은 시간·내일 출퇴근 시간대) · 세차(48시간 비) — 누르면 이유</span></div><label class="switch"><input type="checkbox" id="optLife" /><span class="slider"></span></label></div>
+            <div class="setting-row"><div class="setting-texts"><span class="setting-name">추이 화면의 생활 지수 표시</span><span class="setting-desc">주간은 옷차림(출근 시각 체감) · 우산(지금·오늘 남은 시간·내일 출퇴근 시간대) · 세차(48시간 비), 오늘 하루는 고른 시각의 옷·우산과 출근·퇴근 바로 가기 — 누르면 이유</span></div><label class="switch"><input type="checkbox" id="optLife" /><span class="slider"></span></label></div>
             <div class="setting-row"><div class="setting-texts"><span class="setting-name">시작 애니메이션</span><span class="setting-desc">앱을 열 때 오늘 날씨를 크게 보여준 뒤 화면 진입 (탭하면 건너뜀)</span></div><label class="switch"><input type="checkbox" id="optIntro" /><span class="slider"></span></label></div>
-            <div class="setting-row"><div class="setting-texts"><span class="setting-name">날짜 누르면 요약도 전환</span><span class="setting-desc">끄면 요약 카드는 항상 오늘 (하루 상세도 오늘만)</span></div><label class="switch"><input type="checkbox" id="optFollowSel" /><span class="slider"></span></label></div>
             <div class="setting-row"><div class="setting-texts"><span class="setting-name">실내 환산 습도</span><span class="setting-desc">바깥 공기를 실내 22°C로 데웠을 때의 습도 (난방철)</span></div><label class="switch"><input type="checkbox" id="optIndoorHum" /><span class="slider"></span></label></div>
-            <div class="setting-row"><div class="setting-texts"><span class="setting-name">미세먼지 · 자외선</span><span class="setting-desc">모델 예측값(Open-Meteo·CAMS) · 측정소 실측과 다를 수 있음</span></div><label class="switch"><input type="checkbox" id="optAqiUv" /><span class="slider"></span></label></div>
-            <div class="setting-row"><div class="setting-texts"><span class="setting-name">한 줄 브리핑</span><span class="setting-desc">우산·옷차림·마스크·가습</span></div><label class="switch"><input type="checkbox" id="optBriefing" /><span class="slider"></span></label></div>
-            <div class="setting-row"><div class="setting-texts"><span class="setting-name">진동</span><span class="setting-desc">차트를 밀어 날짜·시간을 바꿀 때</span></div><label class="switch"><input type="checkbox" id="optHaptic" /><span class="slider"></span></label></div>
+            <div class="setting-row"><div class="setting-texts"><span class="setting-name">추이 화면의 미세먼지 · 자외선 표시</span><span class="setting-desc">모델 예측값(Open-Meteo·CAMS) · 측정소 실측과 다를 수 있음</span></div><label class="switch"><input type="checkbox" id="optAqiUv" /><span class="slider"></span></label></div>
+            <div class="setting-row"><div class="setting-texts"><span class="setting-name">추이 화면의 한 줄 브리핑 표시</span><span class="setting-desc">우산·옷차림·마스크·가습</span></div><label class="switch"><input type="checkbox" id="optBriefing" /><span class="slider"></span></label></div>
+            <div class="setting-row"><div class="setting-texts"><span class="setting-name">진동</span><span class="setting-desc">차트에서 날짜·시각을 고를 때, 캐릭터·화면 넘기기·시트를 누를 때</span></div><label class="switch"><input type="checkbox" id="optHaptic" /><span class="slider"></span></label></div>
             <details class="more-opts">
               <summary>차트 세부 표시 <span class="cnt">8개</span></summary>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">습도 축 자동 맞춤</span><span class="setting-desc">값 범위에 맞춰 변화 폭을 크게 보기</span></div><label class="switch"><input type="checkbox" id="optDynamicHum" /><span class="slider"></span></label></div>
@@ -1745,7 +1778,7 @@
               <span class="note tnum" id="cacheStatusNote">마지막 갱신: --:--</span>
               <div style="display:flex;gap:5px;">
                 <button class="mini-action-btn" id="forceRefreshBtn" type="button">새로고침</button>
-                <button class="mini-action-btn danger" id="clearCacheBtn" type="button">캐시 지우기</button>
+                <button class="mini-action-btn danger" id="clearCacheBtn" type="button">저장 예보 지우기</button>
               </div>
             </div>
             <span class="note tnum" id="versionNote"></span>
@@ -1772,7 +1805,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.79';
+      const APP_VERSION = 'v3.80';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -1805,9 +1838,11 @@
         { id: 'sokcho',  name: '속초', lat: 38.2070, lon: 128.5918 }
       ];
 
-      const prefersReducedMotion = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+      // 폰의 '동작 줄이기'. 켜 둔 채 바꿔도 따라감(applyMotion). 화면은 늘 motion() 으로 읽고, 고른 값(settings.motionMode)은 건드리지 않음
+      const REDUCE = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+      let prefersReducedMotion = !!(REDUCE && REDUCE.matches);
       const DEFAULT_SETTINGS = {
-        motionMode: prefersReducedMotion ? 'off' : 'rich',
+        motionMode: 'rich',       // 고른 값. 폰에서 동작을 줄였으면 motion() 이 이 값과 상관없이 'off'
         themeMode: 'auto',
         palette: 'redblue',       // 'redblue' | 'rose' | 'classic' | 'pastel'
         weekChart: 'flow',        // 'flow'(시간 흐름) | 'daily'(최고·최저 점)
@@ -1924,8 +1959,16 @@
         } catch { /* ignore */ }
       }
 
+      const HAPTIC_GAP = 45;      // 문지르며 시각이 빠르게 지나갈 때 떨림이 이어 붙지 않게
+      let hapticAt = -1e9;
+      /** 지금 실제로 쓰는 움직임 정도: 폰에서 동작을 줄였으면 고른 값과 상관없이 'off' */
+      const motion = () => (prefersReducedMotion ? 'off' : state.settings.motionMode);
       function triggerHaptic(ms = 8) {
-        if (state.settings.hapticEnabled && navigator.vibrate) { try { navigator.vibrate(ms); } catch { /* ignore */ } }
+        if (!state.settings.hapticEnabled || !navigator.vibrate) return;
+        const now = performance.now();
+        if (now - hapticAt < HAPTIC_GAP) return;
+        hapticAt = now;
+        try { navigator.vibrate(ms); } catch { /* ignore */ }
       }
       function esc(s) {
         return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1987,7 +2030,7 @@
           if (!state.settings.followSelection) state.selOffset = 0;   // 옵션 꺼짐: 선택은 항상 오늘
           state.selectedIndex = clamp(view.todayIdx + state.selOffset, 0, view.days.length - 1);
           state.selOffset = state.selectedIndex - view.todayIdx;
-          if (!view.ext[view.todayIdx].hours.length && state.mode === 'hours') state.mode = 'week';
+          if (!view.ext[view.todayIdx].hours.length && state.mode === 'hours') { state.mode = 'week'; dropLayer('hours'); }
           if (was && was !== view.days[view.todayIdx].date) state.hourPicked = false;      // 날이 바뀌면 하루 화면은 새 날의 지금 시각부터
           if (!state.hourPicked) state.selHour = Math.floor(nowMinutes() / 60);
         }
@@ -2030,7 +2073,7 @@
         lifeRow: $('lifeRow'), lifeOutfit: $('lifeOutfit'), lifeCommute: $('lifeCommute'), lifeWash: $('lifeWash'), bottomSeg: $('bottomSeg'), metricTemp: $('metricTemp'), outfitIco: $('outfitIco'), chipPrecipWrap: $('chipPrecipWrap'), chipWindWrap: $('chipWindWrap'), shareBtn: $('shareBtn'), shareUrl: $('shareUrl'),
         locSegGroup: $('locSegGroup'), updateBar: $('updateBar'), versionNote: $('versionNote'), windArrow: $('windArrow'), optFollowSel: $('optFollowSel'),
         chipAqiWrap: $('chipAqiWrap'), chipAqiDot: $('chipAqiDot'), chipAqiLabel: $('chipAqiLabel'), chipAqi: $('chipAqi'),
-        chipUvWrap: $('chipUvWrap'), chipUv: $('chipUv'),
+        chipUvWrap: $('chipUvWrap'), chipUv: $('chipUv'), chipUvLabel: $('chipUvLabel'), chipPrecipLabel: $('chipPrecipLabel'),
         briefingBar: $('briefingBar'), briefingText: $('briefingText'), cacheMiniTxt: $('cacheMiniTxt'),
         chartCard: $('chartCard'), chartTabs: $('chartTabs'), tabsRight: $('tabsRight'),
         tempPanel: $('tempPanel'), tempSvg: $('tempSvg'),
@@ -2606,7 +2649,7 @@
             curWind = wind == null || !Number.isFinite(wind) ? 2.5 : wind;      // 자료 없음만 기본 바람, 0 은 바람 없음 그대로
             // 비 세기(날씨 코드)에 따라 빗줄기 수: 이슬비 0.6 · 약한 비 0.9 · 보통 1.25 · 강한 비·소나기 1.7
             const rain = [51, 53, 55, 56, 57].includes(code) ? 0.6 : [61, 66, 80].includes(code) ? 0.9 : [63, 81].includes(code) ? 1.25 : [65, 67, 82, 95, 96, 99].includes(code) ? 1.7 : 1;
-            apply(state.settings.motionMode, rain);
+            apply(motion(), rain);
           },
           /** 요약 화면(풍경)을 보고 있는지 알려 줌 */
           useMood(v) { moodWanted = !!v; if (baseType) apply(curMode, curRain); },
@@ -2739,7 +2782,7 @@
           ${sc && !sc.up ? [[18, 9, 0], [31, 4, 1.1], [62, 6, 0.5], [77, 12, 1.7], [46, 15, 2.3]].map(([x, y, d]) => `<circle class="sky-star" cx="${x}" cy="${y}" r="0.7" fill="#fff" style="animation-delay:${d}s"/>`).join('') : ''}
           ${sunSvg}${moonSvg}`;
         // 위치가 바뀌었으면 이전 자리에서 미끄러지듯 이동
-        if (state.settings.motionMode !== 'off') {
+        if (motion() !== 'off') {
           [['sun', 'skySunG'], ['moon', 'skyMoonG']].forEach(([k, id]) => {
             const a = prevPos[k], b = skyPos[k], el = els.skySvg.querySelector('#' + id);
             if (!a || !b || !el || Math.hypot(a.x - b.x, a.y - b.y) < 0.3) return;
@@ -2780,7 +2823,7 @@
         const changed = stage !== state.activeTheme;
         state.activeTheme = stage;
         document.documentElement.setAttribute('data-theme', stage);
-        document.documentElement.setAttribute('data-motion', state.settings.motionMode);
+        document.documentElement.setAttribute('data-motion', motion());
         document.documentElement.setAttribute('data-palette', state.settings.palette || 'redblue');
         document.documentElement.dataset.icons = state.settings.iconStyle === 'flat' ? 'flat' : 'outline';
         const sky = skyKind(), skyChanged = document.documentElement.dataset.wx !== sky;
@@ -2857,6 +2900,7 @@
               hour: Number(iso.slice(11, 13)),
               temp: t,
               app: at('apparent_temperature', i, t),
+              appOk: !!H.apparent_temperature && H.apparent_temperature[i] != null,      // 체감이 빠진 시각은 기온으로 채워지므로 원래 있었는지 남김 (예전 저장본엔 이 칸이 없음 = 있었던 것으로 봄)
               hum: at('relative_humidity_2m', i, 50),
               dew: at('dew_point_2m', i, t - 5),
               pop: Math.round(at('precipitation_probability', i, 0)),
@@ -3097,10 +3141,10 @@
       }
       function animateKPIValues(target) {
         if (rollRaf) { cancelAnimationFrame(rollRaf); rollRaf = null; }
-        if (state.settings.motionMode === 'off' || !state.kpiVals) { state.kpiVals = { ...target }; setKPINumbers(target); return; }
+        if (motion() === 'off' || !state.kpiVals) { state.kpiVals = { ...target }; setKPINumbers(target); return; }
         const start = { ...state.kpiVals };
         const t0 = performance.now();
-        const dur = state.settings.motionMode === 'subtle' ? 180 : 300;
+        const dur = motion() === 'subtle' ? 180 : 300;
         function step(now) {
           const p = Math.min(1, (now - t0) / dur);
           const e = 1 - Math.pow(1 - p, 3);
@@ -3152,6 +3196,13 @@
         const morning = v.ext[oi].hours.filter(h => h.hour >= am0 && h.hour <= am1);
         const feel = Math.round(morning.length ? Math.min(...morning.map(h => h.app)) : v.days[oi].appMin);      // 칩에 보이는 정수 그대로 (옷장 '체감 1~7°' 경계와 같게)
         const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, day: oi, why: `${oNext ? '내일 ' : ''}출근 ${am0}~${am1 + 1}시 체감 ${Math.round(feel)}° 기준` };
+        // 날짜를 눌러 보는 다른 날: 퇴근길 최저도 나란히, 옷 구간이 다를 때만 한마디
+        const eve = idx !== v.todayIdx ? hrs.filter(h => h.hour >= cPm() - 1 && h.hour <= pm1) : [];
+        if (eve.length) {
+          const pf = Math.round(Math.min(...eve.map(h => h.app)));
+          outfit.why = `출근 ${am0}~${am1 + 1}시 최저 체감 ${feel}° · 퇴근 ${cPm() - 1}~${pm1 + 1}시 최저 체감 ${pf}°`
+            + (bucketOf(pf) === bucketOf(feel) ? '' : pf < feel ? ' · 퇴근 때 겉옷 챙기기' : ' · 퇴근 때 겉옷은 가볍게');
+        }
 
         // 우산: ① 지금 오는 중 → 지금 필요 ② 오늘 남은 시간에 비 → 오늘 챙기기
         //       ③ 오늘은 없고 내일(출근~퇴근 시간대) 비 → 내일 챙기기 ④ 없음 → 필요 없음
@@ -3242,6 +3293,30 @@
         return best;
       }
 
+      /** '오늘 하루'에서 짚은 시각의 옷·우산·먼지·바람 한 벌 (읽기만 함: 옷장·쇼케이스·본 차례를 건드리지 않음).
+       *  그 시각과 꼭 맞는 자료 한 줄만 쓰고, 없으면 옆 시각을 빌리지 않고 '자료 없음'. 지난 시각은 확률 대신 실제로 온 양으로, 말도 지난 일로 */
+      function hourAdvice(h = state.selHour) {
+        const v = state.view;
+        if (!v) return null;
+        const hours = v.ext[hIdx()].hours, hr = hours.find(r => r.hour === h), past = h < Math.floor(nowMinutes() / 60);
+        const lead = past ? '오늘 지난 시간 · ' : '';
+        if (!hr) return { hour: h, past, ok: false, label: '자료 없음', why: `${h}시 · ${lead}예보 자료 없음` };
+        const appOk = hr.appOk !== false, feel = Math.round(appOk ? hr.app : hr.temp), outfit = outfitFor(feel);
+        const wet = isWetHour(hr, past), snow = isSnowCode(hr.code), dust = getAqiGrade(hr.pm25, hr.pm10), windy = (hr.windOk !== false && hr.wind >= 8) || (hr.gust || 0) >= 12;
+        const rain = snow ? '눈' : '비', mm = hr.precip >= 0.1 ? ` ${fmtMm(hr.precip)}mm` : '', says = [];
+        says.push(appOk ? `체감 ${feel}°${past ? '였어요' : ''}` : `기온 ${feel}° 기준(체감 자료 없음)`);
+        says.push(past ? (wet ? `${rain}${mm} 왔어요` : '비 없었어요') : wet ? `${rain} ${hr.pop}%${mm}` : `비 ${hr.pop}%`);
+        if (state.settings.showAqiUv) says.push(dust ? `${dust.kind}먼지 ${dust.label}` : '먼지 자료 없음');      // 먼지 표시를 꺼 두었으면 여기서도 꺼내지 않음
+        if (windy) says.push(past ? '바람 강했어요' : '바람 강함');
+        // 칩·캐릭터의 옷은 출근 앞뒤 세 시간 중 가장 추운 때로 고르므로, 짚은 시각과 얼마나 다른지 밝힘
+        const am = hours.filter(r => Math.abs(r.hour - cAm()) <= 1 && r.appOk !== false);
+        if (am.length && appOk) {
+          const low = Math.round(Math.min(...am.map(r => r.app))), d = feel - low;
+          says.push(`출근길 최저 ${low}°${d ? `보다 ${Math.abs(d)}° ${d > 0 ? '높음' : '낮음'}` : '와 같음'}`);
+        }
+        return { hour: h, past, ok: true, appOk, feel, outfit, bucket: bucketOf(feel), wet, snow, dust, windy, label: wet ? `${outfit}·우산` : outfit, why: `${h}시 ${outfit}${wet ? '·우산' : ''} · ${lead}${says.join(' · ')}` };
+      }
+
       /** API 의 '현재' 값 (15분 단위). 현지 시각과 90분 넘게 차이 나면(오래된 캐시) 쓰지 않음 */
       function liveNow() {
         const p = state.payload;
@@ -3275,7 +3350,7 @@
       /** 풍향 나침반: 화살표는 바람이 불어 가는 쪽 (풍향 = 불어오는 쪽 + 180°) */
       function setWindCompass(dir, speed = 0) {
         const has = dir != null && Number.isFinite(dir);
-        const k = state.settings.motionMode === 'subtle' ? 0.5 : 1;
+        const k = motion() === 'subtle' ? 0.5 : 1;
         els.windWobble.style.setProperty('--wamp', `${(clamp(speed * 1.4, 0.8, 16) * k).toFixed(1)}deg`);
         els.windWobble.style.setProperty('--wdur', `${clamp(1.9 - speed * 0.11, 0.32, 1.9).toFixed(2)}s`);
         els.windArrow.style.display = has ? '' : 'none';
@@ -3299,7 +3374,7 @@
         if (!briefingStr || !box.clientWidth) return;
         box.classList.remove('scrolling');
         box.textContent = briefingStr;
-        if (state.settings.motionMode === 'off' || box.scrollWidth <= box.clientWidth) return;
+        if (motion() === 'off' || box.scrollWidth <= box.clientWidth) return;
         box.innerHTML = '';
         const track = document.createElement('span'); track.className = 'marq';
         const a = document.createElement('span'); a.textContent = briefingStr;
@@ -3307,7 +3382,7 @@
         const b = document.createElement('span'); b.textContent = briefingStr; b.setAttribute('aria-hidden', 'true');
         track.append(a, gap, b); box.append(track);
         const shift = a.offsetWidth + gap.offsetWidth;
-        const speed = state.settings.motionMode === 'subtle' ? 22 : 30;   // px/초
+        const speed = motion() === 'subtle' ? 22 : 30;   // px/초
         box.style.setProperty('--marq-shift', `${shift}px`);
         box.style.setProperty('--marq-dur', `${(shift / speed / 0.86).toFixed(1)}s`);
         box.classList.add('scrolling');
@@ -3408,7 +3483,7 @@
         const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
         const f = (n) => n.toFixed(1);
         // 5분 안에서는 같은 그림 → 다시 만들지 않아 움직임이 이어짐. 다시 만들 때도 시각 기준 지연값이라 끊기지 않음
-        const skey = [W, H, state.activeCityId, state.activeTheme, type, state.settings.motionMode, Math.floor(now / 300000), Math.round(textBottom)].join('|');
+        const skey = [W, H, state.activeCityId, state.activeTheme, type, motion(), Math.floor(now / 300000), Math.round(textBottom)].join('|');
         if (box.dataset.key === skey && box.firstChild) return;
         box.dataset.key = skey;
         const ph = (D, off = 0) => (-((now / 1000 + off) % D)).toFixed(1);      // 시각에 맞춘 애니메이션 위치(초)
@@ -3541,7 +3616,7 @@
         }
         // 비·눈
         let fall = '';
-        if (state.settings.motionMode !== 'off' && !prefersReducedMotion && !MOOD_DEMO.wx) { /* 캔버스가 그림 */ }
+        if (motion() !== 'off' && !MOOD_DEMO.wx) { /* 캔버스가 그림 */ }
         else if (type === 'rain' || type === 'thunder') for (let i = 0; i < 26; i++) { const x = W * rnd(), y = textBottom + (H - textBottom) * rnd(); fall += `<line class="sc-rain" style="animation-delay:${(-rnd() * 0.75).toFixed(2)}s" x1="${f(x)}" y1="${f(y)}" x2="${f(x - 4)}" y2="${f(y + 13)}" stroke="#dbe8fb" stroke-width="1.2" stroke-linecap="round" opacity="${(0.3 + rnd() * 0.35).toFixed(2)}"/>`; }
         if (type === 'snow') for (let i = 0; i < 24; i++) fall += `<circle class="sc-snow" style="animation-delay:${(-rnd() * 5).toFixed(2)}s" cx="${f(W * rnd())}" cy="${f(textBottom + (H - textBottom) * rnd())}" r="${(1.4 + rnd() * 1.6).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.4).toFixed(2)}"/>`;
         const dimBody = { partlyCloudy: 0.9, cloudy: 0.55, fog: 0.5, rain: 0.4, thunder: 0.35, snow: 0.5 }[type] || 1;
@@ -3581,7 +3656,7 @@
         const refused = () => { try { return localStorage.getItem(NO_KEY) === '1'; } catch { return false; } };
         /** 반드시 누르기(click) 안에서 부를 것. again: 설정에서 '풍부하게'를 직접 고르면 거절했어도 다시 물음 */
         function ask(again = false) {
-          if (!needAsk || asking || state.settings.motionMode !== 'rich' || prefersReducedMotion || (!again && refused())) return;
+          if (!needAsk || asking || motion() !== 'rich' || (!again && refused())) return;
           asking = true;
           DOE.requestPermission().then((r) => {
             try { if (r === 'granted') localStorage.removeItem(NO_KEY); else localStorage.setItem(NO_KEY, '1'); } catch { /* ignore */ }
@@ -3605,7 +3680,7 @@
           if (Math.abs(gx - tx) > 0.05 || Math.abs(gy - ty) > 0.05) raf = requestAnimationFrame(step);
         }
         function sync() {
-          const want = !!window.DeviceOrientationEvent && !document.hidden && state.settings.motionMode === 'rich' && !prefersReducedMotion &&
+          const want = !!window.DeviceOrientationEvent && !document.hidden && motion() === 'rich' &&
             typeof Pager !== 'undefined' && Pager.cur === 0 && !covered();
           if (want === on) return;
           on = want;
@@ -4189,27 +4264,34 @@ void main() {
         };
       })();
 
-      /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘·내일 나올 수 있는 코디 전부(열 때마다 아무거나 뽑으므로). 옷장이 바로 차고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함) */
+      /** 미리 받기: 첫 그림을 그린 뒤 한가할 때 오늘·내일 나올 수 있는 코디 전부(열 때마다 아무거나 뽑으므로). 옷장이 바로 차고 지하철에서 열어도 그림이 있게 (저장은 sw 가 함)
+       *  대기열은 후보가 바뀔 때 한 번만 만듦: 지금 옷 → 다음 한 벌 → 남은 쇼케이스 → 나머지, 같은 파일은 한 번. 요약 화면이 보이는 동안만 한 장씩 꺼내고, 다른 화면·시트·가려진 앱·데이터 절약이면 다음 장부터 미룸 */
       const Stock = (() => {
-        const got = new Set(); let ids = [], busy = false;
-        const files = () => ids.flatMap(id => ['img', 'blink', 'smile', ...(buddyMask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })).filter(f => f && !got.has(f));
+        const got = new Set(); let queue = [], sig = '', busy = false, rest = 0;
+        const ready = () => queue.length > 0 && !document.hidden && Pager.cur === 0 && isBuddy() && !covered() && !(navigator.connection && navigator.connection.saveData);
         async function run() {
           // 처음 연 날은 sw 가 자리를 잡은 뒤에 받아야 저장됨
           const sw = location.protocol === 'https:' && navigator.serviceWorker;
           if (sw && !sw.controller) await new Promise(r => { sw.addEventListener('controllerchange', r, { once: true }); setTimeout(r, 8000); });
           try {
-            for (let f; (f = files()[0]);) {
-              const r = await fetch(CHAR_DIR + f, { priority: 'low' });
-              if (!r.ok) break;
-              await r.blob(); got.add(f);
+            while (ready()) {
+              const f = queue[0], r = await fetch(CHAR_DIR + f, { priority: 'low' });
+              if (!r.ok) { queue = [...queue.filter(x => x !== f), f]; throw new Error(f); }      // 서버가 그 장만 못 주는 경우 맨 뒤로 → 나머지가 막히지 않게
+              await r.blob(); got.add(f); queue = queue.filter(x => x !== f);      // 받는 사이 대기열이 새로 만들어졌어도 그 장만 빠짐
             }
-          } catch { /* 끊김: 다음에 화면을 그릴 때 이어서 */ }
+          } catch { rest = performance.now() + 4000; /* 끊김: 잠시 쉬었다가, 또는 화면을 다시 그릴 때 이어서 */ }
           busy = false;
         }
         return {
-          plan(list) { ids = [...new Set(list)]; },
-          go() {
-            if (busy || !files().length || (navigator.connection && navigator.connection.saveData)) return;
+          plan(ids, mask) {
+            const s = `${mask}|${ids}`;
+            if (s === sig) return;
+            sig = s;
+            queue = [...new Set(ids.flatMap(id => ['img', 'blink', 'smile', ...(mask ? ['mask'] : [])].map(k => { const P = CHARS.looks[id][k]; return P && (P.img || P); })))].filter(f => f && !got.has(f));
+          },
+          /** 받을 것이 있고 받아도 되는 때면 시작. again = 새 그림이 올라온 때(방금 실패했어도 다시) */
+          go(again = false) {
+            if (busy || !ready() || (!again && performance.now() < rest)) return;
             busy = true;
             if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 5000 }); else setTimeout(run, 1500);
           }
@@ -4253,7 +4335,7 @@ void main() {
         addPatch(art, 'smile', 'can-smile');
         if (buddyMask) addPatch(art, 'mask', 'can-mask');
         art.classList.toggle('masked', buddyMask);
-        syncFace(); Stock.go();
+        syncFace(); Stock.go(true);
       }
       function showBuddy(id, umb, mask) {
         buddyMask = mask;
@@ -4275,13 +4357,13 @@ void main() {
           const art = document.createElement('div'), old = buddyArt();
           art.className = 'buddy-art'; art.dataset.look = id; art.appendChild(img);
           if (ok) { art.appendChild(worn); art.classList.add('can-mask', 'masked'); }
-          if (old && state.settings.motionMode !== 'off') {      // 갈아입기: 예전 옷을 그 자리·그 크기로 굳혀 두고 겹쳐 사라지게
+          if (old && motion() !== 'off') {      // 갈아입기: 예전 옷을 그 자리·그 크기로 굳혀 두고 겹쳐 사라지게
             old.style.width = `${old.offsetWidth}px`; old.style.height = `${old.offsetHeight}px`;
             fig.querySelectorAll('.buddy-art.out').forEach(e => e.remove());
             old.classList.add('out'); setTimeout(() => old.remove(), 440);
             fig.appendChild(art);
           } else fig.replaceChildren(art);
-          fig.dataset.kind = 'img'; nameCap(); layoutBuddy(); dressBuddy();
+          fig.dataset.kind = 'img'; nameCap(); layoutBuddy(); dressBuddy(); if ($('buddyKeys').contains(document.activeElement)) syncKeys();
           if (hopNext) { const soft = hopNext === 'soft'; hopNext = ''; if (!fig.classList.contains('hop')) hopBuddy(soft); }      // 탭하며 이미 뛰는 중이면 그 폴짝에 올라탐
         }, () => {
           clearTimeout(slow); buddyImgFail.add(id);
@@ -4292,9 +4374,9 @@ void main() {
       /** 시트나 시작 인트로가 화면을 덮고 있는지. 이때는 말풍선 차례·깜빡임·입김·기울기·메시가 모두 쉼 */
       const covered = () => !!openSheetEl() || els.appShell.classList.contains('intro-on');
       /** 얼굴이 움직여도 되는 때: 요약 화면의 캐릭터가 보이고, 움직임을 끄거나 줄이지 않았을 때 */
-      const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy() && !covered();
+      const faceAwake = () => motion() !== 'off' && !document.hidden && Pager.cur === 0 && isBuddy() && !covered();
       /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
-      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); Say.sync(); };
+      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); Say.sync(); if (buddyArt()) Stock.go(); };
       /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
       const SMILE_MS = 820;
       const Smile = (() => {
@@ -4377,7 +4459,7 @@ void main() {
         let eng = null, cv = null, dead = false, art = null, raf = null, last = 0, boostUntil = 0, slow = false, slowN = 0, lost = false;
         let wind = 0, wdir = null, geo = null;
         const meter = { n: 0, t0: 0, fps: 0, frames: 0, cpu: 0 };
-        const can = () => !dead && state.settings.motionMode !== 'off' && !prefersReducedMotion && typeof WebGL2RenderingContext !== 'undefined';
+        const can = () => !dead && motion() !== 'off' && typeof WebGL2RenderingContext !== 'undefined';
         const on = () => !!eng && eng.ok && !!art && art.isConnected && art.classList.contains('gl-on');
         const awake = () => on() && faceAwake();
         function face() {
@@ -4399,7 +4481,7 @@ void main() {
           return x < -0.2 ? -0.6 : 0.6 + 0.4 * Math.max(0, x);
         }
         function params() {
-          const S = eng.S, rich = state.settings.motionMode === 'rich', L = art && CHARS.looks[art.dataset.look];
+          const S = eng.S, rich = motion() === 'rich', L = art && CHARS.looks[art.dataset.look];
           S.mode = rich ? 'rich' : 'subtle';
           S.windT = rich ? wind : 0; S.dirT = dirOf(wdir);
           S.cold = rich && buddyCold && !!L && (!L.mouth || !!L.masked);      // 입김이 없는 코디만 엔진이 스스로 떪(입김이 있으면 입김 박자에 맞춤)
@@ -4457,7 +4539,7 @@ void main() {
           raf = null;
           if (!awake()) return;
           raf = requestAnimationFrame(loop);
-          const strong = state.settings.motionMode === 'rich' && wind >= 10;
+          const strong = motion() === 'rich' && wind >= 10;
           const target = now < boostUntil || (strong && !slow) ? 60 : 30;
           if (last && now - last < 1000 / target - 4) return;
           const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 30; last = now;
@@ -4484,11 +4566,11 @@ void main() {
           sync, layout: () => { layout(); paint(); },
           /** 실제 바람(m/s, 풍향 °). 자료가 없으면(null) 바람 없음 */
           wind(ms, deg) { wind = Number.isFinite(ms) ? ms : 0; wdir = deg; if (eng) params(); },
-          tap() { if (on() && state.settings.motionMode === 'rich') { eng.tap(); boostUntil = performance.now() + 1000; } },
-          hop() { if (on() && state.settings.motionMode === 'rich') { eng.hop(); boostUntil = performance.now() + 1000; } },
-          shiver() { if (on() && state.settings.motionMode === 'rich') { eng.shiver(); boostUntil = Math.max(boostUntil, performance.now() + 600); } },
+          tap() { if (on() && motion() === 'rich') { eng.tap(); boostUntil = performance.now() + 1000; } },
+          hop() { if (on() && motion() === 'rich') { eng.hop(); boostUntil = performance.now() + 1000; } },
+          shiver() { if (on() && motion() === 'rich') { eng.shiver(); boostUntil = Math.max(boostUntil, performance.now() + 600); } },
           /** 앞쪽 입자가 읽는 돌풍 신호와 캐릭터 둘레 자리. 메시가 돌고 있을 때만 */
-          fx() { return raf && eng && state.settings.motionMode === 'rich' && geo ? { ...eng.gust, ...geo } : null; },
+          fx() { return raf && eng && motion() === 'rich' && geo ? { ...eng.gust, ...geo } : null; },
           place(g) { geo = g; },
           get running() { return !!raf; },
           get eng() { return eng; },
@@ -4507,7 +4589,7 @@ void main() {
       }
       /** soft = 저절로 갈아입을 때의 살짝 톡 (폴짝의 1/3 높이, 착지 출렁임 없음) */
       function hopBuddy(soft = false) {
-        if (state.settings.motionMode === 'off') return;
+        if (motion() === 'off') return;
         els.buddyFig.classList.remove('hop'); els.buddyFig.classList.toggle('soft', soft); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
         if (!soft) MeshArt.hop();      // 착지 충격 → 머리·밑단이 한 박자 늦게 출렁
       }
@@ -4611,7 +4693,9 @@ void main() {
           },
           /** 미리 푼 본 그림을 넘겨줌 (한 번만) */
           take(id) { const a = nxt; if (!a || a.id !== id || !a.ok) return null; nxt = null; return a.imgs[0]; },
-          get left() { return left; }
+          get left() { return left; },
+          /** 탭으로 갈아입을 다음 옷이 있는지 */
+          get many() { return many(); }
         };
       })();
       /** 옷장에서 고른 옷으로 갈아입고 발치에 2초 안내 */
@@ -4729,7 +4813,7 @@ void main() {
       const Say = (() => {
         const EVERY = 7000, REST = 2000;
         let timer = null, due = 0, left = EVERY;
-        const awake = () => buddyLines.length > 1 && state.settings.motionMode !== 'off' && !document.hidden && isBuddy() && Pager.cur === 0 && !covered();
+        const awake = () => buddyLines.length > 1 && motion() !== 'off' && !document.hidden && isBuddy() && Pager.cur === 0 && !covered();
         const stop = () => { clearTimeout(timer); timer = null; };
         function sync() {
           if (awake()) { if (!timer) { due = performance.now() + left; timer = setTimeout(() => setBuddyLine(buddyIdx + 1, true), left); } }
@@ -4742,7 +4826,7 @@ void main() {
         buddyIdx = ((i % buddyLines.length) + buddyLines.length) % buddyLines.length;
         els.buddySay.textContent = buddyLines[buddyIdx];
         placeSay(); Say.again();      // 한마디 길이가 바뀌면 높이도 바뀜
-        if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
+        if (animate && motion() !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
       }
       /** 오늘 입은 코디 이름을 살린 한 줄 (이름 끝 받침에 따라 달라지는 조사는 쓰지 않음) */
       function nameLine(id, iso, next) {
@@ -4770,7 +4854,7 @@ void main() {
         Show.plan();
         // 내일 후보도 미리 받음 (저녁 6시 뒤에는 오늘 목록이 이미 내일 기준)
         const tm = !demo.length && !li.outfit.next && state.view.days[state.view.todayIdx + 1] ? lifeIndex(state.view.todayIdx + 1) : null;
-        Stock.plan([Closet.auto, ...Closet.queue, ...Closet.list.filter(id => !CHARS.looks[id].only), ...(tm ? Object.values(lookPool(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date)).flat() : [])]);
+        Stock.plan([...Closet.queue, Closet.auto, ...Closet.list.filter(id => !CHARS.looks[id].only), ...(tm ? Object.values(lookPool(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date)).flat() : [])], aqiBad);
         showBuddy(look, wx.includes('rain'), aqiBad);
         // 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만
         const wear = `${li.outfit.label} 입어요`;
@@ -4916,7 +5000,7 @@ void main() {
         let heroVal, heroCap;
         if (hr) {
           heroVal = hr.temp; heroCap = `${pad2(hr.hour)}시 예보`;
-          els.kpiCond.textContent = `${getWeatherInfo(hr.code).label} · 체감 ${Math.round(hr.app)}°`;
+          els.kpiCond.textContent = `${getWeatherInfo(hr.code).label} · 체감 ${hr.appOk === false ? '자료 없음' : `${Math.round(hr.app)}°`}`;
         } else if (cur) {
           heroVal = cur.temp; heroCap = '지금';
           els.kpiCond.textContent = `${getWeatherInfo(cur.code).label} · 체감 ${Math.round(cur.app)}°`;
@@ -4941,7 +5025,7 @@ void main() {
         const AMH = cAm();
         const am = hourRec(amNext ? v.ext[idx + 1] : ext, AMH);
         const amOk = !!am && am.hour === AMH;
-        els.kpiMorningLabel.textContent = amNext ? `내일 ${AMH}시` : `아침 ${AMH}시`;
+        els.kpiMorningLabel.textContent = hoursMode ? `${amNext ? '내일 ' : ''}출근 기준` : amNext ? `내일 ${AMH}시` : `아침 ${AMH}시`;      // 하루 화면에서는 짚은 시각이 아니라 출근 시각의 값이라고 밝힘
         const target = { max: day.max, min: day.min, morning: amOk ? am.temp : NaN, hero: heroVal };
         if (shouldRoll) animateKPIValues(target);
         else { if (rollRaf) { cancelAnimationFrame(rollRaf); rollRaf = null; } state.kpiVals = target; setKPINumbers(target); }
@@ -4951,8 +5035,9 @@ void main() {
         const baseWord = off === 0 ? '어제' : '전날';
         const dtr = Math.round(day.max) - Math.round(day.min);
         els.kpiTempDelta.innerHTML = `일교차 <b class="dtr${dtr >= 10 ? ' big' : ''}">${dtr}°</b>`;
-        els.metricTemp.dataset.why = (prev ? `최고 ${cmpTxt(day.max - prev.max, baseWord)} · 최저 ${cmpTxt(day.min - prev.min, baseWord)}` : `최고 ${Math.round(day.max)}° · 최저 ${Math.round(day.min)}°`)
+        const why = (prev ? `최고 ${cmpTxt(day.max - prev.max, baseWord)} · 최저 ${cmpTxt(day.min - prev.min, baseWord)}` : `최고 ${Math.round(day.max)}° · 최저 ${Math.round(day.min)}°`)
           + ` · 일교차 ${dtr}°${dtr >= 10 ? ' (큼)' : ''}`;
+        if (els.metricTemp.dataset.why !== why) { closeWhy(els.metricTemp); els.metricTemp.dataset.why = why; }
         const pam = amNext ? hourRec(ext, AMH) : (idx > 0 ? hourRec(v.ext[idx - 1], AMH) : null);
         if (amOk && pam && pam.hour === AMH) els.kpiMorningSub.textContent = cmpTxt(am.temp - pam.temp, amNext ? '오늘' : baseWord);
         else els.kpiMorningSub.textContent = amOk ? `체감 ${Math.round(am.app)}°` : '자료 없음';
@@ -4968,6 +5053,11 @@ void main() {
 
         // 칩 (24시간 모드는 선택한 시각 값)
         const src = hr || day;
+        // 이름표에 기준을 적음: 오늘은 남은 시간의 비, 다른 날은 하루 합계, 하루 화면은 짚은 시각. 폭을 재기 전에 먼저 바꿔 둠
+        const at = hr ? `${hr.hour}시 ` : '';
+        const snowLeft = !hr && !past && off === 0 && ext.hours.some(h => h.hour >= Math.floor(nowMin / 60) && isWetHour(h) && isSnowCode(h.code));
+        els.chipPrecipLabel.textContent = hr ? `${at}강수` : off === 0 ? `남은 ${snowLeft ? '눈' : '비'}` : '하루 강수';
+        els.chipUvLabel.textContent = hr ? `${at}UV` : '최고 UV';
         // 강수 칩: 시간대·합계는 차트와 브리핑에 있으니 여기선 '양 · 최대 세기' 또는 '확률'만, 숫자는 안 잘리게
         if (past) fitText(els.chipPrecip, [src.precip >= 0.1 ? `${fmtMm(src.precip)}mm` : '없음']);
         else if (hr) fitText(els.chipPrecip, src.precip >= 0.1 ? [`${fmtMm(src.precip)}mm · 확률 ${src.pop}%`, `${fmtMm(src.precip)}mm`] : [`확률 ${src.pop}%`]);
@@ -5020,47 +5110,77 @@ void main() {
             els.chipAqiDot.style.background = aqi.color;
             els.chipAqiDot.style.color = aqi.color;
             els.chipAqiWrap.classList.toggle('hot', aqi.level >= 3);
-            els.chipAqiLabel.textContent = aqi.kind === '미세' ? '미세먼지' : '초미세먼지';
+            els.chipAqiLabel.textContent = hr ? (aqi.kind === '미세' ? '미세먼지' : '초미세먼지') : '일평균 먼지';
             els.chipAqi.textContent = `${aqi.label} ${aqi.value}`;
           } else {
             els.chipAqiDot.style.background = 'var(--text-3)';
             els.chipAqiWrap.classList.remove('hot');
-            els.chipAqiLabel.textContent = '미세먼지';
+            els.chipAqiLabel.textContent = hr ? '미세먼지' : '일평균 먼지';
             els.chipAqi.textContent = '예보 없음';
           }
+          // 이름표를 줄여 빠진 것(초미세인지 미세인지, 단위)은 설명으로
+          els.chipAqiWrap.title = aqi ? `${hr ? `${hr.hour}시` : '일평균'} ${aqi.kind === '미세' ? '미세먼지(PM10)' : '초미세먼지(PM2.5)'} ${aqi.label} ${aqi.value}㎍/㎥` : '미세먼지 예보 없음';
           const uv = hr ? hr.uv : day.uv;
           els.chipUv.textContent = uv == null ? '--' : `${uv.toFixed(1)} ${uvLabel(uv)}`;
           els.chipUvWrap.classList.toggle('hot', uv != null && uv >= 6);
         }
 
         els.briefingBar.classList.toggle('hidden', !state.settings.showBriefing);
-        if (state.settings.showBriefing) setBriefing(buildSmartBriefing(day, prev, off, ext));
+        if (state.settings.showBriefing && !(pickOnly && hoursMode)) setBriefing(buildSmartBriefing(day, prev, off, ext));      // 하루 화면의 브리핑은 늘 오늘 이야기라 시각을 옮겨도 같음
 
         els.lifeRow.hidden = !state.settings.showLife;
+        els.lifeRow.classList.toggle('hours', hoursMode);
         if (state.settings.showLife) {
-          const li = lifeIndex(idx);
-          const put = (key, el) => {
-            const it = li[key];
-            el.className = `life-item lv-${it.level}`;
-            el.querySelector('.lv').textContent = it.label;
-            el.dataset.why = it.why;
-          };
-          put('outfit', els.lifeOutfit); put('commute', els.lifeCommute); put('wash', els.lifeWash);
-          els.lifeOutfit.classList.toggle('cold', li.outfit.feel <= 0);
-          els.outfitIco.innerHTML = outfitIcon(li.outfit.feel);
-          els.lifeCommute.querySelector('.k').textContent = li.commute.k;
-          els.lifeCommute.dataset.name = li.commute.name;
+          if (hoursMode) renderDayLife();
+          else {
+            const li = lifeIndex(idx);
+            lifeCell(els.lifeOutfit, { level: li.outfit.level, k: '', lv: li.outfit.label, name: '옷차림', why: li.outfit.why });
+            lifeCell(els.lifeCommute, { level: li.commute.level, k: li.commute.k, lv: li.commute.label, name: li.commute.name, why: li.commute.why });
+            lifeCell(els.lifeWash, { level: li.wash.level, k: '세차', lv: li.wash.label, name: '세차', why: li.wash.why });
+            els.lifeOutfit.classList.toggle('cold', li.outfit.feel <= 0);
+            els.outfitIco.innerHTML = outfitIcon(li.outfit.feel);
+          }
         }
 
         const fx = cur || src;
         kpiFx = { code: fx.code, wind: fx.windOk === false ? null : fx.wind };
         syncCurrentWeather();
-        renderMood();
+        if (!pickOnly) renderMood();
+      }
+
+      /** 생활 칸 하나. go 가 있으면(하루 화면의 출근·퇴근) 누를 때 그 시각으로 옮김 */
+      function lifeCell(el, { level, k, lv, name, why, go = null, on = false }) {
+        el.className = `life-item lv-${level}${on ? ' on' : ''}`;
+        const kEl = el.querySelector('.k'); kEl.textContent = k; kEl.hidden = !k;
+        el.querySelector('.lv').textContent = lv;
+        el.dataset.name = name;
+        if (el.dataset.why !== why) { closeWhy(el); el.dataset.why = why; }
+        if (go == null) { delete el.dataset.go; el.removeAttribute('aria-pressed'); } else { el.dataset.go = go; el.setAttribute('aria-pressed', String(on)); }
+      }
+      /** '오늘 하루'의 생활 줄: [짚은 시각의 옷(·우산)] [출근 N시] [퇴근 M시]. 폭이 모자라면 시각을 빼고(바로 위 제목에 있음) 옷·우산은 끝까지 보이게 */
+      function renderDayLife() {
+        const ad = hourAdvice(), jump = (el, name, h) => lifeCell(el, { level: 'info', k: name, lv: `${h}시`, name, why: hourAdvice(h).why, go: h, on: state.selHour === h });
+        const when = !ad.ok || ad.appOk ? `${ad.hour}시` : '기온 기준';
+        lifeCell(els.lifeOutfit, { level: ad.ok ? 'info' : 'none', k: when, lv: ad.label, name: '', why: ad.why });
+        els.lifeOutfit.classList.toggle('cold', ad.ok && ad.feel <= 0);
+        els.lifeOutfit.classList.toggle('past', ad.past);
+        els.lifeOutfit.classList.toggle('wet', !!ad.wet);
+        els.outfitIco.innerHTML = outfitIcon(ad.ok ? ad.feel : 10);
+        const lv = els.lifeOutfit.querySelector('.lv'), k = els.lifeOutfit.querySelector('.k');
+        if (lv.scrollWidth > lv.clientWidth) k.hidden = ad.ok && ad.appOk;
+        jump(els.lifeCommute, '출근', cAm()); jump(els.lifeWash, '퇴근', cPm());
       }
 
       // =========================================================================
       // 9. 차트 탭 · 가운데 띠
       // =========================================================================
+      const SCRUB_HINT = '꾹 누르고 좌우로', SCRUB_KEY = 'kr_weather_scrub_hint';
+      let scrubHint = 0;      // '오늘 하루'에 처음 들어왔을 때 한 번만: 범례 자리에 6초 또는 첫 선택까지
+      function startScrubHint() {
+        try { if (localStorage.getItem(SCRUB_KEY)) return; localStorage.setItem(SCRUB_KEY, '1'); } catch { return; }      // 적어 둘 수 없으면 매번 뜨지 않게 아예 안 띄움
+        clearTimeout(scrubHint); scrubHint = setTimeout(endScrubHint, 6000);
+      }
+      function endScrubHint() { if (!scrubHint) return; clearTimeout(scrubHint); scrubHint = 0; if (state.view) renderTabs(); }
       function renderTabs() {
         const v = state.view;
         shownTabs = v ? hourClock() : '';
@@ -5080,17 +5200,20 @@ void main() {
           const cmp = state.compareCityId ? getCityById(state.compareCityId) : null;
           if (v && v.cmpDays && cmp) items.push(`<span class="legend-item" style="color:var(--compare)"><span class="legend-dash"></span>${esc(cmp.name)}</span>`);
           els.tabsRight.innerHTML = items.join('');
-          if (els.tabsRight.scrollWidth > els.tabsRight.clientWidth + 1) els.tabsRight.innerHTML = items.slice(1).join('');   // 좁으면 첫 범례 생략
+          if (spills()) els.tabsRight.innerHTML = items.slice(1).join('');   // 좁으면 첫 범례 생략
         } else {
+          if (scrubHint) { els.tabsRight.innerHTML = `<span class="scrub-hint">${SCRUB_HINT}</span>`; return; }
           const p = parseDateParts(v.days[hIdx()].date);
-          const dateLabel = `<span class="stepper-label tnum">오늘 ${p.m}/${p.d} (${p.weekday})</span>`;
+          const dateLabel = `<span class="stepper-label tnum">${p.m}/${p.d} (${p.weekday})</span>`;      // '오늘'은 바로 옆 탭 이름에 있음
           const bw = bestOutWindow(v.ext[hIdx()].hours, Math.floor(nowMinutes() / 60));
           const bestHtml = bw ? `<span class="best-time tnum" title="비·강풍·미세먼지 없는 가장 쾌적한 시간">외출 추천 ${bw.a}~${bw.b}시</span>` : '';
           els.tabsRight.innerHTML = bestHtml + dateLabel;
-          if (bw && els.tabsRight.scrollWidth > els.tabsRight.clientWidth + 1) els.tabsRight.innerHTML = bestHtml;   // 좁으면 날짜는 생략
+          if (bw && spills()) els.tabsRight.innerHTML = bestHtml;   // 좁으면 날짜는 생략
         }
       }
 
+      /** 탭 오른쪽 글이 제 칸보다 넓은지. 오른쪽에 붙는 칸이라 왼쪽으로 넘친 만큼은 scrollWidth 에 안 잡힘 → 첫 조각의 왼쪽 끝으로 봄 */
+      const spills = () => { const c = els.tabsRight.firstElementChild; return !!c && c.getBoundingClientRect().left < els.tabsRight.getBoundingClientRect().left - 1; };
       /** 외출하기 좋은 연속 3시간(없으면 2시간): 6~21시, 비·눈/강풍/미세먼지 나쁨/혹한·폭염 시간은 제외. 없으면 null */
       function bestOutWindow(hours, fromHour = 6) {
         const ok = (h) => h && h.hour >= Math.max(6, fromHour) && h.hour <= 21 && !(h.pop >= 40 || h.precip >= 0.2) && h.wind < 8
@@ -5116,6 +5239,10 @@ void main() {
         const v = state.view;
         if (!v) return;
         els.chartCard.classList.toggle('dense', state.mode === 'week' && v.dense);
+        const held = els.xAxisStrip.contains(document.activeElement);
+        const pick = stripPicks();
+        els.xAxisStrip.setAttribute('role', pick ? 'tablist' : 'group');
+        els.xAxisStrip.setAttribute('aria-label', state.mode === 'hours' ? '시각 선택' : pick ? '날짜 선택' : '날짜');
         if (state.mode === 'week') {
           els.xAxisStrip.style.gridTemplateColumns = `repeat(${v.days.length}, minmax(0, 1fr))`;
           els.xAxisStrip.innerHTML = v.days.map((day, idx) => {
@@ -5124,7 +5251,7 @@ void main() {
             const aqi = state.settings.showAqiUv ? getAqiGrade(day.pm25, day.pm10) : null;
             const cls = ['day-col', off < 0 ? 'is-past' : '', off === 0 ? 'is-today' : '', off >= 4 ? 'is-far' : '', idx === state.selectedIndex ? 'is-selected' : ''].filter(Boolean).join(' ');
             return `
-              <div class="${cls}" data-idx="${idx}" role="tab" aria-selected="${idx === state.selectedIndex}">
+              <div class="${cls}${!pick && off ? ' info' : ''}" data-idx="${idx}" ${pick ? `role="tab" aria-selected="${idx === state.selectedIndex}" tabindex="${idx === state.selectedIndex ? 0 : -1}"` : off ? 'role="img"' : 'role="button" tabindex="0"'} aria-label="${[relLabel(off, ''), `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`, getWeatherInfo(day.code).label, aqi ? `미세먼지 ${aqi.label}` : ''].filter(Boolean).join(' ')}${!pick && !off ? ' · 오늘 하루 열기' : ''}">
                 <span class="day-rel">${relLabel(off, parts.weekday)}</span>
                 <div class="day-mini-icon">${createWeatherSVG(day.code, 20, false)}</div>
                 <div class="day-bottom-meta">
@@ -5137,10 +5264,35 @@ void main() {
           els.xAxisStrip.style.gridTemplateColumns = 'repeat(8, minmax(0, 1fr))';
           els.xAxisStrip.innerHTML = HOUR_COLS.map((_, i) => {
             const h = stripHour(i), on = i === stripHourCol();
-            return `<div class="day-col${on ? ' is-selected' : ''}" data-hour="${h}" role="tab" aria-selected="${on}">${stripHourHtml(v.ext[idx], h, sunTimesOf(v.days[idx]))}</div>`;
+            return `<div class="day-col${on ? ' is-selected' : ''}" data-hour="${h}" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" aria-label="${stripHourName(v.ext[idx], h)}">${stripHourHtml(v.ext[idx], h, sunTimesOf(v.days[idx]))}</div>`;
           }).join('');
         }
+        if (held) focusStrip();
       }
+      /** 띠에서 고를 수 있는지: 하루 화면의 시각, 또는 '날짜 누르면 요약도 전환'을 켠 주간. 아니면 다른 날은 정보일 뿐이고 오늘만 단추 */
+      const stripPicks = () => state.mode === 'hours' || state.settings.followSelection;
+      const stripHourName = (ext, h) => { const r = ext.hours.find(x => x.hour === h); return r ? `${h}시 ${Math.round(r.temp)}도 ${getWeatherInfo(r.code).label}` : `${h}시 자료 없음`; };
+      const focusStrip = () => { const c = els.xAxisStrip.querySelector('[tabindex="0"]'); if (c) c.focus({ preventScroll: true }); };
+      let sayTimer = null;
+      /** 화살표로 고르는 동안은 조용히, 멈추면 한 번만 읽어 줌 */
+      function saySelection() {
+        clearTimeout(sayTimer);
+        sayTimer = setTimeout(() => { if (state.view) $('srNote').textContent = `${state.mode === 'hours' ? `오늘 ${els.heroCap.textContent}` : els.kpiDate.textContent} ${els.heroTemp.textContent} ${els.kpiCond.textContent}`; }, 500);
+      }
+      els.xAxisStrip.addEventListener('keydown', (e) => {
+        if (!state.view || !e.target.closest('.day-col') || e.altKey || e.ctrlKey || e.metaKey) return;
+        const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1, Home: -99, End: 99 }[e.key], hit = e.key === 'Enter' || e.key === ' ';
+        if (!step && !hit) return;
+        e.preventDefault(); e.stopPropagation();      // 화면 넘기기(문서 화살표)보다 먼저
+        if (state.mode === 'hours') {
+          if (hit) toggleWhy(els.lifeOutfit, hourAdvice().why);
+          else { pickHour(clamp(state.selHour + step, 0, 23)); focusStrip(); saySelection(); }
+          return;
+        }
+        const t = state.view.todayIdx;
+        if (hit) { if (!stripPicks() || state.selectedIndex === t) setMode('hours'); return; }
+        if (stripPicks()) { pickDay(clamp(state.selectedIndex + step, 0, state.view.days.length - 1)); focusStrip(); saySelection(); }
+      });
 
       /** 하루 화면에서 고른 시각의 실제 자료 (그 시각이 비었으면 가장 가까운 시) */
       const selRec = () => hourRec(state.view.ext[hIdx()], state.selHour);
@@ -5164,9 +5316,10 @@ void main() {
           if (state.mode === 'hours' && cols[i].dataset.hour !== String(stripHour(i))) {      // 떠난 칸은 3시간 눈금으로 되돌리고, 새로 고른 칸은 그 시각으로
             cols[i].dataset.hour = stripHour(i);
             cols[i].innerHTML = stripHourHtml(state.view.ext[idx], stripHour(i), sunTimesOf(state.view.days[idx]));
+            cols[i].setAttribute('aria-label', stripHourName(state.view.ext[idx], stripHour(i)));
           }
           cols[i].classList.toggle('is-selected', i === sel);
-          cols[i].setAttribute('aria-selected', String(i === sel));
+          if (stripPicks()) { cols[i].setAttribute('aria-selected', String(i === sel)); cols[i].tabIndex = i === sel ? 0 : -1; }
         }
       }
 
@@ -5251,17 +5404,27 @@ void main() {
         boxes.push(inkAt(W, ...spot, text, size, weight).box);
         return label(W, ...spot, text, size, fill, weight, opacity, extra);
       }
+      /** 차트 한 장 = 고정층(곡선·배경·축) + 선택층(가이드·점·숫자, .pick-u 곡선 아래 · .pick-o 곡선 위).
+       *  시각·날짜만 바뀐 때(pickOnly)는 고정층을 그대로 두고 선택층만 갈아 끼움. 자료·도시·시각·폭·높이가 달라졌으면 그때도 통째로.
+       *  build 는 고정층이 필요할 때만 부름 → [맨 아래, 가운데(곡선), 맨 위] */
+      let pickOnly = false;
+      function paint(svg, name, W, H, under, over, build) {
+        const key = [name, W, H, state.payload.fetchedAt, state.activeCityId, state.activeTheme, hourClock()].join('|');
+        const u = svg.querySelector(':scope > .pick-u'), o = svg.querySelector(':scope > .pick-o');
+        if (pickOnly && u && o && svg.dataset.base === key) { u.innerHTML = under; o.innerHTML = over; return; }
+        const [low, mid, top = ''] = build();
+        svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.dataset.base = key;
+        svg.innerHTML = `${low}<g class="pick-u">${under}</g>${mid}<g class="pick-o">${over}</g>${top}`;
+      }
       const SEG_CLEAR = 38;      // 아래 차트 왼쪽 위 탭(습도·기압·바람) 아래 끝
       function selColumn(W, H, i, n, top = 0) {
         if (!state.settings.showZoneShading) return '';
         const cw = colWidth(W, n);
         return `<rect x="${(X_PAD + i * cw + 2).toFixed(1)}" y="${top}" width="${(cw - 4).toFixed(1)}" height="${H - top}" rx="10" fill="var(--sel-col)"/>`;
       }
-      function zeroLine(W, zeroY, boxes = []) {
-        if (!state.settings.showZeroLine || zeroY == null) return '';
-        return `<line x1="${X_PAD}" y1="${zeroY.toFixed(1)}" x2="${W - X_PAD}" y2="${zeroY.toFixed(1)}" stroke="var(--freeze-line)" stroke-width="1" stroke-dasharray="3 4"/>
-          ${labelFree(boxes, W, [[W, zeroY - 4]], '0°', 9.5, 'var(--freeze)', 600, { opacity: 0.85 })}`;
-      }
+      const zeroRule = (W, zeroY) => (!state.settings.showZeroLine || zeroY == null ? '' : `<line x1="${X_PAD}" y1="${zeroY.toFixed(1)}" x2="${W - X_PAD}" y2="${zeroY.toFixed(1)}" stroke="var(--freeze-line)" stroke-width="1" stroke-dasharray="3 4"/>`);
+      const zeroText = (W, zeroY, boxes = []) => (!state.settings.showZeroLine || zeroY == null ? '' : labelFree(boxes, W, [[W, zeroY - 4]], '0°', 9.5, 'var(--freeze)', 600, { opacity: 0.85 }));
+      const zeroLine = (W, zeroY) => zeroRule(W, zeroY) + zeroText(W, zeroY);
 
       // ---- 8일 · 기온 ----
       function computeTempGeom() {
@@ -5297,7 +5460,8 @@ void main() {
         let hi = 0, lo = 0;
         days.forEach((d, i) => { if (d.max > days[hi].max) hi = i; if (d.min < days[lo].min) lo = i; });
 
-        const ribbon = `${buildSmoothPath(maxPts, 0, last)} ${buildSmoothPath([...minPts].reverse(), 0, last).replace(/^M/, 'L')} Z`;
+        const ribbon = () => `${buildSmoothPath(maxPts, 0, last)} ${buildSmoothPath([...minPts].reverse(), 0, last).replace(/^M/, 'L')} Z`;
+        const extras = () => {
         let aux = '';
         if (state.settings.showApparentCurve) {
           aux += `<path d="${fullPath(ptsOf(xs, appMaxYs))}" fill="none" stroke="var(--app-max)" stroke-width="1.2" stroke-dasharray="2 3"/>`;
@@ -5309,6 +5473,8 @@ void main() {
           aux += `<path d="${fullPath(ptsOf(xs, cmpMinYs))}" fill="none" stroke="var(--compare)" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.6"/>`;
         }
 
+        return aux;
+        };
         const smart = state.settings.smartLabels;
         const marks = days.map((d, i) => {
           const mx = maxPts[i], mn = minPts[i];
@@ -5328,23 +5494,21 @@ void main() {
         }).join('');
 
         const dash = prog < 1 ? `stroke-dasharray="900" stroke-dashoffset="${(900 * (1 - prog)).toFixed(1)}"` : '';
-        els.tempSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.tempSvg.innerHTML = `
+        const under = `${selColumn(W, H, state.selectedIndex, n)}<line id="tempGuide" x1="${guideX.toFixed(1)}" y1="2" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>`;
+        paint(els.tempSvg, 'week', W, H, under, marks, () => [`
           <defs>
             <linearGradient id="ribbonGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--max-fill)"/><stop offset="100%" stop-color="var(--min-fill)"/>
             </linearGradient>
-          </defs>
-          ${selColumn(W, H, state.selectedIndex, n)}
-          <line id="tempGuide" x1="${guideX.toFixed(1)}" y1="2" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          </defs>`, `
           ${zeroLine(W, zeroY)}
-          <path d="${ribbon}" fill="url(#ribbonGrad)" opacity="${prog.toFixed(2)}"/>
-          ${aux}
+          <path d="${ribbon()}" fill="url(#ribbonGrad)" opacity="${prog.toFixed(2)}"/>
+          ${extras()}
           <path d="${buildSmoothPath(maxPts, 0, t)}" fill="none" stroke="var(--max)" stroke-width="1.8" stroke-dasharray="3 4" stroke-linecap="round" opacity="0.75"/>
           <path class="anim-line" d="${buildSmoothPath(maxPts, t, last)}" fill="none" stroke="var(--max)" stroke-width="2.4" stroke-linecap="round" ${dash}/>
           <path d="${buildSmoothPath(minPts, 0, t)}" fill="none" stroke="var(--min)" stroke-width="1.8" stroke-dasharray="3 4" stroke-linecap="round" opacity="0.75"/>
           <path class="anim-line" d="${buildSmoothPath(minPts, t, last)}" fill="none" stroke="var(--min)" stroke-width="2.4" stroke-linecap="round" ${dash}/>
-          ${marks}`;
+          `]);
       }
 
       // ---- 8일 · 시간 흐름 (하루 기온 변화를 이어 그림) ----
@@ -5428,29 +5592,31 @@ void main() {
         const { W, H, topPad, plotH, rainH, cw, pts, pastEnd, farStart, cmpPts, marks, zeroY, nowPt } = g;
         const v = state.view, days = v.days, n = days.length, t = v.todayIdx;
         if (pts.length < 2) return;
-        let rain = { under: '', over: '' };
-        if (rainH) {
+        const rainOf = () => {
+          if (!rainH) return { under: '', over: '' };
           const nowH = nowMinutes() / 60;
-          rain = rainLayer(v.ext.map((e, i) => ({
+          return rainLayer(v.ext.map((e, i) => ({
             cx: X_PAD + cw * (i + 0.5), op: i < t ? 0.45 : i - t >= 4 ? 0.6 : 0.9, rain: i >= t,
             total: days[i].precip >= 0.1 ? days[i].precip : e.hours.reduce((a, h) => a + (h.precip || 0), 0),   // 아래 칸과 같은 하루 합계
             hours: e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), precip: h.precip, code: h.code, live: i > t || (i === t && h.hour + 1 >= nowH) }))
           })), { W, base: H - 3, maxBar: rainH - 12, top: topPad, half: cw / 48, bw: Math.max(1.2, cw / 24 * 0.72) });
-        }
+        };
         let hi = 0, lo = 0;
         days.forEach((d, i) => { if (d.max > days[hi].max) hi = i; if (d.min < days[lo].min) lo = i; });
 
-        const seps = Array.from({ length: n - 1 }, (_, i) => {
+        const seps = () => Array.from({ length: n - 1 }, (_, i) => {
           const x = (X_PAD + cw * (i + 1)).toFixed(1);
           return `<line x1="${x}" y1="${topPad - 8}" x2="${x}" y2="${H - 4}" stroke="var(--card-border)" stroke-width="1"/>`;
         }).join('');
-        const line = fullPath(pts);
-        const area = `${line} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z`;
+        const area = () => `${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z`;
+        const extras = () => {
         let aux = '';
         if (state.settings.showApparentCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.ay })))}" fill="none" stroke="var(--apparent)" stroke-width="1.1" stroke-dasharray="2 3"/>`;
         if (state.settings.showDewCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.dy })))}" fill="none" stroke="var(--dew)" stroke-width="1.1" stroke-dasharray="1 3" stroke-linecap="round"/>`;
         if (cmpPts && cmpPts.length > 1) aux += `<path d="${fullPath(cmpPts)}" fill="none" stroke="var(--compare)" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.75"/>`;
 
+        return aux;
+        };
         const smart = state.settings.smartLabels;
         const freezeOn = state.settings.showZeroLine;
         const mk = days.map((d, i) => {
@@ -5470,8 +5636,7 @@ void main() {
         }).join('');
 
         const dash = prog < 1 ? `stroke-dasharray="3000" stroke-dashoffset="${(3000 * (1 - prog)).toFixed(1)}"` : '';
-        els.tempSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.tempSvg.innerHTML = `
+        paint(els.tempSvg, 'flow', W, H, selColumn(W, H, state.selectedIndex, n), mk, () => { const rain = rainOf(); return [`
           <defs>
             <linearGradient id="flowStroke" gradientUnits="userSpaceOnUse" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}">
               <stop offset="0%" stop-color="var(--max)"/><stop offset="100%" stop-color="var(--min)"/>
@@ -5485,22 +5650,21 @@ void main() {
             <linearGradient id="flowFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--max-fill)"/><stop offset="100%" stop-color="var(--min-fill)" stop-opacity="0"/>
             </linearGradient>
-          </defs>
-          ${selColumn(W, H, state.selectedIndex, n)}
+          </defs>`, `
           ${nightBands((i, h) => X_PAD + cw * (i + h / 24), days.map((_, i) => i), H, W)}
-          ${seps}
+          ${seps()}
           ${zeroLine(W, zeroY)}
           ${dustLayer(v.ext.flatMap((e, i) => e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), sev: dustSev(h), live: i > t || (i === t && h.hour + 1 >= nowMinutes() / 60) }))), { top: topPad - 14, depth: plotH * 0.55, uid: 'w' })}
           ${rain.under}
-          <path d="${area}" fill="url(#flowFill)" opacity="${prog.toFixed(2)}"/>
-          ${aux}
+          <path d="${area()}" fill="url(#flowFill)" opacity="${prog.toFixed(2)}"/>
+          ${extras()}
           ${pastEnd > 0 ? `<path d="${buildSmoothPath(pts, 0, pastEnd)}" fill="none" stroke="url(#flowStroke)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.8"/>` : ''}
           <path class="anim-line" d="${buildSmoothPath(pts, pastEnd, farStart)}" fill="none" stroke="url(#flowStroke)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" ${dash}/>
           ${farStart < pts.length - 1 ? `<path d="${buildSmoothPath(pts, farStart, pts.length - 1)}" fill="none" stroke="url(#flowStroke)" stroke-width="2" stroke-linecap="round" opacity="${(0.5 * prog).toFixed(2)}"/>` : ''}
-          ${mk}
+          `, `
           ${nowPt ? `<circle class="now-halo" cx="${nowPt.x.toFixed(1)}" cy="${nowPt.y.toFixed(1)}" r="8" fill="var(--accent)" opacity="0.22"/>
             <circle class="now-dot" cx="${nowPt.x.toFixed(1)}" cy="${nowPt.y.toFixed(1)}" r="3.8" fill="var(--accent)" stroke="var(--halo)" stroke-width="1.4"/>` : ''}
-          ${rain.over}`;
+          ${rain.over}`]; });
       }
 
       /** 기온 차트 위쪽: 시간별 미세먼지 안개 (나쁨에 가까울수록 두껍게), 나쁨 이상이면 먼지 알갱이가 떠다님
@@ -5518,7 +5682,7 @@ void main() {
         pts.forEach((p, i) => { d += ` L ${p.x.toFixed(1)} ${(top + dep(sm[i])).toFixed(1)}`; });
         d += ` L ${pts[pts.length - 1].x.toFixed(1)} ${top} Z`;
         let motes = '';
-        const mode = state.settings.motionMode;
+        const mode = motion();
         if (mode !== 'off') {
           pts.forEach((p, i) => {
             if (!p.live || !(sm[i] >= 1) || i % (mode === 'subtle' ? 4 : 2)) return;
@@ -5534,8 +5698,8 @@ void main() {
       /** 기온 차트 바닥: 시간별 강수 막대 + 합계, 비·눈 오는 시간대에 빗줄기(2mm/h↑)·보슬비·눈송이가 내림
        *  cols: [{ cx, op, total, rain(빗줄기 허용), labelAtPeak, hours: [{ x, precip, code, live(지금 이후) }] }] */
       const BOLT_D = 'M13 1.5 4.5 13.2h6.2L9.6 22.5l8.6-12.3h-6.3z';
-      function rainLayer(cols, { W, base, maxBar, top, half, bw, boxes = [] }) {
-        const mode = state.settings.motionMode;
+      function rainLayer(cols, { W, base, maxBar, top, half, bw, boxes = [], textOnly = false }) {
+        const mode = motion();
         let bars = '', labels = '', streaks = '', lastLabelR = -1e9, uid = 0;
         const barH = (mm) => Math.max(1.5, Math.min(1, Math.sqrt(mm / 8)) * maxBar);
         cols.forEach(c => {
@@ -5558,7 +5722,7 @@ void main() {
             if (thunderN) labels += `<path d="${BOLT_D}" transform="translate(${(mid - halfW + 1).toFixed(1)} ${(ly - 8.5).toFixed(1)}) scale(0.4)" fill="var(--thunder)" opacity="${Math.min(1, c.op + 0.1)}"/>`;
             labels += label(W, mid + bolt, ly, txt, 9, snowy * 2 > wetN ? 'var(--text-2)' : 'var(--precip-text)', 700, Math.min(1, c.op + 0.1));
           }
-          if (mode === 'off' || !c.rain) return;
+          if (textOnly || mode === 'off' || !c.rain) return;
           let run = null;
           const flush = () => {
             if (!run) return;
@@ -5653,10 +5817,7 @@ void main() {
           <line x1="${X_PAD}" y1="${bandBot.toFixed(1)}" x2="${W - X_PAD}" y2="${bandBot.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
           ${bandBot - bandTop >= 11 ? label(W - X_PAD, W, bandBot - 3, '쾌적 40~60%', 8.5, 'var(--text-3)', 600, 0.8) : ''}` : '';
 
-        const precip = '';
-
-        const line = fullPath(pts);
-        const area = `${line} L ${xs[last].toFixed(1)} ${baseY.toFixed(1)} L ${xs[0].toFixed(1)} ${baseY.toFixed(1)} Z`;
+        const area = () => `${fullPath(pts)} L ${xs[last].toFixed(1)} ${baseY.toFixed(1)} L ${xs[0].toFixed(1)} ${baseY.toFixed(1)} Z`;
         const smart = state.settings.smartLabels;
         const marks = days.map((d, i) => {
           const p = pts[i], sel = i === state.selectedIndex, isPast = i < t;
@@ -5673,23 +5834,20 @@ void main() {
         const inMarks = indoor ? inPts.map((p, i) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${i === state.selectedIndex ? 3.4 : 2.2}" fill="var(--indoor)"/>`).join('') : '';
 
         const dash = prog < 1 ? `stroke-dasharray="900" stroke-dashoffset="${(900 * (1 - prog)).toFixed(1)}"` : '';
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
+        const under = selColumn(W, H, state.selectedIndex, n, SEG_CLEAR)
+          + (state.settings.weekChart === 'flow' ? '' : `<line id="humGuide" x1="${guideX.toFixed(1)}" y1="26" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>`);
+        paint(els.humSvg, 'weekHum', W, H, under, inMarks + marks, () => [`
           <defs>
             <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--hum-fill)"/><stop offset="100%" stop-color="var(--hum-fill)" stop-opacity="0"/>
             </linearGradient>
-          </defs>
-          ${selColumn(W, H, state.selectedIndex, n, SEG_CLEAR)}
+          </defs>`, `
           ${band}
-          ${state.settings.weekChart === 'flow' ? '' : `<line id="humGuide" x1="${guideX.toFixed(1)}" y1="26" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>`}
-          <path d="${area}" fill="url(#humGrad)" opacity="${prog.toFixed(2)}"/>
-          ${precip}
+          <path d="${area()}" fill="url(#humGrad)" opacity="${prog.toFixed(2)}"/>
           ${indoor ? `<path d="${fullPath(inPts)}" fill="none" stroke="var(--indoor)" stroke-width="1.6" stroke-dasharray="4 3" stroke-linecap="round" opacity="0.9"/>` : ''}
-          ${inMarks}
           <path d="${buildSmoothPath(pts, 0, t)}" fill="none" stroke="var(--hum)" stroke-width="1.8" stroke-dasharray="3 4" stroke-linecap="round" opacity="0.75"/>
           <path class="anim-line" d="${buildSmoothPath(pts, t, last)}" fill="none" stroke="var(--hum)" stroke-width="2.3" stroke-linecap="round" ${dash}/>
-          ${marks}`;
+          `]);
       }
 
       /** 하루 차트의 '지금' 세로선 자리. 밤 11시 59분에도 화면 안에 */
@@ -5718,9 +5876,7 @@ void main() {
         let hi = 0, lo = 0;
         hrs.forEach((h, i) => { if (h.temp > hrs[hi].temp) hi = i; if (h.temp < hrs[lo].temp) lo = i; });
         const zeroY = (0 >= yMin && 0 <= yMax) ? yOf(0) : null;
-        const line = fullPath(tPts);
         const lastX = xs[xs.length - 1], baseY = H - botPad + 8;
-        const area = `${line} L ${lastX.toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
 
         // 글자 자리는 중요한 것부터: 고른 시각 기온 → 체감 → 하루 최고·최저 → 지금 → 출근·퇴근 → 0° → 강수 합계. 뒤에 오는 글자가 겹치면 비켜나거나 생략
         const boxes = [], sp = tPts[selI], sa = aPts[selI];
@@ -5734,23 +5890,34 @@ void main() {
         const nowX = off === 0 ? nowLineX(W) : null;
         const nowTxt = nowX == null ? '' : labelFree(boxes, W, [[nowX, 12], [nowX - 18, 12], [nowX + 18, 12]], '지금', 9.5, 'var(--text-3)', 600, { extra: ' id="nowLineTxt"' });
 
-        const commute = [[cAm(), '출근', cAm() - 1, cAm() + 1], [cPm(), '퇴근', cPm() - 1, cPm() + 2]].map(([h, txt, a, b]) => {
+        const trips = [[cAm(), '출근', cAm() - 1, cAm() + 1], [cPm(), '퇴근', cPm() - 1, cPm() + 2]];
+        const tripMarks = () => trips.map(([h, , a, b]) => {
           const x = xOfHour(W, h), x0 = xOfHour(W, Math.max(0, a)), x1 = xOfHour(W, Math.min(23, b));
           return `<rect x="${x0.toFixed(1)}" y="${topPad - 6}" width="${(x1 - x0).toFixed(1)}" height="${(H - 16 - topPad + 6).toFixed(1)}" rx="6" fill="var(--accent)" opacity="0.05"/>
-            <line x1="${x.toFixed(1)}" y1="${topPad - 6}" x2="${x.toFixed(1)}" y2="${H - 16}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="1.5 3" opacity="0.45"/>
-            ${labelFree(boxes, W, [[x, H - 5]], txt, 10, 'var(--accent)', 600, { opacity: 0.85 })}`;
+            <line x1="${x.toFixed(1)}" y1="${topPad - 6}" x2="${x.toFixed(1)}" y2="${H - 16}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="1.5 3" opacity="0.45"/>`;
         }).join('');
-        const nowMark = nowX == null ? '' : `<line id="nowLine" x1="${nowX.toFixed(1)}" y1="6" x2="${nowX.toFixed(1)}" y2="${H - 16}" stroke="var(--text-3)" stroke-width="1" opacity="0.5"/>${nowTxt}`;
-        const zero = zeroLine(W, zeroY, boxes);
+        const tripTxt = trips.map(([h, txt]) => labelFree(boxes, W, [[xOfHour(W, h), H - 5]], txt, 10, 'var(--accent)', 600, { opacity: 0.85 })).join('');
+        const nowMark = nowX == null ? '' : `<line id="nowLine" x1="${nowX.toFixed(1)}" y1="6" x2="${nowX.toFixed(1)}" y2="${H - 16}" stroke="var(--text-3)" stroke-width="1" opacity="0.5"/>`;
+        const zeroTxt = zeroText(W, zeroY, boxes);
         const hStep = xs.length > 1 ? (xs[xs.length - 1] - xs[0]) / (xs.length - 1) : 10;
-        const rain = rainH ? rainLayer([{
+        const rainOf = (textOnly) => (rainH ? rainLayer([{
           cx: W / 2, op: off < 0 ? 0.5 : 0.9, rain: off >= 0, labelAtPeak: true,
           total: hrs.reduce((a, h) => a + (h.precip || 0), 0),
           hours: hrs.map((h, i) => ({ x: xs[i], precip: h.precip, code: h.code, live: off > 0 || (off === 0 && h.hour + 1 >= nowH) }))
-        }], { W, boxes, base: H - 19, maxBar: rainH - 11, top: topPad, half: hStep / 2, bw: Math.max(2, hStep * 0.55) }) : { under: '', over: '' };
+        }], { W, boxes: textOnly ? boxes : [], textOnly, base: H - 19, maxBar: rainH - 11, top: topPad, half: hStep / 2, bw: Math.max(2, hStep * 0.55) }) : { under: '', over: '' });
 
-        els.tempSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.tempSvg.innerHTML = `
+        const over = `
+          <line x1="${sp.x.toFixed(1)}" y1="2" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/>
+          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.5" fill="var(--halo)" stroke="var(--max)" stroke-width="2"/>
+          <circle cx="${sa.x.toFixed(1)}" cy="${sa.y.toFixed(1)}" r="2.6" fill="var(--apparent)"/>
+          ${tripTxt}${nowTxt}${zeroTxt}${peaks}
+          ${selTxt}
+          ${appTxt}
+          ${rainOf(true).over}`;
+        paint(els.tempSvg, 'hours', W, H, '', over, () => {
+        const line = fullPath(tPts), area = `${line} L ${lastX.toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
+        return [`
           <defs>
             <linearGradient id="hStroke" gradientUnits="userSpaceOnUse" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}">
               <stop offset="0%" stop-color="var(--max)"/><stop offset="100%" stop-color="var(--min)"/>
@@ -5758,24 +5925,18 @@ void main() {
             <linearGradient id="hFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stop-color="var(--max-fill)"/><stop offset="100%" stop-color="var(--min-fill)" stop-opacity="0"/>
             </linearGradient>
-          </defs>
+          </defs>`, `
           ${nightBands((_, h) => xOfHour(W, h - 0.5), [idx], H, W)}
-          ${commute}
+          ${tripMarks()}
           ${nowMark}
-          ${zero}
+          ${zeroRule(W, zeroY)}
           ${dustLayer(hrs.map((h, i) => ({ x: xs[i], sev: dustSev(h), live: off > 0 || (off === 0 && h.hour + 1 >= nowH) })), { top: topPad - 18, depth: plotH * 0.55, uid: 'h' })}
-          ${rain.under}
+          ${rainOf(false).under}
           <path d="${area}" fill="url(#hFill)"/>
           <path d="${fullPath(aPts)}" fill="none" stroke="var(--apparent)" stroke-width="1.3" stroke-dasharray="2 3"/>
           <path class="anim-line" d="${line}" fill="none" stroke="url(#hStroke)" stroke-width="2.5" stroke-linecap="round"/>
-          <line x1="${sp.x.toFixed(1)}" y1="2" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.5" fill="var(--halo)" stroke="var(--max)" stroke-width="2"/>
-          <circle cx="${aPts[selI].x.toFixed(1)}" cy="${aPts[selI].y.toFixed(1)}" r="2.6" fill="var(--apparent)"/>
-          ${peaks}
-          ${selTxt}
-          ${appTxt}
-          ${rain.over}`;
+          `];
+        });
       }
 
       // ---- 24시간 · 습도 ----
@@ -5794,39 +5955,38 @@ void main() {
         const pts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.hum) }));
         const inPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(inVals[i]) }));
         const selI = hrs.indexOf(hourRec(ext, state.selHour));
-        const past = idx < v.todayIdx;
-        const bw = Math.max(4, colWidth(W, 8) / 3 * 0.55);
 
         // 고른 값이 먼저, 안내 글(쾌적 40~60%)은 겹치면 생략
         const boxes = [], sp = pts[selI];
         const humTxt = labelFree(boxes, W, [[sp.x, sp.y - 7]], `${Math.round(hrs[selI].hum)}%`, 12, 'var(--hum)', 700, { must: true });
         const inY = indoor ? indoorLabelY(inPts[selI].y, sp.y, baseY - lane) : null;
         const inTxt = inY == null ? '' : labelFree(boxes, W, [[inPts[selI].x, inY]], `실내 ${inVals[selI]}%`, 10.5, 'var(--indoor)', 700, { must: true });
-        const bars = '';
-        const band = indoor && !compact ? `<rect x="${X_PAD}" y="${yOf(60).toFixed(1)}" width="${W - X_PAD * 2}" height="${(yOf(40) - yOf(60)).toFixed(1)}" fill="var(--band)"/>
-          <line x1="${X_PAD}" y1="${yOf(60).toFixed(1)}" x2="${W - X_PAD}" y2="${yOf(60).toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          <line x1="${X_PAD}" y1="${yOf(40).toFixed(1)}" x2="${W - X_PAD}" y2="${yOf(40).toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          ${yOf(40) - yOf(60) >= 11 ? labelFree(boxes, W - X_PAD, [[W, yOf(40) - 3]], '쾌적 40~60%', 8.5, 'var(--text-3)', 600, { opacity: 0.8 }) : ''}` : '';
-        const line = fullPath(pts);
-        const area = `${line} L ${xs[xs.length - 1].toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
-
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
-          <defs>
-            <linearGradient id="humGradH" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="var(--hum-fill)"/><stop offset="100%" stop-color="var(--hum-fill)" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          ${band}
-          <path d="${area}" fill="url(#humGradH)"/>
-          ${bars}
-          ${indoor ? `<path d="${fullPath(inPts)}" fill="none" stroke="var(--indoor)" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.9"/>` : ''}
-          <path class="anim-line" d="${line}" fill="none" stroke="var(--hum)" stroke-width="2.3" stroke-linecap="round"/>
+        const wide = indoor && !compact, y60 = wide ? yOf(60) : 0, y40 = wide ? yOf(40) : 0;
+        const bandTxt = wide && y40 - y60 >= 11 ? labelFree(boxes, W - X_PAD, [[W, y40 - 3]], '쾌적 40~60%', 8.5, 'var(--text-3)', 600, { opacity: 0.8 }) : '';
+        const over = `
           <line x1="${sp.x.toFixed(1)}" y1="26" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--hum)" stroke-width="2"/>
           ${humTxt}
           ${indoor ? `<circle cx="${inPts[selI].x.toFixed(1)}" cy="${inPts[selI].y.toFixed(1)}" r="3.2" fill="var(--indoor)"/>` : ''}
-          ${inTxt}`;
+          ${inTxt}${bandTxt}`;
+        paint(els.humSvg, 'hoursHum', W, H, '', over, () => {
+        const band = wide ? `<rect x="${X_PAD}" y="${y60.toFixed(1)}" width="${W - X_PAD * 2}" height="${(y40 - y60).toFixed(1)}" fill="var(--band)"/>
+          <line x1="${X_PAD}" y1="${y60.toFixed(1)}" x2="${W - X_PAD}" y2="${y60.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
+          <line x1="${X_PAD}" y1="${y40.toFixed(1)}" x2="${W - X_PAD}" y2="${y40.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>` : '';
+        const line = fullPath(pts);
+        const area = `${line} L ${xs[xs.length - 1].toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
+        return [`
+          <defs>
+            <linearGradient id="humGradH" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="var(--hum-fill)"/><stop offset="100%" stop-color="var(--hum-fill)" stop-opacity="0"/>
+            </linearGradient>
+          </defs>`, `
+          ${band}
+          <path d="${area}" fill="url(#humGradH)"/>
+          ${indoor ? `<path d="${fullPath(inPts)}" fill="none" stroke="var(--indoor)" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.9"/>` : ''}
+          <path class="anim-line" d="${line}" fill="none" stroke="var(--hum)" stroke-width="2.3" stroke-linecap="round"/>
+          `];
+        });
       }
 
       /** 실내 환산 라벨 y: 기본은 점 위, 바깥 습도 점(rhY)과 겹치면 점 아래, 그것도 막히면 null */
@@ -5846,12 +6006,8 @@ void main() {
         const yOf = (val) => baseY - (val / hi) * (baseY - topPad);
         return { yOf, hi, strong: src.some(p => p.v >= 9 || (p.g || 0) >= 9) };
       }
-      function windRefLine(sc, W, boxes = []) {
-        if (!sc.strong) return '';
-        const y = sc.yOf(9);
-        return `<line x1="${X_PAD}" y1="${y.toFixed(1)}" x2="${W - X_PAD}" y2="${y.toFixed(1)}" stroke="var(--aqi-bad)" stroke-width="0.8" stroke-dasharray="2 3" opacity="0.6"/>
-          ${labelFree(boxes, W - X_PAD, [[W, y - 3]], '강풍 9m/s', 8.5, 'var(--aqi-bad)', 600, { opacity: 0.85 })}`;
-      }
+      const windRule = (sc, W) => { const y = sc.yOf(9).toFixed(1); return sc.strong ? `<line x1="${X_PAD}" y1="${y}" x2="${W - X_PAD}" y2="${y}" stroke="var(--aqi-bad)" stroke-width="0.8" stroke-dasharray="2 3" opacity="0.6"/>` : ''; };
+      const windRuleText = (sc, W, boxes = []) => (sc.strong ? labelFree(boxes, W - X_PAD, [[W, sc.yOf(9) - 3]], '강풍 9m/s', 8.5, 'var(--aqi-bad)', 600, { opacity: 0.85 }) : '');
       function windEmpty(W, H) {
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 12}" text-anchor="middle" font-size="11.5" fill="var(--text-3)">바람 자료가 없습니다</text>`;
@@ -5886,18 +6042,16 @@ void main() {
             label(W, clamp(pk.x, X_PAD + 12, W - X_PAD - 12), pk.y - 6, pk.v.toFixed(pk.v >= 10 ? 0 : 1), i === state.selectedIndex ? 11.5 : 10, strong ? 'var(--aqi-bad)' : 'var(--wind)', i === state.selectedIndex || strong ? 700 : 600, op);
         }
         const from = Math.max(0, nowK);
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
-          <defs><linearGradient id="windGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>
-          ${selColumn(W, H, state.selectedIndex, n, SEG_CLEAR)}
-          ${windRefLine(sc, W)}
+        paint(els.humSvg, 'weekWind', W, H, selColumn(W, H, state.selectedIndex, n, SEG_CLEAR), tags, () => [`
+          <defs><linearGradient id="windGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>`, `
+          ${windRule(sc, W)}${windRuleText(sc, W)}
           ${gPts.length > 1 ? `<path d="${buildSmoothPath(gPts, 0, gPts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" opacity="0.6"/>` : ''}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGrad)"/>
           ${nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--wind)" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : ''}
           <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
-          ${tags}
+          `, `
           ${hasToday ? `<circle cx="${pts[nowK].x.toFixed(1)}" cy="${pts[nowK].y.toFixed(1)}" r="3.6" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>` : ''}
-          ${arrows}`;
+          ${arrows}`]);
       }
 
       function drawHoursWind() {
@@ -5912,24 +6066,25 @@ void main() {
         let selI = 0;
         pts.forEach((p, k) => { if (Math.abs(p.hour - state.selHour) < Math.abs(pts[selI].hour - state.selHour)) selI = k; });
         const sp = pts[selI], step = pts.length > 1 ? pts[1].x - pts[0].x : 10, bw = Math.max(2, step * 0.5);
-        const gusts = pts.map(p => (p.g == null || p.g <= p.v ? '' :
+        const gusts = () => pts.map(p => (p.g == null || p.g <= p.v ? '' :
           `<rect class="anim-bar" x="${(p.x - bw / 2).toFixed(1)}" y="${sc.yOf(p.g).toFixed(1)}" width="${bw.toFixed(1)}" height="${(baseY - sc.yOf(p.g)).toFixed(1)}" rx="${Math.min(2.5, bw / 2).toFixed(1)}" fill="var(--wind)" opacity="${p.g >= 9 ? 0.3 : 0.16}"/>`)).join('');
         const arrows = pts.filter(p => p.hour % 3 === 0).map(p => windArrow(p.x, arrowY, p.dir, p.hour === sp.hour ? 1 : 0.7)).join('');
         const dn = dirKo(sp.dir);
         const txt = `${sp.v.toFixed(1)}m/s${sp.g != null ? ` · 돌풍 ${sp.g.toFixed(1)}` : ''}${dn ? ` · ${dn}풍` : ''}`;
         const top = Math.min(sp.y, sp.g != null ? sc.yOf(sp.g) : sp.y);
         const boxes = [], selTxt = labelFree(boxes, W, [[sp.x, top - 8]], txt, 11.5, 'var(--wind)', 700, { must: true });
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
-          <defs><linearGradient id="windGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>
-          ${windRefLine(sc, W, boxes)}
-          ${gusts}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGradH)"/>
-          <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--wind)" stroke-width="2.2" stroke-linecap="round"/>
+        const over = `
           <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${baseY}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>
-          ${selTxt}
+          ${selTxt}${windRuleText(sc, W, boxes)}
           ${arrows}`;
+        paint(els.humSvg, 'hoursWind', W, H, '', over, () => [`
+          <defs><linearGradient id="windGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>`, `
+          ${windRule(sc, W)}
+          ${gusts()}
+          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGradH)"/>
+          <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--wind)" stroke-width="2.2" stroke-linecap="round"/>
+          `]);
       }
 
       // ---- 아래 차트: 기압 추이 (습도와 탭으로 바꿔 봄) ----
@@ -5952,18 +6107,18 @@ void main() {
         return { pts, yOf, lo, hi, runs };
       }
       const p3 = (pts, k) => pts[k].v - pts[k - 3].v;
+      const presRuns = (g, half) => g.runs.map(r => [g.pts[r.a].x - half, g.pts[r.b].x + half]);
+      const presShade = (g, top, bottom, half) => presRuns(g, half).map(([x0, x1]) =>
+        `<rect x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${(bottom - top).toFixed(1)}" rx="${Math.min(5, (x1 - x0) / 2).toFixed(1)}" fill="var(--pres-drop)" opacity="0.16"/>`).join('');
       /** boxes: 이미 자리 잡은 글자 상자 [x0, y0, x1, y1] — '급하강' 라벨 자리를 여기에 넣어 둠 */
-      function presShade(g, top, bottom, half, W, boxes) {
+      function presShadeText(g, top, half, W, boxes) {
         let lastR = -1e9;
-        return g.runs.map(r => {
-          const x0 = g.pts[r.a].x - half, x1 = g.pts[r.b].x + half;
+        return presRuns(g, half).map(([x0, x1]) => {
           const cx = clamp((x0 + x1) / 2, X_PAD + 16, W - X_PAD - 16);
-          let lab = '';
-          if (x1 - x0 >= 6 && cx - 16 > lastR) {
-            lab = labelFree(boxes, W, [[cx, top + 11]], '급하강', 9, 'var(--pres-drop)', 700);
-            if (lab) lastR = cx + 16;
-          }
-          return `<rect x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${(bottom - top).toFixed(1)}" rx="${Math.min(5, (x1 - x0) / 2).toFixed(1)}" fill="var(--pres-drop)" opacity="0.16"/>${lab}`;
+          if (x1 - x0 < 6 || cx - 16 <= lastR) return '';
+          const lab = labelFree(boxes, W, [[cx, top + 11]], '급하강', 9, 'var(--pres-drop)', 700);
+          if (lab) lastR = cx + 16;
+          return lab;
         }).join('');
       }
       /**
@@ -5974,12 +6129,9 @@ void main() {
         const ok = cands.filter(y => y - size - 1 >= yMin && y <= yMax);
         return ok.length || must ? labelFree(boxes, W, (ok.length ? ok : cands).map(y => [x, y]), text, size, fill, 700, { must }) : '';
       }
-      function presRefLine(g, W, boxes = []) {
-        const y = g.yOf(1013);
-        if (y < 30 || g.lo > 1013 || g.hi < 1013) return '';
-        return `<line x1="${X_PAD}" y1="${y.toFixed(1)}" x2="${W - X_PAD}" y2="${y.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          ${labelFree(boxes, W - X_PAD, [[W, y - 3]], '1013', 8.5, 'var(--text-3)', 600, { opacity: 0.8 })}`;
-      }
+      const presHasRef = (g) => !(g.yOf(1013) < 30 || g.lo > 1013 || g.hi < 1013);
+      const presRule = (g, W) => { const y = g.yOf(1013).toFixed(1); return presHasRef(g) ? `<line x1="${X_PAD}" y1="${y}" x2="${W - X_PAD}" y2="${y}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>` : ''; };
+      const presRuleText = (g, W, boxes = []) => (presHasRef(g) ? labelFree(boxes, W - X_PAD, [[W, g.yOf(1013) - 3]], '1013', 8.5, 'var(--text-3)', 600, { opacity: 0.8 }) : '');
       function presEmpty(W, H) {
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `<text x="${W / 2}" y="${H / 2 + 12}" text-anchor="middle" font-size="11.5" fill="var(--text-3)">기압 자료를 받는 중입니다 · 잠시 뒤 새로고침됩니다</text>`;
@@ -6004,7 +6156,7 @@ void main() {
         const edge = (x, hw = 16) => clamp(x, X_PAD + hw, W - X_PAD - hw);
         // 글자 자리: '급하강' → 지금 → 최고 → 최저 순으로 잡고, 뒤에 오는 글자가 겹치면 점의 반대쪽으로 옮김
         const boxes = [];
-        const shade = presShade(g, 30, H - 2, cw / 48, W, boxes);
+        const shadeTxt = presShadeText(g, 30, cw / 48, W, boxes);
         const tag = (k, up) => `<circle cx="${pts[k].x.toFixed(1)}" cy="${pts[k].y.toFixed(1)}" r="2.6" fill="var(--pres)"/>` +
           placeLabel(boxes, W, edge(pts[k].x), up ? [pts[k].y - 6, pts[k].y + 14] : [pts[k].y + 14, pts[k].y - 6], `${Math.round(pts[k].v)}`, 10.5, 'var(--pres)', false, 28, H - 2);
         const nowTag = () => {
@@ -6018,19 +6170,17 @@ void main() {
         };
         const nowSvg = hasToday ? nowTag() : '';
         const tagSvg = (hiK !== nowK ? tag(hiK, true) : '') + (loK !== nowK && loK !== hiK ? tag(loK, false) : '');
-        const line = nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--pres)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : '';
+        const line = () => nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--pres)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : '';
         const from = Math.max(0, nowK);
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
-          <defs><linearGradient id="presGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>
-          ${selColumn(W, H, state.selectedIndex, n, SEG_CLEAR)}
-          ${shade}
-          ${presRefLine(g, W)}
+        paint(els.humSvg, 'weekPres', W, H, selColumn(W, H, state.selectedIndex, n, SEG_CLEAR), '', () => [`
+          <defs><linearGradient id="presGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>`, `
+          ${presShade(g, 30, H - 2, cw / 48)}${shadeTxt}
+          ${presRule(g, W)}${presRuleText(g, W)}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGrad)"/>
-          ${line}
+          ${line()}
           <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--pres)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
           ${tagSvg}
-          ${nowSvg}`;
+          ${nowSvg}`]);
       }
 
       function drawHoursPres() {
@@ -6047,17 +6197,18 @@ void main() {
         const trTxt = tr == null ? '' : Math.abs(tr) < 0.5 ? ' · 3시간 변화 없음' : ` · 3시간 ${tr > 0 ? '+' : '−'}${Math.abs(tr).toFixed(1)}`;
         const boxes = [];      // 고른 값 → 급하강 → 1013 순으로
         const selLabel = placeLabel(boxes, W, sp.x, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2);
-        const shade = presShade(g, 30, H - 2, step / 2, W, boxes);
-        els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
-        els.humSvg.innerHTML = `
-          <defs><linearGradient id="presGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>
-          ${shade}
-          ${presRefLine(g, W, boxes)}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGradH)"/>
-          <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--pres)" stroke-width="2.3" stroke-linecap="round"/>
+        const shadeTxt = presShadeText(g, 30, step / 2, W, boxes), refTxt = presRuleText(g, W, boxes);
+        const over = `${shadeTxt}${refTxt}
           <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>
           ${selLabel}`;
+        paint(els.humSvg, 'hoursPres', W, H, '', over, () => [`
+          <defs><linearGradient id="presGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>`, `
+          ${presShade(g, 30, H - 2, step / 2)}
+          ${presRule(g, W)}
+          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGradH)"/>
+          <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--pres)" stroke-width="2.3" stroke-linecap="round"/>
+          `]);
       }
 
 
@@ -6094,7 +6245,7 @@ void main() {
 
       /** 선을 왼쪽→오른쪽으로 그리고, 막대는 아래에서 차오르게 */
       function drawIn(svg) {
-        const m = state.settings.motionMode;
+        const m = motion();
         if (m === 'off') return;
         const dur = m === 'subtle' ? 380 : 700;
         svg.querySelectorAll('.anim-line').forEach(p => {
@@ -6119,7 +6270,7 @@ void main() {
         if (!state.view) return;
         if (chartRaf) { cancelAnimationFrame(chartRaf); chartRaf = null; }
         shownChart = hourClock();
-        renderHumHeader();
+        if (!pickOnly) renderHumHeader();
         if (state.mode === 'hours') {
           if (!state.view.ext[hIdx()].hours.length) return;
           drawHoursTemp();
@@ -6134,7 +6285,7 @@ void main() {
         const targetT = flow ? computeFlowGeom() : computeTempGeom(), targetH = bk === 'hum' ? computeHumGeom() : null;
         const targetX = targetT.xs[state.selectedIndex];
         if (state.scrubberX === null) state.scrubberX = targetX;
-        const motionOff = state.settings.motionMode === 'off';
+        const motionOff = motion() === 'off';
         const firstDraw = !state.hasDrawnOnce && !motionOff && Pager.cur === 1;      // 요약 화면으로 열면 안 보이는 차트를 620ms 동안 다시 그리지 않음
         const prevT = state.prevTempGeom, prevH = state.prevHumGeom;
         const sameShape = bk === 'hum' && !!prevT && !!prevH && !prevT.flow && !flow && prevT.W === targetT.W && prevT.xs.length === targetT.xs.length && !!targetH && prevH.indoor === targetH.indoor;
@@ -6194,6 +6345,16 @@ void main() {
         chartRaf = requestAnimationFrame(step);
       }
 
+      /** 고른 시각·날짜만 바뀐 때: 요약 카드의 값 · 띠의 고른 칸 · 차트 선택층만. 곡선·배경·브리핑(오늘)·요약 화면은 그대로 */
+      function renderSelection(roll = false) {
+        pickOnly = true;
+        try { renderKPI(roll); updateStripSelection(); renderCharts(false); } finally { pickOnly = false; }
+      }
+      /** 문지르는 동안은 손가락이 몇 번 움직였든 한 화면에 마지막 값으로 한 번만 */
+      let pickRaf = 0;
+      function queueSelection() { if (!pickRaf) pickRaf = requestAnimationFrame(flushSelection); }
+      function flushSelection() { if (!pickRaf) return; cancelAnimationFrame(pickRaf); pickRaf = 0; if (state.view) renderSelection(); }
+
       function applyLayoutSettings() {
         els.chartCard.classList.remove('ratio-60', 'ratio-50');
         els.chartCard.classList.add(`ratio-${state.settings.chartRatio}`);
@@ -6226,7 +6387,7 @@ void main() {
         const demo = params.get('demo');   // ?demo=rain|snow|clear|night|cloudy|thunder 로 날씨 모양 미리보기
         const DEMO = { rain: 61, snow: 71, clear: 0, night: 0, cloudy: 3, thunder: 95, fog: 45 };
 
-        const enabled = () => !!root && (state.settings.intro || demo) && !prefersReducedMotion && state.settings.motionMode !== 'off';
+        const enabled = () => !!root && (state.settings.intro || demo) && motion() !== 'off';
 
         function finish() {
           state0 = 'done';
@@ -6347,13 +6508,18 @@ void main() {
           return true;
         }
         layers.splice(i).reverse().forEach(l => l.close());
+        sweepLayers();
         return true;
       }
+      /** 보여 줄 자료가 사라져 이미 걷힌 층(하루 화면). 맨 위면 바로, 위에 시트가 열려 있으면 그 시트는 두고 닫힐 때 같이 치움 → 다음 뒤로가기가 헛돌지 않게 */
+      function dropLayer(name) { const l = layers.find(x => x.name === name); if (l) { l.dead = true; l.close = () => {}; sweepLayers(); } }
+      function sweepLayers() { const l = layers[layers.length - 1]; if (l && l.dead && !popPending) closeLayer(l.name); }
       // 기록에 적어 둔 깊이(d)까지 남기고 위에서부터 닫음 (한 번에 여러 칸 뒤로 가도 맞게)
       window.addEventListener('popstate', (e) => {
         popPending = false; clearTimeout(popTimer);
         const d = e.state && typeof e.state.d === 'number' ? e.state.d : 0;
         while (layers.length > d) layers.pop().close();
+        sweepLayers();
         if (d > layers.length) history.go(layers.length - d);      // '앞으로 가기'로 닫힌 층의 자리에 오면 되돌아감 (다음 뒤로가기가 먹통이 되지 않게)
         Pager.afterPop();
       });
@@ -6364,12 +6530,13 @@ void main() {
       window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
 
       /** 하루 화면에서 볼 시각을 바꿈. picked = 직접 고른 시각(시계가 넘어가도 그대로), 아니면 지금 시각을 따라감 */
-      function pickHour(h, picked = true) {
+      function pickHour(h, picked = true, quiet = false) {
         state.hourPicked = picked;
         if (h === state.selHour || !state.view) return;
         state.selHour = h;
-        triggerHaptic(5);
-        renderKPI(false); updateStripSelection(); renderCharts(false);
+        if (!quiet) triggerHaptic(5);
+        endScrubHint(); closeWhy();      // 다른 시각으로 옮기면 앞 시각의 설명은 거둠
+        if (scrubbing) queueSelection(); else renderSelection();
       }
 
       // ---- 8일 ↔ 24시간 ----
@@ -6379,15 +6546,15 @@ void main() {
           const ext = state.view.ext[hIdx()];
           if (!ext.hours.length) { showToast('오늘의 시간별 데이터가 없습니다'); return; }
           state.selHour = Math.floor(nowMinutes() / 60); state.hourPicked = false;
-          state.mode = 'hours';
+          state.mode = 'hours'; startScrubHint();
           pushLayer('hours', () => setMode('week', true));
         } else {
           // 기록(history)에 넣어 둔 층이면 뒤로가기로 닫아 popstate 에서 다시 이 함수가 불린다
           if (!fromHistory && closeLayer('hours')) return;
-          state.mode = 'week';
+          state.mode = 'week'; clearTimeout(scrubHint); scrubHint = 0;
           state.prevTempGeom = null; state.prevHumGeom = null; state.scrubberX = null;
         }
-        state.drawInNext = true;
+        state.drawInNext = true; closeWhy();
         triggerHaptic(8);
         renderTabs(); renderKPI(false); renderStrip(); renderCharts(false);
       }
@@ -6412,16 +6579,32 @@ void main() {
 
       // ---- 시트 ----
       const allBackdrops = [els.cityBackdrop, els.settingsBackdrop, $('skyBackdrop'), $('closetBackdrop')];
+      // 시트가 열린 동안 뒤 화면(헤더·세 화면·점)은 키보드·읽기 대상에서 뺌. 시트도 같은 appShell 안이라 통째로 걸면 안 됨
+      const behind = [els.headerArea, $('pager'), $('pageDots')];
+      let opener = null;      // 시트를 연 단추. 닫히면 초점을 돌려줌
+      const canFocus = (el) => !!el && el !== document.body && el.isConnected && !el.closest('[inert]') && el.getClientRects().length > 0;
       function hideSheet(b) {
+        const held = b.contains(document.activeElement) || document.activeElement === document.body;
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
+        if (!openSheetEl()) {
+          behind.forEach(el => { el.inert = false; });
+          const to = canFocus(opener) ? opener : $('pageDots').querySelector('.on');
+          opener = null;
+          if (held && canFocus(to)) to.focus({ preventScroll: true });
+        }
+        b.dispatchEvent(new Event('sheethide'));
         syncFace(); Tilt.sync();
       }
       function openSheet(b) {
         if (b.classList.contains('open')) return;
+        if (!openSheetEl()) opener = document.activeElement;
+        closeWhy();
         b.inert = false;
         Pager.cancel(); Press.cancel();
         b.classList.add('open'); b.setAttribute('aria-hidden', 'false');
+        behind.forEach(el => { el.inert = true; });
+        b.querySelector('.sheet-close').focus({ preventScroll: true });
         pushLayer(b.id, () => hideSheet(b));
         syncFace(); Tilt.sync();      // 시트가 덮는 동안 캐릭터·말풍선·쇼케이스·기울기를 쉬게 함 (닫으면 이어짐)
       }
@@ -7891,7 +8074,7 @@ void main() {
         function tweenTo(target, dur) {
           clearTimeout(st.openTimer); cancelAnimationFrame(st.tween);
           const from = st.off, t0 = performance.now();
-          if (state.settings.motionMode === 'off' || dur <= 0 || Math.abs(target - from) < 1e-3) { st.off = target; syncCalMonth(); render(); return; }
+          if (motion() === 'off' || dur <= 0 || Math.abs(target - from) < 1e-3) { st.off = target; syncCalMonth(); render(); return; }
           const ease = (x) => 1 - Math.pow(1 - x, 3);
           const step = (now) => {
             if (!E.bd.classList.contains('open')) return;      // 닫은 시트를 계속 그리지 않음
@@ -7908,7 +8091,7 @@ void main() {
           if (!state.view) return;
           st.base = Date.now(); st.calKey = '';
           const prevNew = Astro.phaseTime(st.base, 0, -1);
-          const rich = state.settings.motionMode === 'rich';
+          const rich = motion() === 'rich';
           st.off = rich && prevNew != null ? (prevNew - st.base) / DAY : 0;
           st.name = '';
           syncCalMonth(); render(true);
@@ -7935,6 +8118,7 @@ void main() {
           syncCalMonth(); render();
         });
         const end = () => { drag = null; };
+        E.bd.addEventListener('sheethide', () => { clearTimeout(st.openTimer); st.openTimer = 0; cancelAnimationFrame(st.tween); st.tween = 0; end(); });      // 닫은 뒤 남은 예약·공전 움직임이 다음 열기에 끼어들지 않게
         E.wrap.addEventListener('pointerup', end); E.wrap.addEventListener('pointercancel', end);
         E.cal.addEventListener('click', (e) => {
           const b = e.target.closest('.mc'); if (!b || b.disabled) return;
@@ -7954,6 +8138,25 @@ void main() {
         const NAMES = { long: '한파', puffer: '패딩', coat: '코트', jacket: '자켓', sleeve: '긴팔', tee: '반팔' };
         const IDS = Object.keys(CHARS.looks), of = (b) => IDS.filter(id => CHARS.looks[id].bucket === b);
         let tab = 'today', shown = '', picked = false, touched = false;
+        // 사진은 칸 자리만 먼저 만들고 보이는 곳 앞뒤 한 화면만 붙임. 구간 단추로 미끄러지는 동안은 지나치는 칸을 건너뛰고 멈춘 자리부터
+        const WATCH = typeof IntersectionObserver !== 'undefined', near = new Set();
+        let eye = null, flushT = 0, sliding = 0, visit = 0;      // visit: 몇 번째로 연 시트인지 (닫은 뒤 정리가 다시 연 시트를 지우지 않게)
+        const attach = (im) => { if (im.dataset.src) { im.src = im.dataset.src; delete im.dataset.src; } if (eye) eye.unobserve(im); near.delete(im); };
+        const flush = () => { flushT = 0; if (!sliding) [...near].forEach(attach); };
+        function watch() {
+          unwatch();
+          const ims = [...body.querySelectorAll('img[data-src]')];
+          if (!WATCH) return;
+          eye = new IntersectionObserver((es) => {
+            es.forEach(e => { if (e.isIntersecting) near.add(e.target); else near.delete(e.target); });
+            if (near.size && !flushT) flushT = setTimeout(flush, 60);
+          }, { root: body, rootMargin: '90% 0px' });
+          ims.forEach(im => eye.observe(im));
+        }
+        function unwatch() { if (eye) eye.disconnect(); eye = null; near.clear(); clearTimeout(flushT); clearTimeout(sliding); flushT = sliding = 0; }
+        const landed = () => { if (sliding) { clearTimeout(sliding); sliding = 0; flush(); } };
+        /** 시트가 다 내려간 뒤: 사진을 모두 떼어 냄. 그사이 다시 열었으면(visit) 그만둠 */
+        function tidy(v) { if (v !== visit || bd.classList.contains('open')) return; unwatch(); body.innerHTML = ''; shown = ''; }
         const ZOOM = 162;      // 사진 칸 높이를 100 으로 봤을 때 기준 코디(840px)의 키. 머리부터 무릎 위까지
         const badge = (id) => {
           const L = CHARS.looks[id], w = L.wx;
@@ -7965,7 +8168,7 @@ void main() {
           const L = CHARS.looks[id], b = badge(id), on = id === Closet.cur;
           // 사람 크기가 모두 같은 그림이라 같은 배율로 놓으면 얼굴 높이가 나란함. 우산 컷은 우산 끝이 위에 오고 사람은 그만큼 내려감
           const mid = L.h > CHARS.std * 1.1 ? 50 : (L.body[0] + L.body[1]) * 50;
-          return `<button type="button" class="cl-card${on ? ' on' : ''}" data-id="${id}" aria-pressed="${on}"><span class="cl-pic"><img loading="lazy" decoding="async" draggable="false" alt="" width="${L.w}" height="${L.h}" style="height:${(L.h / CHARS.std * ZOOM).toFixed(1)}%;transform:translateX(-${mid.toFixed(1)}%)" src="${CHAR_DIR}${L.img}">`
+          return `<button type="button" class="cl-card${on ? ' on' : ''}" data-id="${id}" aria-pressed="${on}"><span class="cl-pic"><img ${WATCH ? '' : 'loading="lazy" '}decoding="async" draggable="false" alt="" width="${L.w}" height="${L.h}" style="height:${(L.h / CHARS.std * ZOOM).toFixed(1)}%;transform:translateX(-${mid.toFixed(1)}%)" ${WATCH ? 'data-src' : 'src'}="${CHAR_DIR}${L.img}">`
             + `${b ? `<span class="cl-badge ${b[0]}">${b[1]}</span>` : ''}<span class="cl-on"><svg class="ico" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></span><span class="cl-name">${esc(L.name)}</span></button>`;
         }
         const grid = (ids) => `<div class="cl-grid">${ids.map(card).join('')}</div>`;
@@ -7984,13 +8187,14 @@ void main() {
           if (Closet.trying) back.innerHTML = `<span>${esc(CHARS.looks[Closet.cur].name)} 입어보는 중</span><b>${Closet.when}로 돌아가기</b>`;
           body.innerHTML = tab === 'today' ? head(Closet.bucket, Closet.list.length, `${Closet.next ? '내일' : '오늘'} 출근길 ${range(Closet.bucket)}`) + grid(Closet.list)
             : CHARS.buckets.map(([b]) => `<section data-b="${b}">${head(b, of(b).length, range(b))}${grid(of(b))}</section>`).join('');
-          body.scrollTop = y; mark();
+          body.scrollTop = y; mark(); watch();
         }
         /** 전체 탭: 지금 보고 있는 구간을 위 단추에 표시 */
         function mark() {
           if (tab !== 'all') return;
           const secs = [...body.querySelectorAll('section')], end = body.scrollTop + body.clientHeight >= body.scrollHeight - 2;
           const now = end ? secs[secs.length - 1] : secs.filter(s => s.offsetTop <= body.scrollTop + 40).pop() || secs[0];
+          if (!now) return;      // 닫은 뒤 비워진 목록
           jump.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.b === now.dataset.b));
         }
         function choose(id) {
@@ -8006,9 +8210,15 @@ void main() {
         tabs.addEventListener('click', (e) => { const t = e.target.closest('[data-tab]'); if (t && t.dataset.tab !== tab) { tab = t.dataset.tab; triggerHaptic(6); render(); } });
         jump.addEventListener('click', (e) => {
           const b = e.target.closest('[data-b]'), s = b && body.querySelector(`section[data-b="${b.dataset.b}"]`);
-          if (s) body.scrollTo({ top: s.offsetTop, behavior: state.settings.motionMode === 'off' || prefersReducedMotion ? 'auto' : 'smooth' });
+          if (!s) return;
+          [...s.querySelectorAll('img')].slice(0, 3).forEach(attach);      // 도착할 첫 줄은 먼저
+          const slide = motion() !== 'off';
+          if (slide) { clearTimeout(sliding); sliding = setTimeout(landed, 900); }      // scrollend 가 없는 브라우저는 시간으로
+          body.scrollTo({ top: s.offsetTop, behavior: slide ? 'smooth' : 'auto' });
         });
         body.addEventListener('scroll', mark, { passive: true });
+        body.addEventListener('scrollend', landed);
+        bd.addEventListener('sheethide', () => { const v = visit; setTimeout(tidy, 360, v); });      // 내려가는 동안(0.3초)에는 사진을 그대로 둠
         body.addEventListener('click', (e) => { const c = e.target.closest('.cl-card'); if (c) choose(c.dataset.id); });
         // 끊긴 망에서 못 받은 사진은 그 구간의 SVG 캐릭터로 (error 는 위로 올라오지 않아 capture 로 받음)
         body.addEventListener('error', (e) => { const c = e.target.closest && e.target.closest('.cl-card'); if (c && e.target.tagName === 'IMG') e.target.outerHTML = `<i class="cl-svg">${buddySvg(CHARS.looks[c.dataset.id].bucket, false, false)}</i>`; }, true);
@@ -8017,7 +8227,7 @@ void main() {
         $('closeClosetBtn').addEventListener('click', () => closeSheet(bd));
         return {
           open() {
-            tab = 'today'; picked = touched = false; render(); openSheet(bd);
+            visit++; tab = 'today'; picked = touched = false; openSheet(bd); render();      // 열고 나서 그려야 보이는 범위를 잼
             const told = !Closet.hint(); Closet.opened();
             if (!told) renderMood(true);      // 열어 봤으니 '꾹 누르면…' 안내는 바로 거둠
           },
@@ -8025,6 +8235,17 @@ void main() {
           sync() { if (!picked && bd.classList.contains('open') && shown !== `${Closet.key}|${Closet.cur}`) render(true); }
         };
       })();
+      // 키보드로 쓸 때만 보이는 단추 셋 (초점이 들어와야 나타나고, 손가락에는 안 걸림). 그림은 장식이라 읽지 않음
+      const keyName = $('buddyKeyName'), keyNext = $('buddyKeyNext'), keyOpen = $('buddyKeyCloset');
+      $('buddyKeys').addEventListener('focusin', syncKeys);
+      function syncKeys() {
+        const L = CHARS.looks[Closet.cur];
+        keyName.textContent = L ? `지금 코디 · ${L.name}` : '지금 코디';
+        keyNext.hidden = !Show.many; keyOpen.hidden = !Closet.many;
+      }
+      keyName.addEventListener('click', () => { const L = CHARS.looks[Closet.cur]; if (L) showCap(L.name); greetFace(); });
+      keyNext.addEventListener('click', () => { Show.stop(); els.buddyFig.click(); });
+      keyOpen.addEventListener('click', () => ClosetSheet.open());
       let tapped = false;
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
@@ -8046,7 +8267,7 @@ void main() {
           if (!e.isPrimary || e.button || !Closet.many) return;
           sx = e.clientX; sy = e.clientY;
           timer = setTimeout(fire, 450);
-          if (state.settings.motionMode !== 'off' && !prefersReducedMotion) { fig.classList.add('press'); deep = setTimeout(() => fig.classList.add('deep'), DEEP_MS); }      // 누르는 동안 살짝 눌림
+          if (motion() !== 'off') { fig.classList.add('press'); deep = setTimeout(() => fig.classList.add('deep'), DEEP_MS); }      // 누르는 동안 살짝 눌림
         });
         window.addEventListener('pointerdown', (e) => { if (!e.isPrimary) cancel(); }, { passive: true, capture: true });
         window.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); }, { passive: true });
@@ -8074,7 +8295,15 @@ void main() {
         const n = state.view.days.length;
         return clamp(Math.floor(((clientX - rect.left - X_PAD) / (rect.width - X_PAD * 2)) * n), 0, n - 1);
       }
-      function selectByClientX(clientX) {
+      /** 주간에서 볼 날을 바꿈 ('날짜 누르면 요약도 전환'을 켰을 때) */
+      function pickDay(idx, quiet = false) {
+        if (idx === state.selectedIndex) return;
+        state.selectedIndex = idx; state.selOffset = idx - state.view.todayIdx;
+        if (!quiet) triggerHaptic(8);
+        closeWhy();
+        if (scrubbing) queueSelection(); else renderSelection(true);
+      }
+      function selectByClientX(clientX, quiet = false) {
         const v = state.view;
         if (!v) return;
         const rect = els.chartCard.getBoundingClientRect();
@@ -8082,22 +8311,17 @@ void main() {
         if (state.mode === 'week') {
           if (!state.settings.followSelection) return;          // 옵션 꺼짐: 다른 날 눌러도 반응 없음
           const n = v.days.length;
-          const idx = clamp(Math.floor(((x - X_PAD) / (rect.width - X_PAD * 2)) * n), 0, n - 1);
-          if (idx === state.selectedIndex) return;
-          state.selectedIndex = idx; state.selOffset = idx - v.todayIdx;
-          triggerHaptic(8);
-          if (state.settings.followSelection) renderKPI(true);
-          updateStripSelection(); renderCharts(false);
+          pickDay(clamp(Math.floor(((x - X_PAD) / (rect.width - X_PAD * 2)) * n), 0, n - 1), quiet);
         } else {
           const cw = (rect.width - X_PAD * 2) / 8;
           const h = clamp(Math.round(((x - X_PAD) / cw - 0.5) * 3), 0, 23);
-          pickHour(h);
+          pickHour(h, true, quiet);
         }
       }
 
       // 날짜·시간: 누르면 선택, 꾹 누른 뒤 끌면 스크럽. 바로 가로로 밀면 화면 넘기기(Pager)
       function cancelHold() { clearTimeout(holdTimer); holdTimer = null; }
-      function endScrub() { clearTimeout(holdTimer); holdTimer = null; scrubbing = false; els.chartCard.classList.remove('scrubbing'); }
+      function endScrub() { clearTimeout(holdTimer); holdTimer = null; scrubbing = false; els.chartCard.classList.remove('scrubbing'); flushSelection(); }
       els.chartCard.addEventListener('pointerdown', (e) => {
         if (tapId !== null) return;      // 두 번째 손가락(손바닥 끝)이 닿아도 진행 중인 탭·스크럽 유지
         downX = e.clientX; downY = e.clientY; tapId = e.pointerId;
@@ -8110,8 +8334,8 @@ void main() {
           scrubbing = true;
           els.chartCard.classList.add('scrubbing');
           try { els.chartCard.setPointerCapture(e.pointerId); } catch { /* ignore */ }
-          triggerHaptic(12);
-          selectByClientX(downX);
+          triggerHaptic(12); endScrubHint();
+          selectByClientX(downX, true);      // 떨림은 '잡았다' 한 번으로 (첫 선택의 떨림을 겹치지 않음)
         }, HOLD_MS);
       });
       els.chartCard.addEventListener('pointermove', (e) => {
@@ -8178,8 +8402,7 @@ void main() {
           suppressClickUntil = Date.now() + 400;
           const cur = Math.max(0, state.favorites.findIndex(c => c.id === state.activeCityId));
           const next = (cur + (dx < 0 ? 1 : -1) + state.favorites.length) % state.favorites.length;
-          state.activeCityId = state.favorites[next].id;
-          saveAppState(); triggerHaptic(10); slideCards(dx); loadActiveCity(false, false);
+          selectCity(state.favorites[next].id); triggerHaptic(10); slideCards(dx); loadActiveCity(false, false);
         }
       }
       [els.headerArea, els.kpiCard, els.pageMood].forEach(el => {
@@ -8197,7 +8420,7 @@ void main() {
         Tilt.sync();
       });
       function slideCards(dir) {
-        if (state.settings.motionMode === 'off') return;
+        if (motion() === 'off') return;
         [els.kpiCard, els.chartCard, els.pageMood].forEach(el => {
           el.classList.remove('slide-l', 'slide-r', 'enter'); void el.offsetWidth; el.classList.add(dir < 0 ? 'slide-l' : 'slide-r');
         });
@@ -8218,7 +8441,7 @@ void main() {
         const q = new URLSearchParams(location.search).get('p');      // ?p=pro · ?p=mood 로 시작 화면 지정
         const HOME = q === 'pro' ? 1 : q === 'mood' ? 0 : state.settings.startPage === 'pro' ? 1 : 0;
         let cur = HOME, settleTimer = null, owner = null, pendingGo = null;
-        const still = () => state.settings.motionMode === 'off' || prefersReducedMotion;
+        const still = () => motion() === 'off';
         const blocked = () => els.appShell.classList.contains('intro-on') || allBackdrops.some(b => b.classList.contains('open'));
 
         function rest(animate) {
@@ -8242,7 +8465,7 @@ void main() {
           if (still()) return;
           const el = els.moodTemp, target = moodTempNow;
           cancelAnimationFrame(moodRollRaf);
-          if (Number.isFinite(target) && state.settings.motionMode === 'rich') {
+          if (Number.isFinite(target) && motion() === 'rich') {
             const from = target - 6, t0 = performance.now();
             const tick = (t) => {
               const k = Math.min(1, (t - t0) / 650), e = 1 - Math.pow(1 - k, 3);
@@ -8268,7 +8491,7 @@ void main() {
             else if (i === HOME && closeLayer('page')) return;      // 뒤로가기와 같은 길로 닫힘
           }
           const prev = cur;
-          cur = i;
+          cur = i; closeWhy();      // 추이에서 펼쳐 둔 설명은 화면을 떠나면 거둠
           wake(); rest(true); settleSoon();
           mark();
           triggerHaptic(6);
@@ -8567,10 +8790,14 @@ void main() {
         showToast((await copyText(text)) ? '요약을 복사했어요 · 붙여 넣으세요' : '아래 문장을 길게 눌러 복사하세요');
       });
 
-      function switchCity(id, announce = false) {
+      /** 볼 도시를 바꿔 저장. 비교하던 도시로 옮기면 비교는 풀림 (헤더 밀기·시트 공통. 시트는 건드리지 않음) */
+      function selectCity(id) {
         state.activeCityId = id;
         if (state.compareCityId === id) state.compareCityId = null;
         saveAppState();
+      }
+      function switchCity(id, announce = false) {
+        selectCity(id);
         closeSheet(els.cityBackdrop);
         loadActiveCity(false, announce);
       }
@@ -8584,7 +8811,8 @@ void main() {
       let searchTimer = null;
       els.citySearchInput.addEventListener('input', () => {
         clearTimeout(searchTimer);
-        if (els.citySearchInput.value.trim().length >= 2) searchTimer = setTimeout(() => searchCities(false), 600);
+        if (els.citySearchInput.value.trim().length >= 2) { searchTimer = setTimeout(() => searchCities(false), 600); return; }
+        searchSeq++; lastQuery = ''; lastSearchResults = []; els.searchResults.innerHTML = '';      // 지우는 중: 아직 안 온 답도 버려서 지운 뒤에 뒤늦게 뜨지 않게
       });
       els.searchResults.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-add-search]');
@@ -8721,6 +8949,8 @@ void main() {
       function syncSettingsUI() {
         const s = state.settings;
         els.motionSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.motionMode));
+        $('motionNote').hidden = !prefersReducedMotion || s.motionMode === 'off';
+        syncRatioNote();
         els.startSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.startPage === 'pro' ? 'pro' : 'mood')));
         els.themeSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.themeMode));
         els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (isBuddy() ? 'buddy' : 'scene')));
@@ -8749,13 +8979,32 @@ void main() {
         els.optHaptic.checked = s.hapticEnabled;
       }
 
-      let toastTimer = null;
-      function showToast(msg) {
+      /** 낮은 화면에서는 CSS 가 비율을 고르게 맞춤(app.html 의 max-height 640·700) → 고른 값과 다른 실제 상태를 알려 줌 */
+      const LOW = window.matchMedia ? ['(max-height: 640px)', '(max-height: 700px)'].map(q => window.matchMedia(q)) : [];
+      function syncRatioNote() {
+        const low = LOW.findIndex(m => m.matches), n = $('ratioNote');
+        n.hidden = low < 0;
+        n.textContent = low === 0 ? '지금은 화면이 낮아 자동 균형: 6:4 를 골라도 5:5 로 보여요' : low === 1 ? '지금은 화면이 낮아 6:4 가 5.3:4.7 로 조금 고르게 보여요' : '';
+      }
+      LOW.forEach(m => { if (m.addEventListener) m.addEventListener('change', syncRatioNote); });
+
+      let toastTimer = null, whyOf = null;      // whyOf: 설명을 펼쳐 둔 칸
+      function hideToast() { clearTimeout(toastTimer); els.toast.classList.remove('show'); if (whyOf) whyOf.setAttribute('aria-expanded', 'false'); whyOf = null; }
+      function showToast(msg, ms = 2200) {
+        hideToast();
+        els.toast.classList.remove('why');
         els.toast.textContent = msg;
         els.toast.classList.add('show');
-        clearTimeout(toastTimer);
-        toastTimer = setTimeout(() => els.toast.classList.remove('show'), 2200);
+        toastTimer = setTimeout(hideToast, ms);
       }
+      /** 칸을 누르면 까닭 한 줄을 펼치고, 같은 칸을 다시 누르면 접음 (카드 높이는 그대로) */
+      function toggleWhy(el, msg) {
+        if (whyOf === el) { hideToast(); return; }
+        showToast(msg, Math.min(6000, 2200 + msg.length * 45)); els.toast.classList.add('why');
+        whyOf = el; el.setAttribute('aria-expanded', 'true');
+      }
+      /** 그 칸의(안 적으면 어느 칸이든) 설명이 펼쳐져 있으면 접음 */
+      function closeWhy(el) { if (whyOf && (!el || whyOf === el)) hideToast(); }
 
       /** 테마가 바뀌었으면 색이 그림 안에 들어 있는 아이콘(요약 카드·날짜 띠)도 새로 그림 */
       function refreshTheme() { if (applyTheme() && state.view) { renderKPI(false); renderStrip(); } }
@@ -8763,11 +9012,17 @@ void main() {
       els.motionSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.motionMode = b.dataset.val;
-        saveAppState(); syncSettingsUI(); applyTheme();
-        if (state.view) { renderKPI(false); renderCharts(false); }
-        fitBriefing(); syncFace(); Tilt.sync(); renderMood(true);
+        saveAppState(); applyMotion();
         if (b.dataset.val === 'rich') Tilt.ask(true);
       });
+      /** 움직임 정도가 바뀐 뒤: 차트·요약·캐릭터·입자·기울기를 한 번에 맞춤 (일기도는 data-motion 과 같은 OS 신호를 스스로 봄) */
+      function applyMotion() {
+        syncSettingsUI(); applyTheme();
+        if (state.view) { renderKPI(false); renderCharts(false); }
+        fitBriefing(); syncFace(); Tilt.sync(); renderMood(true);
+      }
+      if (REDUCE && REDUCE.addEventListener) REDUCE.addEventListener('change', () => { prefersReducedMotion = REDUCE.matches; applyMotion(); });
+
       els.themeSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.themeMode = b.dataset.val; onThemeChanged();
@@ -8851,7 +9106,7 @@ void main() {
       bindOpt(els.optIndoorHum, 'showIndoorHum', false);
       bindOpt(els.optIntro, 'intro', false);
       bindOpt(els.optLife, 'showLife', false);
-      els.metricTemp.addEventListener('click', () => { if (els.metricTemp.dataset.why) showToast(els.metricTemp.dataset.why); });
+      els.metricTemp.addEventListener('click', () => { if (els.metricTemp.dataset.why) toggleWhy(els.metricTemp, els.metricTemp.dataset.why); });
       // 키보드: Enter·Space 로 누르기 (버튼이 아닌 요소들)
       document.addEventListener('keydown', (e) => {
         if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -8873,7 +9128,11 @@ void main() {
       }
       els.lifeRow.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
-        if (it && it.dataset.why) showToast(`${it.dataset.name} ${it.querySelector('.lv').textContent} · ${it.dataset.why}`);
+        if (!it || !it.dataset.why) return;
+        if (state.mode !== 'hours') { toggleWhy(it, `${it.dataset.name} ${it.querySelector('.lv').textContent} · ${it.dataset.why}`); return; }
+        // 하루 화면: 출근·퇴근 칸은 그 정시로 옮기고(이미 거기면 설명만 폈다 접음), 첫 칸은 설명만. 옷장·쇼케이스는 건드리지 않음
+        if (it.dataset.go && Number(it.dataset.go) !== state.selHour) pickHour(Number(it.dataset.go)); else if (it.dataset.go) state.hourPicked = true;
+        toggleWhy(it, `${it.dataset.name ? `${it.dataset.name} ` : ''}${it.dataset.why}`);
       });
       els.optFollowSel.addEventListener('change', () => {
         state.settings.followSelection = els.optFollowSel.checked;
