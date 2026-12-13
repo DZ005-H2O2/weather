@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.a439a003.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.af2d3423.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.a439a003.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.af2d3423.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -353,6 +353,7 @@
     [data-motion="off"] .buddy-shade::before { animation: none !important; }
     .buddy-fig:empty ~ .buddy-shade, .buddy-fig[data-kind="svg"] ~ .buddy-shade { opacity: 0; }      /* SVG 캐릭터는 제 그림자가 있음 */
     .buddy-fig.press ~ .buddy-shade::before { transform: scale(1.04); transition: transform 0.36s ease-out 0.07s; }
+    .buddy-fig.press.deep ~ .buddy-shade::before { transform: scale(1.09); transition: transform 0.24s ease-out; }
     .buddy-fig.hop:not(.soft) ~ .buddy-shade::before { animation: buddyShade 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }
     @keyframes buddyShade { 0%, 100% { transform: none; opacity: 1; } 18% { transform: scale(1.06); opacity: 1; } 50% { transform: scale(0.74); opacity: 0.5; } 80% { transform: scale(1.04); opacity: 1; } }
     .buddy-cap { position: absolute; right: var(--cap-mid, 25%); bottom: var(--cap-bot, 32%); padding: 5px 12px; border-radius: 999px; background: var(--mood-glass); border: 1px solid var(--mood-glass-line);
@@ -417,6 +418,7 @@
     /* 캐릭터 움직임 */
     .buddy-fig { cursor: pointer; -webkit-tap-highlight-color: transparent; transform-origin: 50% 100%; transition: transform 0.18s ease; }
     .buddy-fig.press { transform: scale(0.97); transition: transform 0.36s ease-out 0.07s; }      /* 꾹 누르는 동안. 짧은 탭·밀기에서는 거의 안 보이게 조금 늦게 */
+    .buddy-fig.press.deep { transform: scale(0.94); transition: transform 0.24s ease-out; }      /* 180ms 넘게 누르면 더 깊이: 곧 옷장이 열린다는 낌새 */
     .buddy-fig .b-armr { transform-box: fill-box; transform-origin: 32% 5%; animation: buddyWave 9s ease-in-out infinite; }
     .buddy-fig .b-umb { transform-box: fill-box; transform-origin: 63% 90%; animation: buddySway 4.2s ease-in-out infinite alternate; }
     .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }      /* 부모에 걸어 숨쉬기와 겹치지 않게. --hop = 뛰는 높이 배수(layoutBuddy: 머리 위에 글자가 있으면 낮게), --tok = 저절로 갈아입을 때 살짝만 */
@@ -559,6 +561,8 @@
 
     .kpi-date-col { display: flex; flex-direction: column; gap: 4px; min-width: 0; flex: 1; }
     .kpi-date-line { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .kpi-date-line:has(#kpiStamp:not([hidden])) { gap: 4px; }
+    .kpi-date-line > :not(.kpi-date-text) { flex-shrink: 0; }
     .rel-pill {
       font-size: 11px; font-weight: 600; line-height: 1;
       padding: 4px 7px; border-radius: var(--r-pill);
@@ -1371,6 +1375,7 @@
           <div class="kpi-date-line">
             <span class="rel-pill today" id="kpiBadge">오늘</span>
             <span class="kpi-date-text tnum" id="kpiDate">--</span>
+            <span class="stamp stale tnum" id="kpiStamp" hidden></span>
           </div>
           <span class="kpi-cond-text" id="kpiCond">--</span>
         </div>
@@ -1767,7 +1772,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.78';
+      const APP_VERSION = 'v3.79';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -1867,6 +1872,7 @@
         selectedIndex: 0,
         selOffset: 0,
         selHour: 8,              // 24시간 모드에서 선택한 시 (0~23)
+        hourPicked: false,       // 그 시각을 직접 골랐는지. 아니면 시계를 따라감
         activeTheme: null,
         hasDrawnOnce: false,
         kpiVals: null,
@@ -1952,7 +1958,7 @@
 
       /** 원본 응답을 "오늘" 기준으로 재정렬하고 날짜별 파생값 계산 */
       function rebuildView() {
-        const p = state.payload;
+        const p = state.payload, was = state.view && state.view.days[state.view.todayIdx].date;
         let view = null;
         if (p && Array.isArray(p.days) && p.days.length) {
           const today = cityTodayStr(p.utcOffsetSec);
@@ -1982,6 +1988,8 @@
           state.selectedIndex = clamp(view.todayIdx + state.selOffset, 0, view.days.length - 1);
           state.selOffset = state.selectedIndex - view.todayIdx;
           if (!view.ext[view.todayIdx].hours.length && state.mode === 'hours') state.mode = 'week';
+          if (was && was !== view.days[view.todayIdx].date) state.hourPicked = false;      // 날이 바뀌면 하루 화면은 새 날의 지금 시각부터
+          if (!state.hourPicked) state.selHour = Math.floor(nowMinutes() / 60);
         }
         return view;
       }
@@ -2010,7 +2018,7 @@
         compareBadgeBtn: $('compareBadgeBtn'), compareBadgeTxt: $('compareBadgeTxt'),
         themeBadgeText: $('themeBadgeText'), openSettingsBtn: $('openSettingsBtn'),
         kpiCard: $('kpiCard'), kpiIconBox: $('kpiIconBox'), heroCap: $('heroCap'), heroTemp: $('heroTemp'),
-        kpiBadge: $('kpiBadge'), kpiDate: $('kpiDate'), kpiCond: $('kpiCond'),
+        kpiBadge: $('kpiBadge'), kpiDate: $('kpiDate'), kpiCond: $('kpiCond'), kpiStamp: $('kpiStamp'),
         skySvg: $('skySvg'), skyCaption: $('skyCaption'), kpiMorningLabel: $('kpiMorningLabel'), skyWidget: $('skyWidget'),
         kpiMax: $('kpiMax'), kpiMin: $('kpiMin'), kpiTempDelta: $('kpiTempDelta'),
         kpiMorning: $('kpiMorning'), kpiMorningSub: $('kpiMorningSub'), weekTabBtn: $('weekTabBtn'),
@@ -2595,7 +2603,7 @@
             season = seasonOf(wt);
             baseType = wt === 'rain' || wt === 'thunder' ? 'rain' : wt === 'snow' ? 'snow' : wt === 'fog' ? 'fog'
               : wt === 'cloudy' ? 'cloud' : wt === 'partlyCloudy' ? (light ? 'rays' : 'cloud') : light ? 'rays' : 'none';
-            curWind = wind || 2.5;
+            curWind = wind == null || !Number.isFinite(wind) ? 2.5 : wind;      // 자료 없음만 기본 바람, 0 은 바람 없음 그대로
             // 비 세기(날씨 코드)에 따라 빗줄기 수: 이슬비 0.6 · 약한 비 0.9 · 보통 1.25 · 강한 비·소나기 1.7
             const rain = [51, 53, 55, 56, 57].includes(code) ? 0.6 : [61, 66, 80].includes(code) ? 0.9 : [63, 81].includes(code) ? 1.25 : [65, 67, 82, 95, 96, 99].includes(code) ? 1.7 : 1;
             apply(state.settings.motionMode, rain);
@@ -2609,6 +2617,8 @@
           /** 메시가 돌기 시작하면 불러 바람결 그리기를 깨움 */
           kick() { if (!rafId && !paused && ctx && curMode === 'rich' && windOn()) rafId = requestAnimationFrame(loop); },
           get streaks() { return Streak.count; },
+          /** 지금 입자에 쓰는 풍속 (테스트가 읽음) */
+          get wind() { return curWind; },
           /** 일기도가 화면을 다 가리거나 앱이 가려졌을 때 멈춤 */
           setPaused(v) {
             paused = !!v;
@@ -2852,6 +2862,7 @@
               pop: Math.round(at('precipitation_probability', i, 0)),
               precip: r1(at('precipitation', i, 0)),
               wind: r1(at('wind_speed_10m', i, 0)),
+              windOk: !!H.wind_speed_10m && H.wind_speed_10m[i] != null,      // 0m/s 와 자료 없음을 가름
               wdir: H.wind_direction_10m && H.wind_direction_10m[i] != null ? Number(H.wind_direction_10m[i]) : null,
               gust: H.wind_gusts_10m && H.wind_gusts_10m[i] != null ? r1(Number(H.wind_gusts_10m[i])) : null,
               code: at('weather_code', i, 0),
@@ -2902,6 +2913,7 @@
             temp: num(C.temperature_2m), app: num(C.apparent_temperature, num(C.temperature_2m)),
             hum: num(C.relative_humidity_2m, 50), code: num(C.weather_code, 0),
             wind: r1(num(C.wind_speed_10m, 0)),
+            windOk: C.wind_speed_10m != null,
             wdir: C.wind_direction_10m != null ? Number(C.wind_direction_10m) : null,
             gust: C.wind_gusts_10m != null ? r1(Number(C.wind_gusts_10m)) : null,
             precip: num(C.precipitation, 0)
@@ -2988,7 +3000,7 @@
       // 8. 브리핑 · 요약 카드
       // =========================================================================
       /** 앞으로 3시간 안의 비·눈 타이밍. 없으면 null
-       *  { raining, snow, startMin(시작까지 분) | stopMin(그칠 때까지 분, 모르면 null) } */
+       *  { raining, snow, startMin(시작까지 분) · tomorrow(시작이 도시 시각으로 내일인지) | stopMin(그칠 때까지 분, 모르면 null) } */
       function nowcast() {
         const p = state.payload, v = state.view;
         if (!p || !v || !Array.isArray(p.minutely) || !p.minutely.length) return null;
@@ -3012,8 +3024,9 @@
         }
         const first = slots.find(wet);
         if (!first) return null;
-        const startMin = Math.max(0, (first.end - Q - now) / 60000);
-        return startMin <= 180 ? { raining: false, snow: snowAt(first), startMin } : null;
+        const start = Math.max(now, first.end - Q), startMin = (start - now) / 60000;
+        // 날짜는 '약 30분 뒤'로 반올림하기 전의 시작 시각으로. 23시 50분에 보는 0시 비는 오늘 비가 아니라 내일 새벽 비
+        return startMin <= 180 ? { raining: false, snow: snowAt(first), startMin, tomorrow: new Date(start).toISOString().slice(0, 10) > new Date(now).toISOString().slice(0, 10) } : null;
       }
       /** 분 → '곧' · '약 30분 뒤' · '약 1시간 30분 뒤' (30분 단위: 시간별 예보를 나눈 값이라 더 잘게는 의미 없음) */
       function aboutMin(min) {
@@ -3024,6 +3037,7 @@
       function nowcastText(nc) {
         const w = nc.snow ? '눈' : '비';
         if (nc.raining) return nc.stopMin == null ? null : `${w} 내리는 중 · ${aboutMin(nc.stopMin)} 그침`;
+        if (nc.tomorrow) return `내일 새벽 ${w} · ${nc.startMin < 20 ? '곧 시작' : aboutMin(nc.startMin)}`;
         return `${aboutMin(nc.startMin)} ${w} 시작`;
       }
 
@@ -3038,7 +3052,9 @@
         const fromH = off === 0 ? Math.floor(nowMinutes() / 60) : 0;
         const ranges = wetRanges(ext.hours, fromH);
         const nc = off === 0 ? nowcast() : null, ncTxt = nc ? nowcastText(nc) : null;
-        if (ncTxt) {
+        if (ncTxt && nc.tomorrow) {
+          tips.push({ p: 95, t: `${ncTxt} · 나갈 땐 우산` });      // 자정 뒤에 오는 비: 오늘 강수량·오늘 시간대를 붙이지 않음
+        } else if (ncTxt) {
           // 3시간 안에 시작하거나 그치는 비·눈: 타이밍을 맨 앞에
           const r0 = ranges[0];
           const until = !nc.raining && r0 && r0.end < 23 ? ` · ${r0.end + 1}시까지` : '';
@@ -3144,6 +3160,7 @@
           return `${pop}%${mm >= 0.1 ? ` ${fmtMm(mm)}mm` : ''}${hs.some(h => isSnowCode(h.code) && (h.pop >= 30 || h.precip > 0)) ? ' 눈' : ''}`; };
         const snowy = hs => hs.some(h => wetH(h) && isSnowCode(h.code));
         const rangeTxt = hs => { const w = hs.filter(wetH); return w.length ? `${w[0].hour}~${w[w.length - 1].hour + 1}시` : ''; };
+        // when: 우산이 필요한 때 — now 지금 · today 오늘 남은 시간 · dawn 자정 넘어 내일 새벽 · tomorrow 내일 낮 · day 다른 날 · '' 필요 없음. 말풍선·칩이 글자가 아니라 이 값으로 갈림. name = 누르면 나오는 이름
         let commute;
         if (idx === v.todayIdx) {
           const nowH = Math.floor(nowMinutes() / 60);
@@ -3151,18 +3168,19 @@
           const cur = liveNow();
           const nowHr = rest.find(h => h.hour === nowH);
           const nc = nowcast();                       // 15분 단위 예보: 곧 시작하는 비도 놓치지 않게
-          const raining = (cur && cur.precip >= 0.1) || (nowHr && nowHr.precip >= 0.2) || !!(nc && nc.raining);
+          const raining = (cur && cur.precip >= 0.1) || (nc ? nc.raining : !!(nowHr && nowHr.precip >= 0.2));      // 15분 예보가 '곧 시작'이라면 그 말을 따름 (한 시간 합계만 보고 '지금 비'라 하면 브리핑과 어긋남)
           const tm = v.ext[idx + 1] ? v.ext[idx + 1].hours.filter(h => h.hour >= am0 && h.hour <= pm1) : [];
           const snowNow = nc ? nc.snow : isSnowCode(cur ? cur.code : (nowHr || {}).code);
-          if (raining) commute = { k: '우산', label: '지금 필요', level: 'bad', snow: snowNow, why: `지금 ${snowNow ? '눈' : '비'} 오는 중${nc && nc.stopMin != null ? ` · ${aboutMin(nc.stopMin)} 그침` : ''} · 오늘 남은 시간 ${tag(rest)}` };
-          else if (nc && !rest.some(wetH)) commute = { k: '오늘', label: '챙기기', level: 'bad', snow: nc.snow, why: nowcastText(nc) };
-          else if (rest.some(wetH)) commute = { k: '오늘', label: '챙기기', level: 'bad', snow: snowy(rest), why: `${nc ? `${nowcastText(nc)} · ` : ''}오늘 ${rangeTxt(rest)} · ${tag(rest.filter(wetH))}` };
-          else if (tm.some(wetH)) commute = { k: '내일', label: '챙기기', level: 'mid', snow: snowy(tm), why: `오늘은 비 없음 · 내일 ${rangeTxt(tm)} · ${tag(tm.filter(wetH))}` };
-          else commute = { k: '우산', label: '필요 없음', level: 'good', why: `오늘 남은 시간 ${tag(rest)} · 내일 ${am0}~${pm1 + 1}시 ${tag(tm)}` };
+          if (raining) commute = { when: 'now', k: '우산', name: '우산', label: '지금 필요', level: 'bad', snow: snowNow, why: `지금 ${snowNow ? '눈' : '비'} 오는 중${nc && nc.stopMin != null ? ` · ${aboutMin(nc.stopMin)} 그침` : ''} · 오늘 남은 시간 ${tag(rest)}` };
+          else if (nc && nc.tomorrow && !rest.some(h => h.hour > nowH && wetH(h))) commute = { when: 'dawn', k: '새벽', name: '내일 새벽 우산', label: '챙기기', level: 'bad', snow: nc.snow, why: `${nowcastText(nc)} · 나갈 땐 우산` };
+          else if (nc && !rest.some(wetH)) commute = { when: 'today', k: '오늘', name: '오늘 우산', label: '챙기기', level: 'bad', snow: nc.snow, why: nowcastText(nc) };
+          else if (rest.some(wetH)) commute = { when: 'today', k: '오늘', name: '오늘 우산', label: '챙기기', level: 'bad', snow: snowy(rest), why: `${nc ? `${nowcastText(nc)} · ` : ''}오늘 ${rangeTxt(rest)} · ${tag(rest.filter(wetH))}` };
+          else if (tm.some(wetH)) commute = { when: 'tomorrow', k: '내일', name: '내일 우산', label: '챙기기', level: 'mid', snow: snowy(tm), why: `오늘은 비 없음 · 내일 ${rangeTxt(tm)} · ${tag(tm.filter(wetH))}` };
+          else commute = { when: '', k: '우산', name: '우산', label: '필요 없음', level: 'good', why: `오늘 남은 시간 ${tag(rest)} · 내일 ${am0}~${pm1 + 1}시 ${tag(tm)}` };
         } else {
           const out = hrs.filter(h => h.hour >= am0 && h.hour <= pm1);
-          if (out.some(wetH)) commute = { k: '우산', label: '챙기기', level: 'bad', snow: snowy(out), why: `그날 ${rangeTxt(out)} · ${tag(out.filter(wetH))}` };
-          else commute = { k: '우산', label: '필요 없음', level: 'good', why: `그날 ${am0}~${pm1 + 1}시 ${tag(out)}` };
+          if (out.some(wetH)) commute = { when: 'day', k: '우산', name: '우산', label: '챙기기', level: 'bad', snow: snowy(out), why: `그날 ${rangeTxt(out)} · ${tag(out.filter(wetH))}` };
+          else commute = { when: '', k: '우산', name: '우산', label: '필요 없음', level: 'good', why: `그날 ${am0}~${pm1 + 1}시 ${tag(out)}` };
         }
 
         // 세차: 그 날 시작(오늘이면 지금)부터 48시간 안의 비·눈
@@ -3232,6 +3250,25 @@
         const local = cityClock(p.utcOffsetSec).getTime();
         const t = Date.parse(`${c.time}:00Z`);
         return Number.isFinite(t) && Math.abs(local - t) <= 90 * 60000 ? c : null;
+      }
+
+      /** 요약 화면과 캐릭터가 쓰는 '지금' 한 줄: 실황 → 오늘 그 정시 예보 → 없음(null). 풍속·풍향·날씨코드를 섞지 않고 이 한 줄에서만 읽음 */
+      function currentRec() {
+        const v = state.view;
+        if (!v) return null;
+        const h = Math.floor(nowMinutes() / 60);
+        return liveNow() || v.ext[v.todayIdx].hours.find(r => r.hour === h) || null;
+      }
+      let kpiFx = null;      // 추이 화면에서 보고 있는 날·시각의 { code, wind } (그 화면의 입자에만 씀)
+      /** 지금 날씨를 요약 화면(메시 캐릭터 바람·입자)에 넣음. 추이에서 다른 날·시각을 골라도 달라지지 않고, 추이 화면에 있는 동안의 입자만 고른 날씨를 따름 */
+      function syncCurrentWeather() {
+        const v = state.view;
+        if (!v) return;
+        const c = currentRec(), d = MOOD_DEMO.wind;
+        const wind = d && d.ms != null ? d.ms : c && c.windOk !== false ? c.wind : null;
+        MeshArt.wind(wind, d && d.deg != null ? d.deg : c ? c.wdir : null);
+        const fx = Pager.cur === 1 && kpiFx ? kpiFx : { code: c ? c.code : v.days[v.todayIdx].code, wind };
+        particleEngine.configure(fx.code, fx.wind);
       }
 
       const DIRS16 = ['북', '북북동', '북동', '동북동', '동', '동남동', '남동', '남남동', '남', '남남서', '남서', '서남서', '서', '서북서', '북서', '북북서'];
@@ -3322,8 +3359,9 @@
       }
 
       // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,closed][,smile] · ?season=spring|autumn (벚꽃·낙엽)
+      //   ?wind=<m/s>[,<풍향°>] 는 적은 칸만 지금 바람 대신 씀 (비었거나 숫자가 아니면 안 적은 것, 0 은 0. ?wind=,90 은 풍속은 지금 값·풍향만 90°)
       //   구간 long|puffer|coat|jacket|sleeve|tee 는 그 구간에서 뽑은 코디, coat-1 처럼 ID 를 적으면 그 코디로 고정. closed = 눈 감은 채, smile = 웃는 채 멈춤
-      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; const wd = (q.get('wind') || '').split(',').map(Number).filter(Number.isFinite); return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '', wind: wd.length ? wd : null }; })();
+      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; const [ms, deg] = (q.get('wind') || '').split(',').map(x => (x.trim() && Number.isFinite(Number(x)) ? Number(x) : null)); return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '', wind: ms >= 0 && ms != null ? { ms, deg: deg ?? null } : deg != null ? { ms: null, deg } : null }; })();
       /** 늘 같은 모양이 나오는 난수 (풍경이 다시 그릴 때마다 달라지지 않게) */
       function seeded(seed) {
         return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -3568,7 +3606,7 @@
         }
         function sync() {
           const want = !!window.DeviceOrientationEvent && !document.hidden && state.settings.motionMode === 'rich' && !prefersReducedMotion &&
-            typeof Pager !== 'undefined' && Pager.cur === 0;
+            typeof Pager !== 'undefined' && Pager.cur === 0 && !covered();
           if (want === on) return;
           on = want;
           if (on) window.addEventListener('deviceorientation', onOri, { passive: true });
@@ -4219,11 +4257,11 @@ void main() {
       }
       function showBuddy(id, umb, mask) {
         buddyMask = mask;
-        if (id === buddyId && els.buddyFig.firstElementChild) return dressBuddy();
+        if (id === buddyId && els.buddyFig.firstElementChild) { const a = buddyArt(); if (a && a.dataset.look === id) nameCap(); return dressBuddy(); }
         buddyId = id;
         const L = CHARS.looks[id], fig = els.buddyFig, req = ++buddyReq;      // req: 뒤늦게 온 예전 요청을 가려냄
         const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = ''; smileNext = false; layoutBuddy(); syncFace(); };
-        if (buddyImgFail.has(id)) return fallback();
+        if (buddyImgFail.has(id)) { capNext = ''; return fallback(); }
         const img = Show.take(id) || charImg('buddy-img', L.img);      // 다음 차례로 미리 풀어 둔 그림이 있으면 그것
         img.width = L.w; img.height = L.h;
         // 먼지 날 갈아입기: 맨얼굴이 비쳤다가 마스크가 뜨지 않게 같이 풀어서 쓴 채로 올림. 마스크만 늦으면 MASK_WAIT_MS 까지만 기다리고, 그 뒤엔 오는 대로(dressBuddy)
@@ -4243,14 +4281,20 @@ void main() {
             old.classList.add('out'); setTimeout(() => old.remove(), 440);
             fig.appendChild(art);
           } else fig.replaceChildren(art);
-          fig.dataset.kind = 'img'; layoutBuddy(); dressBuddy();
+          fig.dataset.kind = 'img'; nameCap(); layoutBuddy(); dressBuddy();
           if (hopNext) { const soft = hopNext === 'soft'; hopNext = ''; if (!fig.classList.contains('hop')) hopBuddy(soft); }      // 탭하며 이미 뛰는 중이면 그 폴짝에 올라탐
-        }, () => { clearTimeout(slow); buddyImgFail.add(id); if (req === buddyReq && buddyId === id) fallback(); });
+        }, () => {
+          clearTimeout(slow); buddyImgFail.add(id);
+          if (req !== buddyReq || buddyId !== id) return;
+          capNext = ''; hideCap(); fallback(); renderMood(true);      // 못 받은 옷의 이름을 말하지 않게 한마디도 다시
+        });
       }
+      /** 시트나 시작 인트로가 화면을 덮고 있는지. 이때는 말풍선 차례·깜빡임·입김·기울기·메시가 모두 쉼 */
+      const covered = () => !!openSheetEl() || els.appShell.classList.contains('intro-on');
       /** 얼굴이 움직여도 되는 때: 요약 화면의 캐릭터가 보이고, 움직임을 끄거나 줄이지 않았을 때 */
-      const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy();
+      const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy() && !covered();
       /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
-      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); };
+      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); Say.sync(); };
       /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
       const SMILE_MS = 820;
       const Smile = (() => {
@@ -4330,14 +4374,12 @@ void main() {
        *  <img>·패치는 늘 그대로 두어 컨텍스트를 잃거나 WebGL2 가 없으면 바로 예전 그림으로. 움직임 끄기·줄이기 설정(prefers-reduced-motion)이면 캔버스를 만들지 않음.
        *  대기 30fps, 탭·폴짝 뒤 1초와 강풍(10m/s 이상)은 60fps(못 지키는 폰은 30fps), 요약 화면이 안 보이거나 시트가 열리면 rAF 를 완전히 멈춤 */
       const MeshArt = (() => {
-        const SHEETS = ['cityBackdrop', 'settingsBackdrop', 'skyBackdrop', 'closetBackdrop'];
         let eng = null, cv = null, dead = false, art = null, raf = null, last = 0, boostUntil = 0, slow = false, slowN = 0, lost = false;
         let wind = 0, wdir = null, geo = null;
         const meter = { n: 0, t0: 0, fps: 0, frames: 0, cpu: 0 };
         const can = () => !dead && state.settings.motionMode !== 'off' && !prefersReducedMotion && typeof WebGL2RenderingContext !== 'undefined';
-        const sheetOpen = () => SHEETS.some(id => { const b = $(id); return b && b.classList.contains('open'); });
         const on = () => !!eng && eng.ok && !!art && art.isConnected && art.classList.contains('gl-on');
-        const awake = () => on() && faceAwake() && !sheetOpen();
+        const awake = () => on() && faceAwake();
         function face() {
           const a = art;
           return a ? { shut: a.classList.contains('can-blink') && a.classList.contains('shut'), smile: a.classList.contains('can-smile') && a.classList.contains('smile'), mask: a.classList.contains('can-mask') && a.classList.contains('masked') } : {};
@@ -4440,7 +4482,7 @@ void main() {
         }
         return {
           sync, layout: () => { layout(); paint(); },
-          /** 실제 바람(m/s, 풍향 °) */
+          /** 실제 바람(m/s, 풍향 °). 자료가 없으면(null) 바람 없음 */
           wind(ms, deg) { wind = Number.isFinite(ms) ? ms : 0; wdir = deg; if (eng) params(); },
           tap() { if (on() && state.settings.motionMode === 'rich') { eng.tap(); boostUntil = performance.now() + 1000; } },
           hop() { if (on() && state.settings.motionMode === 'rich') { eng.hop(); boostUntil = performance.now() + 1000; } },
@@ -4457,7 +4499,7 @@ void main() {
       })();
       particleEngine.windSource(() => MeshArt.fx());
       window.__wxMesh = { mesh: MeshArt, particles: particleEngine };      // 테스트·캡처가 읽음(프레임 시간·돌풍·줄기 수)
-      let capTimer = null, capMid = 0;
+      let capTimer = null, capMid = 0, capNext = '';      // capNext: 새 옷이 실제로 올라온 순간에 띄울 이름
       /** 발치 안내는 캐릭터 가운데에, 이름이 길면 화면 안으로 */
       function placeCap() {
         const half = els.buddyCap.offsetWidth / 2 + 12;
@@ -4475,8 +4517,11 @@ void main() {
       function showCap(text) {
         els.buddyCap.textContent = text;
         placeCap(); els.buddyCap.classList.add('on');
-        clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 2000);
+        clearTimeout(capTimer); capTimer = setTimeout(hideCap, 2000);
       }
+      function hideCap() { clearTimeout(capTimer); els.buddyCap.classList.remove('on'); }
+      /** 새 옷이 화면에 올라왔을 때 (올라오기 전에 이름부터 말하지 않게) */
+      function nameCap() { if (capNext) { const t = capNext; capNext = ''; showCap(t); } }
       /** 오늘의 쇼케이스: 앱을 열거나 도시·구간이 바뀌면 후보를 SHOW_N 벌까지 5.5초마다 저절로 갈아입고 멈춤. 도는 중에 탭하면 그 옷에서 멈추고(눈웃음만), 멈춘 뒤의 탭은 다음 옷으로.
        *  화면이 안 보이거나 시트·인트로가 덮으면 쉬었다가 돌아온 뒤 적어도 2초는 보고 넘김. 누르는 중·웃는 중·폴짝 중·화면을 미는 중이면 끝날 때까지 미룸. 다음 그림은 2초 전에 받아 풀어 두고, 못 받은 옷은 건너뜀(입던 옷 그대로).
        *  비·눈·미세먼지·연말 같은 날은 그 날 컷이 맨 앞, 이어서 같은 구간 일상 코디. 비·눈 날은 마지막에 한 번 더, 처음 본 우산 컷으로 돌아와 멈춤(빗속에 우산 없이 서 있지 않게). 도중에 탭하거나 옷장에서 고르면 그 옷 그대로.
@@ -4486,7 +4531,7 @@ void main() {
         const pinned = MOOD_DEMO.buddy.length > 0 || MOOD_DEMO.closed || MOOD_DEMO.smile;
         let at = '', left = 0, wait = EVERY, timer = null, due = 0, k = 1, nxt = null, home = '', changing = false;      // left 남은 자동 전환(우산 컷으로 돌아가는 것까지) · home 비·눈 날 마지막에 돌아갈 우산 컷 · wait 다음 전환까지 · k 몇 번째 다음 옷을 준비하는지(못 받으면 +1) · nxt 미리 푼 그림
         const many = () => !pinned && Closet.pool.length > 1;
-        const open = () => Pager.cur === 0 && isBuddy() && !document.hidden && !openSheetEl() && !els.appShell.classList.contains('intro-on');
+        const open = () => Pager.cur === 0 && isBuddy() && !document.hidden && !covered();
         const worn = () => { const a = buddyArt(); return !!a && a.dataset.look === Closet.cur; };      // 갈아입는 중(그림을 푸는 중)이 아님
         const busy = () => Pager.dragging() || Smile.on || els.buddyFig.matches('.press, .hop');
         const clear = () => { clearTimeout(timer); timer = null; };
@@ -4522,7 +4567,7 @@ void main() {
           if (hop === 'soft') left--;
           clear(); k = 1; wait = EVERY; buddyImgFail.delete(id);
           hopNext = prefersReducedMotion ? '' : hop; smileNext = hop === 'full';
-          showCap(CHARS.looks[id].name);
+          capNext = CHARS.looks[id].name;
           renderMood(true);
         }
         /** 탭: 준비된 다음 옷으로 바로, 아직이면 받는 대로. 받는 사이 옷·도시가 바뀌거나 화면을 떠나면 없던 일로 */
@@ -4536,7 +4581,7 @@ void main() {
               if (a.ok === null) { await a.done; if (was !== `${at}|${Closet.cur}` || !open()) { k = 1; return; } }
               if (a.ok) return turn('full');
             }
-            giveUp();
+            giveUp(); showCap('다음 옷을 아직 못 받았어요');      // 입고 있던 옷 그대로
           } finally { changing = false; }
         }
         return {
@@ -4555,11 +4600,14 @@ void main() {
             if (!left && !changing && many() && open() && worn() && !(navigator.connection && navigator.connection.saveData)) prep();      // 멈춘 뒤: 탭하면 바로 갈아입게 다음 옷을 풀어 둠
           },
           stop() { left = 0; clear(); },
+          /** 폴짝·눈웃음과 함께 → 'stop' 도는 중이라 그 옷에서 멈춤 · 'next' 다음 옷으로 · 'face' 표정만(미리보기·한 벌뿐) */
           tap() {
             hopBuddy(); greetFace();
-            if (left > 0 && faceAwake()) { left = 0; this.sync(); return; }
+            if (left > 0 && faceAwake()) { left = 0; this.sync(); return 'stop'; }
             left = 0;
-            if (many()) change();
+            if (!many()) return 'face';
+            change();
+            return 'next';
           },
           /** 미리 푼 본 그림을 넘겨줌 (한 번만) */
           take(id) { const a = nxt; if (!a || a.id !== id || !a.ok) return null; nxt = null; return a.imgs[0]; },
@@ -4568,7 +4616,7 @@ void main() {
       })();
       /** 옷장에서 고른 옷으로 갈아입고 발치에 2초 안내 */
       function wearLook(id) {
-        Show.stop();      // 직접 고르면 쇼케이스는 그만
+        Show.stop(); capNext = '';      // 직접 고르면 쇼케이스는 그만
         showCap(Closet.wear(id));
         const same = id === buddyId && buddyArt();      // 이미 입고 있는 옷이면 그 자리에서 폴짝만
         hopNext = same || prefersReducedMotion ? '' : 'full'; smileNext = false;
@@ -4676,11 +4724,24 @@ void main() {
         });
       }
       let buddyLines = [], buddyIdx = 0, buddyKey = '';
+      const CLOSET_HINT = '꾹 누르면 옷장을 열 수 있어요';
+      /** 말풍선을 7초마다 저절로 다음 마디로 (요약 화면이 보이고 캐릭터 모습일 때만). 시트·인트로·다른 화면에 가려지면 하던 말과 남은 시간을 그대로 두고 쉬었다가, 돌아온 뒤 적어도 2초는 읽게 하고 넘김 */
+      const Say = (() => {
+        const EVERY = 7000, REST = 2000;
+        let timer = null, due = 0, left = EVERY;
+        const awake = () => buddyLines.length > 1 && state.settings.motionMode !== 'off' && !document.hidden && isBuddy() && Pager.cur === 0 && !covered();
+        const stop = () => { clearTimeout(timer); timer = null; };
+        function sync() {
+          if (awake()) { if (!timer) { due = performance.now() + left; timer = setTimeout(() => setBuddyLine(buddyIdx + 1, true), left); } }
+          else if (timer) { left = Math.max(REST, due - performance.now()); stop(); }
+        }
+        return { sync, /** 새 마디가 떴으니 처음부터 */ again() { stop(); left = EVERY; sync(); } };
+      })();
       function setBuddyLine(i, animate) {
         if (!buddyLines.length) return;
         buddyIdx = ((i % buddyLines.length) + buddyLines.length) % buddyLines.length;
         els.buddySay.textContent = buddyLines[buddyIdx];
-        placeSay();      // 한마디 길이가 바뀌면 높이도 바뀜
+        placeSay(); Say.again();      // 한마디 길이가 바뀌면 높이도 바뀜
         if (animate && state.settings.motionMode !== 'off') { els.buddySay.classList.remove('swap'); void els.buddySay.offsetWidth; els.buddySay.classList.add('swap'); }
       }
       /** 오늘 입은 코디 이름을 살린 한 줄 (이름 끝 받침에 따라 달라지는 조사는 쓰지 않음) */
@@ -4704,7 +4765,7 @@ void main() {
         const asked = exact ? CHARS.looks[exact].bucket : demo[0] || '';      // 코디 ID 앞글자는 구간이 아님 (long-5 는 coat)
         const bucket = CHARS.buckets.some(([b]) => b === asked) ? asked : bucketOf(li.outfit.feel);
         const wx = demo.length ? [...(demo.includes('umb') ? ['rain', 'snow'] : []), ...(demo.includes('mask') ? ['dust'] : [])] : li.wx;
-        const umbToday = demo.length ? demo.includes('umb') : li.commute.level === 'bad', aqiBad = wx.includes('dust');
+        const umbWhen = li.commute.when, umbToday = demo.length ? demo.includes('umb') : ['now', 'today', 'dawn'].includes(umbWhen), aqiBad = wx.includes('dust');
         const look = Closet.open({ exact, bucket, wx, iso: state.view.days[li.outfit.day].date, next: li.outfit.next });
         Show.plan();
         // 내일 후보도 미리 받음 (저녁 6시 뒤에는 오늘 목록이 이미 내일 기준)
@@ -4715,30 +4776,26 @@ void main() {
         const wear = `${li.outfit.label} 입어요`;
         const when = amOk ? `${amNext ? '내일 ' : ''}출근길 ${Math.round(am.temp)}°, ` : '';
         let say;
-        if (li.commute.label === '지금 필요') say = `지금 밖에 ${li.commute.snow ? '눈' : '비'} 와요. 우산 꼭 챙겨요!`;
+        if (umbWhen === 'now') say = `지금 밖에 ${li.commute.snow ? '눈' : '비'} 와요. 우산 꼭 챙겨요!`;
+        else if (umbWhen === 'dawn' && !demo.length) say = `내일 새벽 ${li.commute.snow ? '눈' : '비'} 와요. 나갈 땐 우산, ${wear}!`;
         else if (umbToday) say = amNext ? `${when}${wear}. 오늘은 우산도!` : `오늘 우산 챙기고, ${wear}!`;
-        else if (li.commute.level === 'mid') say = `${when}${wear}. 내일은 우산도!`;
+        else if (umbWhen === 'tomorrow') say = `${when}${wear}. 내일은 우산도!`;
         else say = `${when}${wear}!`;
         if (aqiBad) say = `${say.length < 26 ? say : say.replace(when, '')} 마스크도요.`;      // 그림이 늘 마스크를 쓰므로 말도 꼭. 길면(우산까지 겹친 날) 출근길 기온을 뺌(바로 아래 카드에 있음)
         // 말풍선은 몇 마디를 돌아가며: 핵심 한마디 → 오늘 입은 옷 → 일교차 → 브리핑 → 인사
         const h = nowMin / 60;
         const hi = h < 5 ? '아직 새벽이에요. 조금 더 자요' : h < 11 ? '좋은 아침이에요!' : h < 17 ? '오늘도 힘내요!' : h < 22 ? '오늘 하루 수고했어요!' : '푹 자요, 내일 봐요!';
-        const day = state.view.days[li.outfit.day], name = nameLine(look, day.date, li.outfit.next), range = rangeLine(day, bucket);
+        const day = state.view.days[li.outfit.day], name = buddyImgFail.has(look) ? '' : nameLine(look, day.date, li.outfit.next), range = rangeLine(day, bucket);
         const lines = [say, name, range, ...tips.filter(x => x && x.length <= 30 && !x.startsWith('일교차')).map(x => `${x}.`.replace(/\.\.$/, '.')), hi].filter(Boolean);
         // 옷만 갈아입었을 땐 하던 말을 그대로. 옷 이름이나 꾹 안내를 말하던 중이면 새 옷 이름으로
         const key = lines.filter(x => x !== name).join('|') + bucket, was = buddyLines[buddyIdx];
-        if (Closet.hint()) lines.splice(1, 0, '꾹 누르면 옷장을 열 수 있어요');
+        if (Closet.hint()) lines.splice(1, 0, CLOSET_HINT);      // 첫 마디(우산·마스크)는 밀어내지 않고 그다음에
         buddyLines = lines;
         if (key !== buddyKey) { buddyKey = key; setBuddyLine(0, false); }
         else if (lines.includes(was)) buddyIdx = lines.indexOf(was);
-        else setBuddyLine(lines.indexOf(name), false);
-        layoutBuddy(); ClosetSheet.sync();
+        else setBuddyLine(Math.max(0, lines.indexOf(name)), false);
+        layoutBuddy(); ClosetSheet.sync(); Say.sync();
       }
-      // 저절로 다음 마디 (요약 화면이 보이고 캐릭터 모습일 때만)
-      setInterval(() => {
-        if (document.hidden || buddyLines.length < 2 || state.settings.motionMode === 'off' || !isBuddy() || typeof Pager === 'undefined' || Pager.cur !== 0) return;
-        setBuddyLine(buddyIdx + 1, true);
-      }, 7000);
 
       let moodKey = '', moodTempNow = NaN, moodRollRaf = 0;
       function renderMood(force = false) {
@@ -4782,21 +4839,60 @@ void main() {
         const li = lifeIndex(t), pts = [];
         const icoOf = (el) => { const s = el.querySelector('svg'); return s ? s.outerHTML : ''; };
         pts.push({ cls: `lv-${li.outfit.level}${li.outfit.feel <= 0 ? ' cold' : ''}`, ico: `<svg class="ico" viewBox="0 0 24 24" style="stroke-width:1.6">${outfitIcon(li.outfit.feel)}</svg>`, txt: `${li.outfit.next ? '내일 ' : ''}${li.outfit.label}`, why: li.outfit.why });
-        if (li.commute.level !== 'good') pts.push({ cls: `pt-umb lv-${li.commute.level}`, ico: icoOf(els.lifeCommute), txt: li.commute.k === '우산' ? `우산 ${li.commute.label}` : `${li.commute.k} 우산 ${li.commute.label}`, why: li.commute.why });
+        if (li.commute.level !== 'good') pts.push({ cls: `pt-umb lv-${li.commute.level}`, ico: icoOf(els.lifeCommute), txt: `${li.commute.when === 'dawn' ? '새벽 우산' : li.commute.name} ${li.commute.label}`, why: li.commute.why });
         if (li.wash.level === 'good') pts.push({ cls: 'pt-wash lv-good', ico: icoOf(els.lifeWash), txt: '세차하기 좋은 날', why: li.wash.why });
         else if (li.wash.level === 'bad' && li.commute.level === 'good') pts.push({ cls: 'pt-wash lv-info', ico: icoOf(els.lifeWash), txt: '세차는 미루기', why: li.wash.why });
         els.moodPoints.innerHTML = pts.map(p => `<button type="button" class="life-item mood-pt ${p.cls}" data-why="${esc(p.why)}">${p.ico}<span class="lv">${esc(p.txt)}</span></button>`).join('');
         const stamp = formatStamp(state.payload.fetchedAt);
-        const old = v.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS;
+        const old = isOld();
         els.moodStamp.textContent = old ? `${stamp} 기준` : `${stamp} 갱신`;
         els.moodStamp.classList.toggle('stale', !!old);
         renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin, isCold(cur.temp, cur.app));
         renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
       }
 
+      const isOld = () => !!(state.view.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS);
+      const todayIso = () => state.view.days[state.view.todayIdx].date;
+      const hourNow = () => Math.floor(nowMinutes() / 60);
+      let shownKpi = '', shownTabs = '', shownChart = '';      // 마지막으로 그린 때의 시계 상태
+      /** 시계만 흘러도 요약 카드가 달라지는 것들: 날짜·시(18시면 내일 출근길로)·밤낮·실황이 아직 쓸 만한지·곧 올 비의 말·자료가 오래됐는지 */
+      const kpiClock = () => { const nc = nowcast(); return [todayIso(), hourNow(), isNightAt(nowMinutes(), sunTimesOf(state.view.days[state.view.todayIdx])), !!liveNow(), nc ? `${nc.raining}${nowcastText(nc)}` : '', isOld(), formatStamp(state.payload.fetchedAt)].join('|'); };
+      const hourClock = () => `${todayIso()}|${hourNow()}`;
+      /** 시각이 흐른 만큼만 다시 그림. 1분 점검·화면 전환·앱으로 돌아올 때 부름 → 날이 바뀌어 새로 받기 시작했으면 true */
+      function syncClock() {
+        if (!state.view) return false;
+        if (todayIso() !== cityTodayStr(state.payload.utcOffsetSec)) {
+          rebuildView(); renderAll(false); loadActiveCity(true, false);
+          return true;
+        }
+        const follow = state.mode === 'hours' && !state.hourPicked && state.selHour !== hourNow();      // 직접 고르지 않았으면 지금 시각을 따라감
+        if (follow) state.selHour = hourNow();
+        if (follow || shownKpi !== kpiClock()) renderKPI(false);
+        if (shownTabs !== hourClock()) renderTabs();
+        if (follow) updateStripSelection();
+        if (follow || shownChart !== hourClock()) renderCharts(false); else moveNow();
+        return false;
+      }
+      /** 같은 시각 안에서는 '지금' 선·점만 옮김 */
+      function moveNow() {
+        const W = els.tempSvg.viewBox.baseVal.width;
+        if (!W || chartRaf) return;
+        if (state.mode === 'hours') {
+          const ln = els.tempSvg.querySelector('#nowLine'), tx = els.tempSvg.querySelector('#nowLineTxt'), x = nowLineX(W);
+          if (!ln) return;
+          const by = x - Number(ln.getAttribute('x1'));
+          ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
+          if (tx && tx.getAttribute('text-anchor') === 'middle') { const half = Ink.width('지금', 9.5, 600) / 2 + EDGE; tx.setAttribute('x', clamp(Number(tx.getAttribute('x')) + by, half, W - half).toFixed(1)); }
+        } else if (state.settings.weekChart === 'flow') {
+          const p = computeFlowGeom().nowPt;
+          if (p) els.tempSvg.querySelectorAll('.now-halo, .now-dot').forEach(c => { c.setAttribute('cx', p.x.toFixed(1)); c.setAttribute('cy', p.y.toFixed(1)); });
+        }
+      }
+
       function renderKPI(shouldRoll = true) {
         const v = state.view;
         if (!v) return;
+        shownKpi = kpiClock();
         const idx = kpiIdx();
         const day = v.days[idx];
         const ext = v.ext[idx];
@@ -4816,11 +4912,10 @@ void main() {
         else els.kpiIconBox.innerHTML = createWeatherSVG(cur ? cur.code : day.code, 42, !!cur && isNightAt(nowMin, st));
         els.kpiBadge.textContent = badgeLabel(off);
         els.kpiBadge.className = off === 0 ? 'rel-pill today' : 'rel-pill';
-        els.kpiDate.textContent = parts.fullKorean;
 
         let heroVal, heroCap;
         if (hr) {
-          heroVal = hr.temp; heroCap = `${pad2(hr.hour)}시`;
+          heroVal = hr.temp; heroCap = `${pad2(hr.hour)}시 예보`;
           els.kpiCond.textContent = `${getWeatherInfo(hr.code).label} · 체감 ${Math.round(hr.app)}°`;
         } else if (cur) {
           heroVal = cur.temp; heroCap = '지금';
@@ -4833,9 +4928,12 @@ void main() {
 
         // 갱신 시각
         const stamp = formatStamp(state.payload.fetchedAt);
-        const old = v.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS;
+        const old = isOld();
         els.cacheMiniTxt.textContent = old ? `${stamp} 기준` : `${stamp} 갱신`;
         els.cacheMiniTxt.classList.toggle('stale', old);
+        els.kpiStamp.hidden = !old || state.settings.showBriefing;      // 브리핑 줄을 꺼도 오래된 자료라는 표시는 날짜 옆에 남김
+        els.kpiStamp.textContent = els.kpiStamp.hidden ? '' : `${stamp} 기준`;
+        els.kpiDate.textContent = els.kpiStamp.hidden ? parts.fullKorean : `${parts.m}/${parts.d}`;      // 둘이 한 줄에 들어가게 날짜를 짧게 (360px 에서 요일까지는 안 들어감)
         els.cacheStatusNote.textContent = `마지막 갱신: ${stamp}${state.loadError ? ' (연결 실패)' : ''}`;
 
         // 18시가 지나면 이미 지난 오늘 아침 대신 내일 아침 8시
@@ -4951,11 +5049,12 @@ void main() {
           els.lifeOutfit.classList.toggle('cold', li.outfit.feel <= 0);
           els.outfitIco.innerHTML = outfitIcon(li.outfit.feel);
           els.lifeCommute.querySelector('.k').textContent = li.commute.k;
-          els.lifeCommute.dataset.name = li.commute.k === '우산' ? '우산' : `${li.commute.k} 우산`;
+          els.lifeCommute.dataset.name = li.commute.name;
         }
 
-        particleEngine.configure((cur || src).code, src.wind);
-        MeshArt.wind(MOOD_DEMO.wind ? MOOD_DEMO.wind[0] : Number(src.wind) || 0, MOOD_DEMO.wind && MOOD_DEMO.wind.length > 1 ? MOOD_DEMO.wind[1] : src.wdir);      // 메시 캐릭터는 지금 바람으로
+        const fx = cur || src;
+        kpiFx = { code: fx.code, wind: fx.windOk === false ? null : fx.wind };
+        syncCurrentWeather();
         renderMood();
       }
 
@@ -4964,6 +5063,7 @@ void main() {
       // =========================================================================
       function renderTabs() {
         const v = state.view;
+        shownTabs = v ? hourClock() : '';
         els.chartTabs.querySelectorAll('[data-mode]').forEach(b => {
           b.classList.toggle('active', b.dataset.mode === state.mode);
           b.setAttribute('aria-selected', b.dataset.mode === state.mode);
@@ -5034,30 +5134,37 @@ void main() {
           }).join('');
         } else {
           const idx = hIdx();
-          const ext = v.ext[idx];
-          const st = sunTimesOf(v.days[idx]);
-          const off = idx - v.todayIdx;
-          const nowCol = off === 0 ? Math.min(7, Math.round(nowMinutes() / 180)) : -1;
           els.xAxisStrip.style.gridTemplateColumns = 'repeat(8, minmax(0, 1fr))';
-          els.xAxisStrip.innerHTML = HOUR_COLS.map((h, i) => {
-            const r = hourRec(ext, h);
-            const cls = ['day-col', i === nowCol ? 'is-today' : '', i === stripHourCol() ? 'is-selected' : ''].filter(Boolean).join(' ');
-            return `
-              <div class="${cls}" data-hour="${h}" role="tab">
-                <span class="day-rel">${i === nowCol ? '지금' : `${h}시`}</span>
-                <div class="day-mini-icon">${r ? createWeatherSVG(r.code, 20, isNightAt(h * 60 + 30, st)) : ''}</div>
-                <div class="day-bottom-meta"><span class="day-temp">${r ? `${Math.round(r.temp)}°` : ''}</span></div>
-              </div>`;
+          els.xAxisStrip.innerHTML = HOUR_COLS.map((_, i) => {
+            const h = stripHour(i), on = i === stripHourCol();
+            return `<div class="day-col${on ? ' is-selected' : ''}" data-hour="${h}" role="tab" aria-selected="${on}">${stripHourHtml(v.ext[idx], h, sunTimesOf(v.days[idx]))}</div>`;
           }).join('');
         }
       }
 
-      const stripHourCol = () => clamp(Math.round(state.selHour / 3), 0, 7);
+      /** 하루 화면에서 고른 시각의 실제 자료 (그 시각이 비었으면 가장 가까운 시) */
+      const selRec = () => hourRec(state.view.ext[hIdx()], state.selHour);
+      const selHourNow = () => { const r = selRec(); return r ? r.hour : state.selHour; };
+      const stripHourCol = () => clamp(Math.round(selHourNow() / 3), 0, 7);
+      /** 띠의 i 번째 칸이 나타내는 시각: 0·3·…·21시, 고른 칸만 실제로 고른 시각(예: 마지막 칸이 23시) */
+      const stripHour = (i) => (i === stripHourCol() ? selHourNow() : HOUR_COLS[i]);
+      /** 한 칸의 시각·아이콘·기온은 같은 시각의 자료 한 줄에서. '지금'은 차트의 세로선 하나로만 알림 */
+      function stripHourHtml(ext, h, st) {
+        const r = ext.hours.find(x => x.hour === h);
+        return `
+                <span class="day-rel">${h}시</span>
+                <div class="day-mini-icon">${r ? createWeatherSVG(r.code, 20, isNightAt(h * 60 + 30, st)) : ''}</div>
+                <div class="day-bottom-meta"><span class="day-temp">${r ? `${Math.round(r.temp)}°` : '–'}</span></div>`;
+      }
 
       function updateStripSelection() {
-        const cols = els.xAxisStrip.children;
+        const cols = els.xAxisStrip.children, idx = hIdx();
         const sel = state.mode === 'week' ? state.selectedIndex : stripHourCol();
         for (let i = 0; i < cols.length; i++) {
+          if (state.mode === 'hours' && cols[i].dataset.hour !== String(stripHour(i))) {      // 떠난 칸은 3시간 눈금으로 되돌리고, 새로 고른 칸은 그 시각으로
+            cols[i].dataset.hour = stripHour(i);
+            cols[i].innerHTML = stripHourHtml(state.view.ext[idx], stripHour(i), sunTimesOf(state.view.days[idx]));
+          }
           cols[i].classList.toggle('is-selected', i === sel);
           cols[i].setAttribute('aria-selected', String(i === sel));
         }
@@ -5096,8 +5203,53 @@ void main() {
         if (zeroY < top - 1 || zeroY > bot + 1) return y;
         return dir > 0 ? zeroY + 12.5 : zeroY - 3.5;
       }
-      function label(x, y, text, size, fill, weight = 600, opacity = 1) {
-        return `<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" font-size="${size}" font-weight="${weight}" fill="${fill}" opacity="${opacity}" class="svg-label tnum">${text}</text>`;
+      /** 차트 글자의 실제 폭(px). 같은 글자·크기·굵기는 한 번만 잼. 글꼴이 늦게 오면 다시 재고(refresh), 화면 폭이 바뀌면 비움 */
+      const Ink = (() => {
+        const got = new Map(); let el = null;
+        function measure(text, size, weight) {
+          if (!el) {
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            svg.setAttribute('aria-hidden', 'true'); svg.setAttribute('style', 'position:absolute;left:0;top:0;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none');
+            el = document.createElementNS('http://www.w3.org/2000/svg', 'text'); el.setAttribute('class', 'svg-label tnum');
+            svg.appendChild(el); document.body.appendChild(svg);
+          }
+          el.setAttribute('font-size', size); el.setAttribute('font-weight', weight); el.textContent = text;
+          let w = 0; try { w = el.getComputedTextLength(); } catch { /* ignore */ }
+          return w > 0 ? w : [...text].reduce((a, c) => a + (c > '\u2e80' ? 0.9 : 0.6), 0) * size;      // 못 재면 넉넉한 어림값
+        }
+        return {
+          width(text, size, weight = 600) {
+            const k = `${size}|${weight}|${text}`;
+            if (!got.has(k)) { if (got.size > 800) got.clear(); got.set(k, measure(text, size, weight)); }
+            return got.get(k);
+          },
+          /** 글꼴이 온 뒤: 재 둔 폭이 하나라도 달라졌으면 true */
+          refresh() {
+            let moved = false;
+            got.forEach((w, k) => { const [size, weight, ...t] = k.split('|'), n = measure(t.join('|'), size, weight); if (Math.abs(n - w) > 0.1) moved = true; got.set(k, n); });
+            return moved;
+          },
+          clear() { got.clear(); }
+        };
+      })();
+      const EDGE = 3;      // 차트 글자가 양끝에서 떨어지는 거리
+      /** 글자 하나의 자리: 양끝 EDGE 안쪽으로만. 점·세로선은 그대로 두고 글자만 안으로 붙음 → { x, anchor, box: [x0, y0, x1, y1] } */
+      function inkAt(W, x, y, text, size, weight) {
+        const w = Ink.width(text, size, weight), x0 = clamp(x - w / 2, EDGE, Math.max(EDGE, W - EDGE - w));
+        const anchor = x - w / 2 < EDGE ? 'start' : x + w / 2 > W - EDGE ? 'end' : 'middle';
+        return { x: anchor === 'start' ? EDGE : anchor === 'end' ? W - EDGE : x, anchor, box: [x0, y - size * 0.8, x0 + w, y + size * 0.22] };
+      }
+      const hits = (boxes, b, gap = 1.5) => boxes.some(o => b[0] < o[2] + gap && b[2] > o[0] - gap && b[1] < o[3] + gap && b[3] > o[1] - gap);
+      function label(W, x, y, text, size, fill, weight = 600, opacity = 1, extra = '') {
+        const p = inkAt(W, x, y, text, size, weight);
+        return `<text x="${p.x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="${p.anchor}" font-size="${size}" font-weight="${weight}" fill="${fill}" opacity="${opacity}" class="svg-label tnum"${extra}>${text}</text>`;
+      }
+      /** 먼저 놓은 글자(boxes)와 안 겹치는 첫 자리에 놓음. spots: [[x, y], …]. 다 겹치면 생략(must 면 첫 자리에) */
+      function labelFree(boxes, W, spots, text, size, fill, weight = 600, { opacity = 1, must = false, extra = '' } = {}) {
+        const spot = spots.find(([x, y]) => !hits(boxes, inkAt(W, x, y, text, size, weight).box)) || (must ? spots[0] : null);
+        if (!spot) return '';
+        boxes.push(inkAt(W, ...spot, text, size, weight).box);
+        return label(W, ...spot, text, size, fill, weight, opacity, extra);
       }
       const SEG_CLEAR = 38;      // 아래 차트 왼쪽 위 탭(습도·기압·바람) 아래 끝
       function selColumn(W, H, i, n, top = 0) {
@@ -5105,10 +5257,10 @@ void main() {
         const cw = colWidth(W, n);
         return `<rect x="${(X_PAD + i * cw + 2).toFixed(1)}" y="${top}" width="${(cw - 4).toFixed(1)}" height="${H - top}" rx="10" fill="var(--sel-col)"/>`;
       }
-      function zeroLine(W, zeroY) {
+      function zeroLine(W, zeroY, boxes = []) {
         if (!state.settings.showZeroLine || zeroY == null) return '';
         return `<line x1="${X_PAD}" y1="${zeroY.toFixed(1)}" x2="${W - X_PAD}" y2="${zeroY.toFixed(1)}" stroke="var(--freeze-line)" stroke-width="1" stroke-dasharray="3 4"/>
-          <text x="${W - 3}" y="${(zeroY - 4).toFixed(1)}" text-anchor="end" font-size="9.5" font-weight="600" fill="var(--freeze)" opacity="0.85" class="svg-label tnum">0°</text>`;
+          ${labelFree(boxes, W, [[W, zeroY - 4]], '0°', 9.5, 'var(--freeze)', 600, { opacity: 0.85 })}`;
       }
 
       // ---- 8일 · 기온 ----
@@ -5171,8 +5323,8 @@ void main() {
             ${sel ? `<circle cx="${mx.x.toFixed(1)}" cy="${mx.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/><circle cx="${mn.x.toFixed(1)}" cy="${mn.y.toFixed(1)}" r="9" fill="${minC}" opacity="0.16"/>` : ''}
             <circle cx="${mx.x.toFixed(1)}" cy="${mx.y.toFixed(1)}" r="${r}" fill="${fillMax}" stroke="var(--max)" stroke-width="1.6"/>
             <circle cx="${mn.x.toFixed(1)}" cy="${mn.y.toFixed(1)}" r="${r}" fill="${fillMin}" stroke="${minC}" stroke-width="1.6"/>
-            ${v.dense && !sel && i !== hi ? '' : label(mx.x, mx.y - 9, `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, eMax ? 1 : 0.72)}
-            ${v.dense && !sel && i !== lo ? '' : label(mn.x, mn.y + 18, `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, eMin ? 1 : 0.72)}`;
+            ${v.dense && !sel && i !== hi ? '' : label(W, mx.x, mx.y - 9, `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, eMax ? 1 : 0.72)}
+            ${v.dense && !sel && i !== lo ? '' : label(W, mn.x, mn.y + 18, `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, eMin ? 1 : 0.72)}`;
         }).join('');
 
         const dash = prog < 1 ? `stroke-dasharray="900" stroke-dashoffset="${(900 * (1 - prog)).toFixed(1)}"` : '';
@@ -5283,7 +5435,7 @@ void main() {
             cx: X_PAD + cw * (i + 0.5), op: i < t ? 0.45 : i - t >= 4 ? 0.6 : 0.9, rain: i >= t,
             total: days[i].precip >= 0.1 ? days[i].precip : e.hours.reduce((a, h) => a + (h.precip || 0), 0),   // 아래 칸과 같은 하루 합계
             hours: e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), precip: h.precip, code: h.code, live: i > t || (i === t && h.hour + 1 >= nowH) }))
-          })), { base: H - 3, maxBar: rainH - 12, top: topPad, half: cw / 48, bw: Math.max(1.2, cw / 24 * 0.72) });
+          })), { W, base: H - 3, maxBar: rainH - 12, top: topPad, half: cw / 48, bw: Math.max(1.2, cw / 24 * 0.72) });
         }
         let hi = 0, lo = 0;
         days.forEach((d, i) => { if (d.max > days[hi].max) hi = i; if (d.min < days[lo].min) lo = i; });
@@ -5313,8 +5465,8 @@ void main() {
           return `
             <rect class="band-max" x="${m.x0.toFixed(1)}" y="${(m.maxY - th / 2).toFixed(1)}" width="${wd}" height="${th}" rx="${th / 2}" fill="url(#bandMax)" opacity="${op}"/>
             <rect class="band-min" x="${m.x0.toFixed(1)}" y="${(m.minY - th / 2).toFixed(1)}" width="${wd}" height="${th}" rx="${th / 2}" fill="${gMin}" opacity="${op}"/>
-            ${!showMax ? '' : label(m.cx, clearZero(m.maxY - 5, zeroY, -1), `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, (eMax ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}
-            ${!showMin ? '' : label(m.cx, clearZero(m.minY + 14, zeroY, 1), `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, (eMin ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}`;
+            ${!showMax ? '' : label(W, m.cx, clearZero(m.maxY - 5, zeroY, -1), `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, (eMax ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}
+            ${!showMin ? '' : label(W, m.cx, clearZero(m.minY + 14, zeroY, 1), `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, (eMin ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}`;
         }).join('');
 
         const dash = prog < 1 ? `stroke-dasharray="3000" stroke-dashoffset="${(3000 * (1 - prog)).toFixed(1)}"` : '';
@@ -5382,7 +5534,7 @@ void main() {
       /** 기온 차트 바닥: 시간별 강수 막대 + 합계, 비·눈 오는 시간대에 빗줄기(2mm/h↑)·보슬비·눈송이가 내림
        *  cols: [{ cx, op, total, rain(빗줄기 허용), labelAtPeak, hours: [{ x, precip, code, live(지금 이후) }] }] */
       const BOLT_D = 'M13 1.5 4.5 13.2h6.2L9.6 22.5l8.6-12.3h-6.3z';
-      function rainLayer(cols, { base, maxBar, top, half, bw }) {
+      function rainLayer(cols, { W, base, maxBar, top, half, bw, boxes = [] }) {
         const mode = state.settings.motionMode;
         let bars = '', labels = '', streaks = '', lastLabelR = -1e9, uid = 0;
         const barH = (mm) => Math.max(1.5, Math.min(1, Math.sqrt(mm / 8)) * maxBar);
@@ -5398,13 +5550,13 @@ void main() {
             bars += `<rect class="anim-bar" x="${(h.x - bw / 2).toFixed(1)}" y="${(base - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" rx="${Math.min(2, bw / 2).toFixed(1)}" fill="${snow ? 'var(--text-3)' : 'var(--precip-text)'}" opacity="${c.op}"/>`;
           });
           const lx = c.labelAtPeak ? peakX : c.cx;
-          const txt = `${fmtMm(c.total)}mm`, halfW = txt.length * 2.7 + 2 + (thunderN ? 4 : 0);
-          if (c.total >= 0.1 && wetN && lx - halfW > lastLabelR) {
-            lastLabelR = lx + halfW;
-            const ly = base - barH(peak) - 3;
+          const txt = `${fmtMm(c.total)}mm`, bolt = thunderN ? 4 : 0, halfW = Ink.width(txt, 9, 700) / 2 + 1 + bolt;
+          const mid = clamp(lx, EDGE + halfW, Math.max(EDGE + halfW, W - EDGE - halfW)), ly = base - barH(peak) - 3;      // 번개 표시까지 한 덩어리로 화면 안에
+          if (c.total >= 0.1 && wetN && mid - halfW > lastLabelR && !hits(boxes, [mid - halfW, ly - 8, mid + halfW, ly + 2])) {
+            lastLabelR = mid + halfW;
             // 뇌우 예보가 있는 날: 합계 앞에 작은 번개 표시 (모션 꺼도 보임)
-            if (thunderN) labels += `<path d="${BOLT_D}" transform="translate(${(lx - halfW + 1).toFixed(1)} ${(ly - 8.5).toFixed(1)}) scale(0.4)" fill="var(--thunder)" opacity="${Math.min(1, c.op + 0.1)}"/>`;
-            labels += `<text x="${(lx + (thunderN ? 4 : 0)).toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="middle" font-size="9" font-weight="700" fill="${snowy * 2 > wetN ? 'var(--text-2)' : 'var(--precip-text)'}" opacity="${Math.min(1, c.op + 0.1)}" class="svg-label tnum">${txt}</text>`;
+            if (thunderN) labels += `<path d="${BOLT_D}" transform="translate(${(mid - halfW + 1).toFixed(1)} ${(ly - 8.5).toFixed(1)}) scale(0.4)" fill="var(--thunder)" opacity="${Math.min(1, c.op + 0.1)}"/>`;
+            labels += label(W, mid + bolt, ly, txt, 9, snowy * 2 > wetN ? 'var(--text-2)' : 'var(--precip-text)', 700, Math.min(1, c.op + 0.1));
           }
           if (mode === 'off' || !c.rain) return;
           let run = null;
@@ -5499,7 +5651,7 @@ void main() {
           <rect x="${X_PAD}" y="${bandTop.toFixed(1)}" width="${W - X_PAD * 2}" height="${(bandBot - bandTop).toFixed(1)}" fill="var(--band)"/>
           <line x1="${X_PAD}" y1="${bandTop.toFixed(1)}" x2="${W - X_PAD}" y2="${bandTop.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
           <line x1="${X_PAD}" y1="${bandBot.toFixed(1)}" x2="${W - X_PAD}" y2="${bandBot.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          ${bandBot - bandTop >= 11 ? `<text x="${W - X_PAD - 3}" y="${(bandBot - 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="var(--text-3)" opacity="0.8" class="tnum">쾌적 40~60%</text>` : ''}` : '';
+          ${bandBot - bandTop >= 11 ? label(W - X_PAD, W, bandBot - 3, '쾌적 40~60%', 8.5, 'var(--text-3)', 600, 0.8) : ''}` : '';
 
         const precip = '';
 
@@ -5511,11 +5663,11 @@ void main() {
           const e = !smart || sel || i === hi || i === lo;
           return `
             <circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${sel ? 4.2 : 2.8}" fill="${isPast ? 'var(--halo)' : 'var(--hum)'}" stroke="var(--hum)" stroke-width="1.6"/>
-            ${v.dense && !sel && i !== hi && i !== lo ? '' : label(p.x, p.y - 7, `${d.humAvg}%`, sel ? 12 : e ? 11 : 10, 'var(--hum)', e ? 700 : 500, e ? 1 : 0.7)}
+            ${v.dense && !sel && i !== hi && i !== lo ? '' : label(W, p.x, p.y - 7, `${d.humAvg}%`, sel ? 12 : e ? 11 : 10, 'var(--hum)', e ? 700 : 500, e ? 1 : 0.7)}
             ${(() => {
               if (!indoor || !sel) return '';
               const ly = indoorLabelY(inPts[i].y, p.y, baseY - lane);
-              return ly == null ? '' : label(inPts[i].x, ly, `실내 ${v.ext[i].inHum}%`, 10.5, 'var(--indoor)', 700);
+              return ly == null ? '' : label(W, inPts[i].x, ly, `실내 ${v.ext[i].inHum}%`, 10.5, 'var(--indoor)', 700);
             })()}`;
         }).join('');
         const inMarks = indoor ? inPts.map((p, i) => `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${i === state.selectedIndex ? 3.4 : 2.2}" fill="var(--indoor)"/>`).join('') : '';
@@ -5539,6 +5691,9 @@ void main() {
           <path class="anim-line" d="${buildSmoothPath(pts, t, last)}" fill="none" stroke="var(--hum)" stroke-width="2.3" stroke-linecap="round" ${dash}/>
           ${marks}`;
       }
+
+      /** 하루 차트의 '지금' 세로선 자리. 밤 11시 59분에도 화면 안에 */
+      const nowLineX = (W) => clamp(xOfHour(W, nowMinutes() / 60), 1, W - 1);
 
       // ---- 24시간 · 기온 ----
       function drawHoursTemp() {
@@ -5567,31 +5722,32 @@ void main() {
         const lastX = xs[xs.length - 1], baseY = H - botPad + 8;
         const area = `${line} L ${lastX.toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
 
+        // 글자 자리는 중요한 것부터: 고른 시각 기온 → 체감 → 하루 최고·최저 → 지금 → 출근·퇴근 → 0° → 강수 합계. 뒤에 오는 글자가 겹치면 비켜나거나 생략
+        const boxes = [], sp = tPts[selI], sa = aPts[selI];
+        const tempLabel = (i, sel) => {
+          const p = tPts[i], low = i === lo && i !== hi, up = [p.x, p.y - 10], dn = [p.x, p.y + 18];
+          return labelFree(boxes, W, sel || low ? (low ? [dn, up] : [up, dn]) : [up], `${Math.round(hrs[i].temp)}°`, sel ? 12.5 : 11, i === lo && !sel ? 'var(--min)' : 'var(--max)', sel ? 700 : 600, { must: sel });
+        };
+        const selTxt = tempLabel(selI, true);
+        const appTxt = labelFree(boxes, W, sa.y > sp.y ? [[sa.x, sa.y + 15], [sa.x, sa.y + 30]] : [[sa.x, sa.y - 8], [sa.x, sa.y - 23], [sa.x, sp.y + 15]], `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600);
+        const peaks = [...new Set([hi, lo])].filter(i => i !== selI).map(i => tempLabel(i, false)).join('');
+        const nowX = off === 0 ? nowLineX(W) : null;
+        const nowTxt = nowX == null ? '' : labelFree(boxes, W, [[nowX, 12], [nowX - 18, 12], [nowX + 18, 12]], '지금', 9.5, 'var(--text-3)', 600, { extra: ' id="nowLineTxt"' });
+
         const commute = [[cAm(), '출근', cAm() - 1, cAm() + 1], [cPm(), '퇴근', cPm() - 1, cPm() + 2]].map(([h, txt, a, b]) => {
           const x = xOfHour(W, h), x0 = xOfHour(W, Math.max(0, a)), x1 = xOfHour(W, Math.min(23, b));
           return `<rect x="${x0.toFixed(1)}" y="${topPad - 6}" width="${(x1 - x0).toFixed(1)}" height="${(H - 16 - topPad + 6).toFixed(1)}" rx="6" fill="var(--accent)" opacity="0.05"/>
             <line x1="${x.toFixed(1)}" y1="${topPad - 6}" x2="${x.toFixed(1)}" y2="${H - 16}" stroke="var(--accent)" stroke-width="1" stroke-dasharray="1.5 3" opacity="0.45"/>
-            <text x="${x.toFixed(1)}" y="${H - 5}" text-anchor="middle" font-size="10" font-weight="600" fill="var(--accent)" opacity="0.85" class="svg-label">${txt}</text>`;
+            ${labelFree(boxes, W, [[x, H - 5]], txt, 10, 'var(--accent)', 600, { opacity: 0.85 })}`;
         }).join('');
-        const nowMark = off === 0 ? (() => {
-          const x = xOfHour(W, nowH);
-          return `<line x1="${x.toFixed(1)}" y1="6" x2="${x.toFixed(1)}" y2="${H - 16}" stroke="var(--text-3)" stroke-width="1" opacity="0.5"/>
-            <text x="${clamp(x, 14, W - 14).toFixed(1)}" y="12" text-anchor="middle" font-size="9.5" font-weight="600" fill="var(--text-3)" class="svg-label">지금</text>`;
-        })() : '';
-
-        const pick = new Set([hi, lo, selI]);
-        const labels = [...pick].filter(i => i >= 0).map(i => {
-          const p = tPts[i], sel = i === selI;
-          const below = i === lo && i !== hi;
-          return label(p.x, below ? p.y + 18 : p.y - 10, `${Math.round(hrs[i].temp)}°`, sel ? 12.5 : 11, i === lo && !sel ? 'var(--min)' : 'var(--max)', sel ? 700 : 600);
-        }).join('');
-        const sp = tPts[selI];
+        const nowMark = nowX == null ? '' : `<line id="nowLine" x1="${nowX.toFixed(1)}" y1="6" x2="${nowX.toFixed(1)}" y2="${H - 16}" stroke="var(--text-3)" stroke-width="1" opacity="0.5"/>${nowTxt}`;
+        const zero = zeroLine(W, zeroY, boxes);
         const hStep = xs.length > 1 ? (xs[xs.length - 1] - xs[0]) / (xs.length - 1) : 10;
         const rain = rainH ? rainLayer([{
           cx: W / 2, op: off < 0 ? 0.5 : 0.9, rain: off >= 0, labelAtPeak: true,
           total: hrs.reduce((a, h) => a + (h.precip || 0), 0),
           hours: hrs.map((h, i) => ({ x: xs[i], precip: h.precip, code: h.code, live: off > 0 || (off === 0 && h.hour + 1 >= nowH) }))
-        }], { base: H - 19, maxBar: rainH - 11, top: topPad, half: hStep / 2, bw: Math.max(2, hStep * 0.55) }) : { under: '', over: '' };
+        }], { W, boxes, base: H - 19, maxBar: rainH - 11, top: topPad, half: hStep / 2, bw: Math.max(2, hStep * 0.55) }) : { under: '', over: '' };
 
         els.tempSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.tempSvg.innerHTML = `
@@ -5606,7 +5762,7 @@ void main() {
           ${nightBands((_, h) => xOfHour(W, h - 0.5), [idx], H, W)}
           ${commute}
           ${nowMark}
-          ${zeroLine(W, zeroY)}
+          ${zero}
           ${dustLayer(hrs.map((h, i) => ({ x: xs[i], sev: dustSev(h), live: off > 0 || (off === 0 && h.hour + 1 >= nowH) })), { top: topPad - 18, depth: plotH * 0.55, uid: 'h' })}
           ${rain.under}
           <path d="${area}" fill="url(#hFill)"/>
@@ -5616,8 +5772,9 @@ void main() {
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.5" fill="var(--halo)" stroke="var(--max)" stroke-width="2"/>
           <circle cx="${aPts[selI].x.toFixed(1)}" cy="${aPts[selI].y.toFixed(1)}" r="2.6" fill="var(--apparent)"/>
-          ${labels}
-          ${label(aPts[selI].x, aPts[selI].y + (aPts[selI].y > sp.y ? 15 : -8), `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600)}
+          ${peaks}
+          ${selTxt}
+          ${appTxt}
           ${rain.over}`;
       }
 
@@ -5640,14 +5797,18 @@ void main() {
         const past = idx < v.todayIdx;
         const bw = Math.max(4, colWidth(W, 8) / 3 * 0.55);
 
+        // 고른 값이 먼저, 안내 글(쾌적 40~60%)은 겹치면 생략
+        const boxes = [], sp = pts[selI];
+        const humTxt = labelFree(boxes, W, [[sp.x, sp.y - 7]], `${Math.round(hrs[selI].hum)}%`, 12, 'var(--hum)', 700, { must: true });
+        const inY = indoor ? indoorLabelY(inPts[selI].y, sp.y, baseY - lane) : null;
+        const inTxt = inY == null ? '' : labelFree(boxes, W, [[inPts[selI].x, inY]], `실내 ${inVals[selI]}%`, 10.5, 'var(--indoor)', 700, { must: true });
         const bars = '';
         const band = indoor && !compact ? `<rect x="${X_PAD}" y="${yOf(60).toFixed(1)}" width="${W - X_PAD * 2}" height="${(yOf(40) - yOf(60)).toFixed(1)}" fill="var(--band)"/>
           <line x1="${X_PAD}" y1="${yOf(60).toFixed(1)}" x2="${W - X_PAD}" y2="${yOf(60).toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
           <line x1="${X_PAD}" y1="${yOf(40).toFixed(1)}" x2="${W - X_PAD}" y2="${yOf(40).toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          ${yOf(40) - yOf(60) >= 11 ? `<text x="${W - X_PAD - 3}" y="${(yOf(40) - 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="var(--text-3)" opacity="0.8" class="tnum">쾌적 40~60%</text>` : ''}` : '';
+          ${yOf(40) - yOf(60) >= 11 ? labelFree(boxes, W - X_PAD, [[W, yOf(40) - 3]], '쾌적 40~60%', 8.5, 'var(--text-3)', 600, { opacity: 0.8 }) : ''}` : '';
         const line = fullPath(pts);
         const area = `${line} L ${xs[xs.length - 1].toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
-        const sp = pts[selI];
 
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `
@@ -5663,13 +5824,9 @@ void main() {
           <path class="anim-line" d="${line}" fill="none" stroke="var(--hum)" stroke-width="2.3" stroke-linecap="round"/>
           <line x1="${sp.x.toFixed(1)}" y1="26" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--hum)" stroke-width="2"/>
-          ${label(sp.x, sp.y - 7, `${Math.round(hrs[selI].hum)}%`, 12, 'var(--hum)', 700)}
-          ${(() => {
-            if (!indoor) return '';
-            const ly = indoorLabelY(inPts[selI].y, sp.y, baseY - lane);
-            return `<circle cx="${inPts[selI].x.toFixed(1)}" cy="${inPts[selI].y.toFixed(1)}" r="3.2" fill="var(--indoor)"/>` +
-              (ly == null ? '' : label(inPts[selI].x, ly, `실내 ${inVals[selI]}%`, 10.5, 'var(--indoor)', 700));
-          })()}`;
+          ${humTxt}
+          ${indoor ? `<circle cx="${inPts[selI].x.toFixed(1)}" cy="${inPts[selI].y.toFixed(1)}" r="3.2" fill="var(--indoor)"/>` : ''}
+          ${inTxt}`;
       }
 
       /** 실내 환산 라벨 y: 기본은 점 위, 바깥 습도 점(rhY)과 겹치면 점 아래, 그것도 막히면 null */
@@ -5689,11 +5846,11 @@ void main() {
         const yOf = (val) => baseY - (val / hi) * (baseY - topPad);
         return { yOf, hi, strong: src.some(p => p.v >= 9 || (p.g || 0) >= 9) };
       }
-      function windRefLine(sc, W) {
+      function windRefLine(sc, W, boxes = []) {
         if (!sc.strong) return '';
         const y = sc.yOf(9);
         return `<line x1="${X_PAD}" y1="${y.toFixed(1)}" x2="${W - X_PAD}" y2="${y.toFixed(1)}" stroke="var(--aqi-bad)" stroke-width="0.8" stroke-dasharray="2 3" opacity="0.6"/>
-          <text x="${W - X_PAD - 3}" y="${(y - 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="var(--aqi-bad)" opacity="0.85" class="svg-label tnum">강풍 9m/s</text>`;
+          ${labelFree(boxes, W - X_PAD, [[W, y - 3]], '강풍 9m/s', 8.5, 'var(--aqi-bad)', 600, { opacity: 0.85 })}`;
       }
       function windEmpty(W, H) {
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -5726,7 +5883,7 @@ void main() {
           if (i % step) continue;
           const strong = pk.v >= 9;
           tags += `<circle cx="${pk.x.toFixed(1)}" cy="${pk.y.toFixed(1)}" r="2.2" fill="${strong ? 'var(--aqi-bad)' : 'var(--wind)'}" opacity="${op}"/>` +
-            label(clamp(pk.x, X_PAD + 12, W - X_PAD - 12), pk.y - 6, pk.v.toFixed(pk.v >= 10 ? 0 : 1), i === state.selectedIndex ? 11.5 : 10, strong ? 'var(--aqi-bad)' : 'var(--wind)', i === state.selectedIndex || strong ? 700 : 600, op);
+            label(W, clamp(pk.x, X_PAD + 12, W - X_PAD - 12), pk.y - 6, pk.v.toFixed(pk.v >= 10 ? 0 : 1), i === state.selectedIndex ? 11.5 : 10, strong ? 'var(--aqi-bad)' : 'var(--wind)', i === state.selectedIndex || strong ? 700 : 600, op);
         }
         const from = Math.max(0, nowK);
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -5760,18 +5917,18 @@ void main() {
         const arrows = pts.filter(p => p.hour % 3 === 0).map(p => windArrow(p.x, arrowY, p.dir, p.hour === sp.hour ? 1 : 0.7)).join('');
         const dn = dirKo(sp.dir);
         const txt = `${sp.v.toFixed(1)}m/s${sp.g != null ? ` · 돌풍 ${sp.g.toFixed(1)}` : ''}${dn ? ` · ${dn}풍` : ''}`;
-        const lx = clamp(sp.x, X_PAD + 62, W - X_PAD - 62);
         const top = Math.min(sp.y, sp.g != null ? sc.yOf(sp.g) : sp.y);
+        const boxes = [], selTxt = labelFree(boxes, W, [[sp.x, top - 8]], txt, 11.5, 'var(--wind)', 700, { must: true });
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `
           <defs><linearGradient id="windGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>
-          ${windRefLine(sc, W)}
+          ${windRefLine(sc, W, boxes)}
           ${gusts}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGradH)"/>
           <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--wind)" stroke-width="2.2" stroke-linecap="round"/>
           <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${baseY}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
           <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>
-          ${label(lx, top - 8, txt, 11.5, 'var(--wind)', 700)}
+          ${selTxt}
           ${arrows}`;
       }
 
@@ -5803,9 +5960,8 @@ void main() {
           const cx = clamp((x0 + x1) / 2, X_PAD + 16, W - X_PAD - 16);
           let lab = '';
           if (x1 - x0 >= 6 && cx - 16 > lastR) {
-            lastR = cx + 16;
-            if (boxes) boxes.push([cx - 16, top + 2, cx + 16, top + 14]);
-            lab = `<text x="${cx.toFixed(1)}" y="${top + 11}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--pres-drop)" class="svg-label">급하강</text>`;
+            lab = labelFree(boxes, W, [[cx, top + 11]], '급하강', 9, 'var(--pres-drop)', 700);
+            if (lab) lastR = cx + 16;
           }
           return `<rect x="${x0.toFixed(1)}" y="${top}" width="${(x1 - x0).toFixed(1)}" height="${(bottom - top).toFixed(1)}" rx="${Math.min(5, (x1 - x0) / 2).toFixed(1)}" fill="var(--pres-drop)" opacity="0.16"/>${lab}`;
         }).join('');
@@ -5814,20 +5970,15 @@ void main() {
        * 글자를 겹치지 않는 첫 후보 자리에 놓음. cands: 글자 기준선 y 후보(먼저 적은 쪽 우선).
        * 모든 후보가 겹치면 must일 때만 첫 후보에 그리고, 아니면 생략.
        */
-      function placeLabel(boxes, x, cands, text, size, fill, must, yMin, yMax) {
-        const hw = text.length * size * 0.31 + 3, h = size + 1;
-        const ok = cands.filter(y => y - h >= yMin && y <= yMax);
-        const free = ok.find(y => !boxes.some(b => x - hw < b[2] + 2 && x + hw > b[0] - 2 && y - h < b[3] + 1 && y + 2 > b[1] - 1));
-        const y = free != null ? free : must ? (ok[0] != null ? ok[0] : cands[0]) : null;
-        if (y == null) return '';
-        boxes.push([x - hw, y - h, x + hw, y + 2]);
-        return label(x, y, text, size, fill, 700);
+      function placeLabel(boxes, W, x, cands, text, size, fill, must, yMin, yMax) {
+        const ok = cands.filter(y => y - size - 1 >= yMin && y <= yMax);
+        return ok.length || must ? labelFree(boxes, W, (ok.length ? ok : cands).map(y => [x, y]), text, size, fill, 700, { must }) : '';
       }
-      function presRefLine(g, W) {
+      function presRefLine(g, W, boxes = []) {
         const y = g.yOf(1013);
         if (y < 30 || g.lo > 1013 || g.hi < 1013) return '';
         return `<line x1="${X_PAD}" y1="${y.toFixed(1)}" x2="${W - X_PAD}" y2="${y.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
-          <text x="${W - X_PAD - 3}" y="${(y - 3).toFixed(1)}" text-anchor="end" font-size="8.5" font-weight="600" fill="var(--text-3)" opacity="0.8" class="tnum">1013</text>`;
+          ${labelFree(boxes, W - X_PAD, [[W, y - 3]], '1013', 8.5, 'var(--text-3)', 600, { opacity: 0.8 })}`;
       }
       function presEmpty(W, H) {
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -5855,7 +6006,7 @@ void main() {
         const boxes = [];
         const shade = presShade(g, 30, H - 2, cw / 48, W, boxes);
         const tag = (k, up) => `<circle cx="${pts[k].x.toFixed(1)}" cy="${pts[k].y.toFixed(1)}" r="2.6" fill="var(--pres)"/>` +
-          placeLabel(boxes, edge(pts[k].x), up ? [pts[k].y - 6, pts[k].y + 14] : [pts[k].y + 14, pts[k].y - 6], `${Math.round(pts[k].v)}`, 10.5, 'var(--pres)', false, 28, H - 2);
+          placeLabel(boxes, W, edge(pts[k].x), up ? [pts[k].y - 6, pts[k].y + 14] : [pts[k].y + 14, pts[k].y - 6], `${Math.round(pts[k].v)}`, 10.5, 'var(--pres)', false, 28, H - 2);
         const nowTag = () => {
           const p = pts[nowK], tr = nowK >= 3 ? p3(pts, nowK) : 0;
           const arrow = tr <= -1 ? ' ↓' : tr >= 1 ? ' ↑' : '';
@@ -5863,7 +6014,7 @@ void main() {
           const near = (k) => Math.abs(pts[k].x - p.x) < 34;
           const up = !(near(hiK) && !near(loK));
           return `<circle cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="4" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>` +
-            placeLabel(boxes, edge(p.x, 26), up ? [p.y - 8, p.y + 17] : [p.y + 17, p.y - 8], txt, 11.5, 'var(--pres)', true, 28, H - 2);
+            placeLabel(boxes, W, edge(p.x, 26), up ? [p.y - 8, p.y + 17] : [p.y + 17, p.y - 8], txt, 11.5, 'var(--pres)', true, 28, H - 2);
         };
         const nowSvg = hasToday ? nowTag() : '';
         const tagSvg = (hiK !== nowK ? tag(hiK, true) : '') + (loK !== nowK && loK !== hiK ? tag(loK, false) : '');
@@ -5894,14 +6045,14 @@ void main() {
         const sp = pts[selI], tr = selI >= 3 ? p3(pts, selI) : null;
         const step = pts.length > 1 ? pts[1].x - pts[0].x : 10;
         const trTxt = tr == null ? '' : Math.abs(tr) < 0.5 ? ' · 3시간 변화 없음' : ` · 3시간 ${tr > 0 ? '+' : '−'}${Math.abs(tr).toFixed(1)}`;
-        const lx = clamp(sp.x, X_PAD + 54, W - X_PAD - 54);
-        const boxes = [], shade = presShade(g, 30, H - 2, step / 2, W, boxes);
-        const selLabel = placeLabel(boxes, lx, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2);
+        const boxes = [];      // 고른 값 → 급하강 → 1013 순으로
+        const selLabel = placeLabel(boxes, W, sp.x, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2);
+        const shade = presShade(g, 30, H - 2, step / 2, W, boxes);
         els.humSvg.setAttribute('viewBox', `0 0 ${W} ${H}`);
         els.humSvg.innerHTML = `
           <defs><linearGradient id="presGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>
           ${shade}
-          ${presRefLine(g, W)}
+          ${presRefLine(g, W, boxes)}
           <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGradH)"/>
           <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--pres)" stroke-width="2.3" stroke-linecap="round"/>
           <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
@@ -5967,6 +6118,7 @@ void main() {
       function renderCharts(animateMorph = false) {
         if (!state.view) return;
         if (chartRaf) { cancelAnimationFrame(chartRaf); chartRaf = null; }
+        shownChart = hourClock();
         renderHumHeader();
         if (state.mode === 'hours') {
           if (!state.view.ext[hIdx()].hours.length) return;
@@ -6082,7 +6234,7 @@ void main() {
           root.remove();
           els.appShell.classList.remove('intro-on');
           [els.kpiIconBox, els.heroTemp, els.moodIcon, els.moodTemp].forEach(el => { el.style.visibility = ''; });
-          Show.sync();      // 인트로가 걷힌 뒤부터 첫 옷 5.5초
+          syncFace(); Tilt.sync();      // 인트로가 걷힌 뒤부터 첫 옷 5.5초·첫 한마디 7초
         }
         /** 날아가 앉을 자리: 요약 화면이면 큰 기온, 추이 화면이면 요약 카드 */
         const landing = () => (Pager.cur === 0 ? [els.moodIcon, els.moodTemp] : [els.kpiIconBox, els.heroTemp]);
@@ -6158,7 +6310,7 @@ void main() {
           /** 시작 시 한 번: 데이터가 있으면 바로, 없으면 최대 2.5초 기다렸다가 */
           start() {
             if (!enabled()) { if (root) root.remove(); return; }
-            els.appShell.classList.add('intro-on');
+            els.appShell.classList.add('intro-on'); syncFace(); Tilt.sync();
             landing().forEach(el => { el.style.visibility = 'hidden'; });
             root.addEventListener('pointerdown', () => { if (state0 === 'showing') leave(); else if (state0 === 'waiting') finish(); });
             if (state.view) enter();
@@ -6211,13 +6363,22 @@ void main() {
       [els.appShell, $('pager'), els.pageMood, $('pagePro'), $('pageMap'), els.chartCard, els.kpiCard, els.tempPanel, els.humPanel].forEach(pinScroll);
       window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
 
+      /** 하루 화면에서 볼 시각을 바꿈. picked = 직접 고른 시각(시계가 넘어가도 그대로), 아니면 지금 시각을 따라감 */
+      function pickHour(h, picked = true) {
+        state.hourPicked = picked;
+        if (h === state.selHour || !state.view) return;
+        state.selHour = h;
+        triggerHaptic(5);
+        renderKPI(false); updateStripSelection(); renderCharts(false);
+      }
+
       // ---- 8일 ↔ 24시간 ----
       function setMode(mode, fromHistory = false) {
         if (!state.view || mode === state.mode) return;
         if (mode === 'hours') {
           const ext = state.view.ext[hIdx()];
           if (!ext.hours.length) { showToast('오늘의 시간별 데이터가 없습니다'); return; }
-          state.selHour = Math.floor(nowMinutes() / 60);
+          state.selHour = Math.floor(nowMinutes() / 60); state.hourPicked = false;
           state.mode = 'hours';
           pushLayer('hours', () => setMode('week', true));
         } else {
@@ -6233,7 +6394,9 @@ void main() {
 
       els.chartTabs.addEventListener('click', (e) => {
         const b = e.target.closest('[data-mode]');
-        if (b) setMode(b.dataset.mode);
+        if (!b) return;
+        if (b.dataset.mode === 'hours' && state.mode === 'hours') pickHour(Math.floor(nowMinutes() / 60), false);      // '하루'를 한 번 더 누르면 실제 지금 시각으로
+        else setMode(b.dataset.mode);
       });
       els.chartTabs.addEventListener('pointerdown', (e) => e.stopPropagation());
       // 아래 차트: 습도 ↔ 기압
@@ -6252,14 +6415,15 @@ void main() {
       function hideSheet(b) {
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
-        MeshArt.sync(); Show.sync();
+        syncFace(); Tilt.sync();
       }
       function openSheet(b) {
         if (b.classList.contains('open')) return;
         b.inert = false;
+        Pager.cancel(); Press.cancel();
         b.classList.add('open'); b.setAttribute('aria-hidden', 'false');
         pushLayer(b.id, () => hideSheet(b));
-        MeshArt.sync(); Show.sync();      // 시트가 열리면 메시 캐릭터 rAF·쇼케이스를 멈춤
+        syncFace(); Tilt.sync();      // 시트가 덮는 동안 캐릭터·말풍선·쇼케이스·기울기를 쉬게 함 (닫으면 이어짐)
       }
       function closeSheet(b) { if (!closeLayer(b.id)) hideSheet(b); }
       const openSheetEl = () => allBackdrops.find(b => b.classList.contains('open'));
@@ -7861,30 +8025,37 @@ void main() {
           sync() { if (!picked && bd.classList.contains('open') && shown !== `${Closet.key}|${Closet.cur}`) render(true); }
         };
       })();
+      let tapped = false;
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
-        Show.tap();      // 폴짝·눈웃음. 쇼케이스가 멈춰 있으면 다음 옷으로
-        setBuddyLine(buddyIdx + 1, true);
+        if (Show.tap() === 'stop') showCap('멈췄어요 · 탭하면 다음 옷');      // 폴짝·눈웃음. 쇼케이스가 멈춰 있으면 다음 옷으로(이름표는 옷이 올라온 뒤)
+        // 옷장을 아직 안 열어 본 사람에게는 첫 탭에 꾹 누르기 안내부터. 이미 그 말을 하던 중이면 처음부터 다시 읽게
+        const hint = tapped ? -1 : buddyLines.indexOf(CLOSET_HINT); tapped = true;
+        setBuddyLine(hint >= 0 ? hint : buddyIdx + 1, hint < 0 || hint !== buddyIdx);
       });
       // 꾹(450ms) 누르면 옷장. 10px 넘게 움직이면 취소(화면 밀기가 이김), 연 뒤의 탭은 무시
-      (() => {
-        const fig = els.buddyFig;
-        let timer = null, sx = 0, sy = 0, held = false;
-        const cancel = () => { clearTimeout(timer); timer = null; fig.classList.remove('press'); };
+      //   화면 넘기기가 시작되거나, 손가락이 하나 더 닿거나, 앱이 가려지거나, 시트가 열리면 그 자리에서 취소
+      //   180ms 넘게 누르고 있으면 더 깊이 눌림(.deep) → 곧 무언가 열린다는 낌새. 떼거나 움직이면 바로 돌아옴
+      const Press = (() => {
+        const fig = els.buddyFig, DEEP_MS = 180;
+        let timer = null, deep = null, sx = 0, sy = 0, held = false;
+        const cancel = () => { clearTimeout(timer); clearTimeout(deep); timer = deep = null; fig.classList.remove('press', 'deep'); };
         const fire = () => { cancel(); held = true; triggerHaptic(14); ClosetSheet.open(); };
         fig.addEventListener('pointerdown', (e) => {
           cancel(); held = false;
           if (!e.isPrimary || e.button || !Closet.many) return;
           sx = e.clientX; sy = e.clientY;
           timer = setTimeout(fire, 450);
-          if (state.settings.motionMode !== 'off' && !prefersReducedMotion) fig.classList.add('press');      // 누르는 동안 살짝 눌림
+          if (state.settings.motionMode !== 'off' && !prefersReducedMotion) { fig.classList.add('press'); deep = setTimeout(() => fig.classList.add('deep'), DEEP_MS); }      // 누르는 동안 살짝 눌림
         });
+        window.addEventListener('pointerdown', (e) => { if (!e.isPrimary) cancel(); }, { passive: true, capture: true });
         window.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); }, { passive: true });
         const release = () => { cancel(); if (held) { held = false; suppressClickUntil = Date.now() + 400; } };
         window.addEventListener('pointerup', release);
         window.addEventListener('pointercancel', release);
         // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 옷장을 엶
         fig.addEventListener('contextmenu', (e) => { e.preventDefault(); if (timer) fire(); });
+        return { cancel };
       })();
       els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') { els.buddyFig.classList.remove('hop', 'soft'); MeshArt.layout(); Show.sync(); } });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
@@ -7920,10 +8091,7 @@ void main() {
         } else {
           const cw = (rect.width - X_PAD * 2) / 8;
           const h = clamp(Math.round(((x - X_PAD) / cw - 0.5) * 3), 0, 23);
-          if (h === state.selHour) return;
-          state.selHour = h;
-          triggerHaptic(5);
-          renderKPI(false); updateStripSelection(); renderCharts(false);
+          pickHour(h);
         }
       }
 
@@ -7966,8 +8134,7 @@ void main() {
         if (state.mode === 'hours') {
           const col = e.target.closest('.day-col');
           if (!col) { selectByClientX(e.clientX); return; }
-          const h = Number(col.dataset.hour);
-          if (h !== state.selHour) { state.selHour = h; triggerHaptic(5); renderKPI(false); updateStripSelection(); renderCharts(false); }
+          pickHour(Number(col.dataset.hour));
           return;
         }
         // 7일: 오늘 칸을 누르면 하루 상세 ('날짜 누르면 요약도 전환'이 켜져 있으면 선택된 오늘을 한 번 더 눌렀을 때)
@@ -8025,7 +8192,7 @@ void main() {
       });
       // 당기는 중에 앱이 가려지면(알림창·앱 전환) touchend 없이 멈출 수 있음
       document.addEventListener('visibilitychange', () => {
-        if (document.hidden) { resetPtr(); tapId = null; endScrub(); }
+        if (document.hidden) { resetPtr(); tapId = null; endScrub(); Pager.cancel(); Press.cancel(); }
         particleEngine.setPaused(document.hidden || Pager.cur === 2);
         Tilt.sync();
       });
@@ -8062,7 +8229,7 @@ void main() {
         function settle() {
           pages.forEach((p, i) => { const on = i === cur; p.classList.toggle('away', !on); p.inert = !on; p.setAttribute('aria-hidden', String(!on)); });
         }
-        function wake() { clearTimeout(settleTimer); pages.forEach(p => p.classList.remove('away')); renderMood(); }
+        function wake() { clearTimeout(settleTimer); pages.forEach(p => p.classList.remove('away')); syncClock(); renderMood(); }
         function settleSoon() { clearTimeout(settleTimer); settleTimer = setTimeout(settle, still() ? 0 : 380); }
         /** 지금 화면 표시: 점 · 일기도의 화면 단추 · 헤더 지도 버튼 */
         function mark() {
@@ -8105,6 +8272,7 @@ void main() {
           wake(); rest(true); settleSoon();
           mark();
           triggerHaptic(6);
+          syncCurrentWeather();      // 요약으로 돌아오면 입자도 지금 날씨로 (추이에서는 고른 날·시각)
           if (cur === 0) { renderMood(true); playMoodIn(); }
           if (cur === LAST) Radar.enter(); else if (prev === LAST) Radar.leave();
           particleEngine.setPaused(cur === LAST || document.hidden);
@@ -8124,40 +8292,50 @@ void main() {
           else if (dx >= th || (vx > 0.45 && dx > 24)) to = cur - 1;
           go(clamp(to, 0, LAST));
         }
+        const drags = [];
+        /** 넘기던 중이면 없던 일로 하고 지금 화면에 다시 맞춤: 두 번째 손가락·터치 취소·앱 가려짐·시트 열림. 차트 스크럽은 건드리지 않음 */
+        const cancel = () => drags.forEach(f => f());
         /** el 위에서 시작한 가로 밀기를 화면 넘기기로 받음 */
         function bindSwipe(el) {
           const me = {}, capture = false;
           let sx = 0, sy = 0, st = 0, lock = 'no';
-          el.addEventListener('touchstart', (e) => {
+          const cancelDrag = () => {
             lock = 'no';
+            if (owner !== me) return;      // 내가 잡은 밀기만 놓음
+            owner = null; suppressClickUntil = Date.now() + 400;
+            rest(true); settleSoon();
+          };
+          drags.push(cancelDrag);
+          el.addEventListener('touchstart', (e) => {
+            cancelDrag();
             if (e.touches.length !== 1 || blocked() || !state.view) return;
             const p = e.touches[0];
             sx = p.clientX; sy = p.clientY; st = performance.now(); lock = null;
           }, { passive: true, capture });
           el.addEventListener('touchmove', (e) => {
             if (lock === 'no') return;
+            if (e.touches.length !== 1) { cancelDrag(); return; }
             const p = e.touches[0], dx = p.clientX - sx, dy = p.clientY - sy;
             if (lock == null) {
-              if (ptrPulling || scrubbing || (owner && owner !== me) || e.touches.length !== 1) { lock = 'no'; return; }
+              if (ptrPulling || scrubbing || (owner && owner !== me)) { lock = 'no'; return; }
               // 엄지로 밀면 비스듬해지므로 가로 판정은 넉넉하게, 세로(당겨서 새로고침)는 뚜렷할 때만
               if (Math.abs(dx) >= 10 && Math.abs(dx) >= Math.abs(dy) * 0.8) {
                 lock = 'h'; owner = me; wake(); track.style.transition = 'none';
-                cancelHold();
+                cancelHold(); Press.cancel();
               } else if (Math.abs(dy) >= 14 && Math.abs(dy) > Math.abs(dx) * 1.4) { lock = 'no'; return; }
             }
             if (lock === 'h') dragMove(dx);
           }, { passive: true, capture });
-          const end = (e, cancelled) => {
+          el.addEventListener('touchend', (e) => {
             if (lock === 'h') {
               owner = null;
               suppressClickUntil = Date.now() + 400;
-              const dx = cancelled ? 0 : e.changedTouches[0].clientX - sx;
+              const dx = e.changedTouches[0].clientX - sx;
               dragEnd(dx, dx / Math.max(1, performance.now() - st));
             }
             lock = 'no';
-          };
-          el.addEventListener('touchend', (e) => end(e, false), { passive: true, capture });
-          el.addEventListener('touchcancel', (e) => end(e, true), { passive: true, capture });
+          }, { passive: true, capture });
+          el.addEventListener('touchcancel', cancelDrag, { passive: true, capture });
           // 넘긴 직후 손을 뗀 자리의 버튼이 눌리지 않게
           el.addEventListener('click', (e) => { if (Date.now() < suppressClickUntil) { e.preventDefault(); e.stopPropagation(); } }, { capture: true });
         }
@@ -8166,6 +8344,7 @@ void main() {
           mark(); rest(false); settle();
           particleEngine.useMood(cur === 0);
           [pages[0], pages[1], $('radarBar'), mapNav].forEach(bindSwipe);
+          document.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { cancel(); Press.cancel(); } }, { passive: true, capture: true });      // 두 번째 손가락이 헤더 등 다른 곳에 닿아도
           [dots, mapNav].forEach(el => el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(Number(b.dataset.go)); }));
           document.addEventListener('keydown', (e) => {
             if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || blocked() || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -8177,7 +8356,7 @@ void main() {
         }
         /** popstate 처리가 끝난 뒤: 미뤄 둔 이동이 있으면 이어서 */
         function afterPop() { if (pendingGo == null) return; const t = pendingGo; pendingGo = null; go(t); }
-        return { init, go, afterPop, playMoodIn, get cur() { return cur; }, get home() { return HOME; }, dragging: () => !!owner };
+        return { init, go, cancel, afterPop, playMoodIn, get cur() { return cur; }, get home() { return HOME; }, dragging: () => !!owner };
       })();
 
 
@@ -8682,12 +8861,12 @@ void main() {
       });
       // 글꼴 파일이 첫 화면보다 늦게 오면, 글자 폭이 바뀌므로 한 번 다시 맞춤
       //  · 칩·범례·브리핑은 글자 폭을 재서 문구를 고르므로, 글꼴이 아무리 빨리 와도(캐시) 온 뒤에 한 번은 다시 맞춤
-      const refit = () => { if (state.view) { renderKPI(false); renderTabs(); fitBriefing(); layoutBuddy(); } };
+      const refit = () => { if (state.view) { const moved = Ink.refresh(); renderKPI(false); renderTabs(); fitBriefing(); layoutBuddy(); if (moved) renderCharts(false); } };
       if (document.fonts) {
         const t0 = performance.now();
         if (document.fonts.load) document.fonts.load("600 12px 'Pretendard Embed'").then(() => {
           if (!state.view) return;
-          if (performance.now() - t0 > 60) renderAll(false); else refit();
+          if (performance.now() - t0 > 60) { Ink.clear(); renderAll(false); } else refit();
         }).catch(() => {});
         if (document.fonts.ready) document.fonts.ready.then(refit).catch(() => {});
         if (document.fonts.addEventListener) document.fonts.addEventListener('loadingdone', refit);      // 굵기가 나중에 따로 올 때
@@ -8731,14 +8910,10 @@ void main() {
       // 15. 주기 점검 · 시작
       // =========================================================================
       function tick() {
-        if (document.hidden) return;
+        if (document.hidden || syncClock()) return;
         refreshTheme();
         renderMood();
         const p = state.payload;
-        if (p && state.view && state.view.days[state.view.todayIdx].date !== cityTodayStr(p.utcOffsetSec)) {
-          rebuildView(); renderAll(false); loadActiveCity(true, false);
-          return;
-        }
         const due = !p || !state.view || state.view.shifted || Date.now() - p.fetchedAt > REFRESH_MS;
         if (due && !state.isSyncing && navigator.onLine !== false && Date.now() - state.lastAttemptAt > RETRY_GAP_MS) loadActiveCity(true, false);
       }
@@ -8794,7 +8969,7 @@ void main() {
           resizeRaf = requestAnimationFrame(() => {
             resizeRaf = null; particleEngine.resize();
             const w = els.appShell.clientWidth;
-            if (w !== lastW) { lastW = w; if (state.view) { renderKPI(false); renderTabs(); } }      // 가로 폭이 바뀌면 칩 문구도 다시 고름
+            if (w !== lastW) { lastW = w; Ink.clear(); if (state.view) { renderKPI(false); renderTabs(); } }      // 가로 폭이 바뀌면 칩 문구도 다시 고름
             renderMood();      // 주소창이 접혀 높이가 바뀌면 풍경을 새 크기로 (키에 크기가 들어 있어 같으면 건너뜀)
             if (!els.pageMood.classList.contains('away')) layoutBuddy();
             renderCharts(false); fitBriefing();
