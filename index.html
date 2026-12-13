@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.69a0e639.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.1e883956.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.69a0e639.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.1e883956.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -330,7 +330,7 @@
     .buddy-fig, .buddy-fig * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
     /* 톤 보정·숨쉬기는 감싸는 .buddy-art 에만: 패치에 따로 걸리면 둘레에 빛 테가 생기고 눈이 따로 흔들림 */
     .buddy-art { position: relative; height: 100%; transform-origin: 58% 100%; animation: buddyBreath 5.4s ease-in-out infinite, buddyFadeIn 0.3s ease backwards; }
-    .buddy-art.out { position: absolute; right: 0; bottom: 0; opacity: 0; transition: opacity 0.3s ease; }
+    .buddy-art.out { position: absolute; right: 0; bottom: 0; opacity: 0; transition: opacity 0.3s ease 0.1s; }      /* 새 옷이 먼저 차오른 뒤 걷힘: 겹치는 동안 캐릭터가 비쳐 깜빡이지 않게 */
     .buddy-blink, .buddy-smile, .buddy-mask { position: absolute; opacity: 0; pointer-events: none; }
     .buddy-blink { z-index: 2; transition: opacity 0.04s linear; }
     .buddy-smile { transition: opacity 0.1s ease; }
@@ -353,7 +353,7 @@
     [data-motion="off"] .buddy-shade::before { animation: none !important; }
     .buddy-fig:empty ~ .buddy-shade, .buddy-fig[data-kind="svg"] ~ .buddy-shade { opacity: 0; }      /* SVG 캐릭터는 제 그림자가 있음 */
     .buddy-fig.press ~ .buddy-shade::before { transform: scale(1.04); transition: transform 0.36s ease-out 0.07s; }
-    .buddy-fig.hop ~ .buddy-shade::before { animation: buddyShade 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }
+    .buddy-fig.hop:not(.soft) ~ .buddy-shade::before { animation: buddyShade 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }
     @keyframes buddyShade { 0%, 100% { transform: none; opacity: 1; } 18% { transform: scale(1.06); opacity: 1; } 50% { transform: scale(0.74); opacity: 0.5; } 80% { transform: scale(1.04); opacity: 1; } }
     .buddy-cap { position: absolute; right: var(--cap-mid, 25%); bottom: var(--cap-bot, 32%); padding: 5px 12px; border-radius: 999px; background: var(--mood-glass); border: 1px solid var(--mood-glass-line);
       -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--text-1); font-size: 12px; font-weight: 700; white-space: nowrap; z-index: 2; opacity: 0; transform: translate(50%, 5px); transition: opacity 0.22s ease, transform 0.22s ease; }
@@ -419,11 +419,12 @@
     .buddy-fig.press { transform: scale(0.97); transition: transform 0.36s ease-out 0.07s; }      /* 꾹 누르는 동안. 짧은 탭·밀기에서는 거의 안 보이게 조금 늦게 */
     .buddy-fig .b-armr { transform-box: fill-box; transform-origin: 32% 5%; animation: buddyWave 9s ease-in-out infinite; }
     .buddy-fig .b-umb { transform-box: fill-box; transform-origin: 63% 90%; animation: buddySway 4.2s ease-in-out infinite alternate; }
-    .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }      /* 부모에 걸어 숨쉬기와 겹치지 않게. --hop = 뛰는 높이 배수(layoutBuddy: 머리 위에 글자가 있으면 낮게) */
+    .buddy-fig.hop { animation: buddyHop 0.55s cubic-bezier(0.3, 0.7, 0.4, 1); }      /* 부모에 걸어 숨쉬기와 겹치지 않게. --hop = 뛰는 높이 배수(layoutBuddy: 머리 위에 글자가 있으면 낮게), --tok = 저절로 갈아입을 때 살짝만 */
+    .buddy-fig.soft { --tok: 0.34; }
     .buddy-say.swap { animation: saySwap 0.32s ease; }
     @keyframes buddyWave { 0%, 76%, 100% { transform: rotate(0); } 80% { transform: rotate(-64deg); } 83% { transform: rotate(-46deg); } 86% { transform: rotate(-64deg); } 89% { transform: rotate(-46deg); } 92% { transform: rotate(-60deg); } }
     @keyframes buddySway { from { transform: rotate(-3deg); } to { transform: rotate(3deg); } }
-    @keyframes buddyHop { 0% { transform: none; } 18% { transform: scale(1.05, 0.93); } 50% { transform: translateY(calc(-18px * var(--hop, 1))) scale(calc(1 - 0.03 * var(--hop, 1)), calc(1 + 0.04 * var(--hop, 1))); } 80% { transform: scale(1.03, 0.97); } 100% { transform: none; } }
+    @keyframes buddyHop { 0% { transform: none; } 18% { transform: scale(calc(1 + 0.05 * var(--tok, 1)), calc(1 - 0.07 * var(--tok, 1))); } 50% { transform: translateY(calc(-18px * var(--hop, 1) * var(--tok, 1))) scale(calc(1 - 0.03 * var(--hop, 1) * var(--tok, 1)), calc(1 + 0.04 * var(--hop, 1) * var(--tok, 1))); } 80% { transform: scale(calc(1 + 0.03 * var(--tok, 1)), calc(1 - 0.03 * var(--tok, 1))); } 100% { transform: none; } }
     @keyframes saySwap { from { opacity: 0; transform: translateY(5px) scale(0.96); } }
     [data-motion="subtle"] .buddy-fig .b-armr, [data-motion="subtle"] .buddy-fig .b-umb { animation: none; }
     [data-motion="off"] .buddy-fig *, [data-motion="off"] .buddy-fig svg, [data-motion="off"] .buddy-say { animation: none !important; }
@@ -1674,7 +1675,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.74';
+      const APP_VERSION = 'v3.75';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -3942,18 +3943,44 @@ void main() {
         const c = pool.length > 1 ? pool.filter(id => id !== last) : pool;
         return c[Math.floor(rnd() * c.length)];
       }
+      const SHOW_N = 4;      // 열었을 때 저절로 보여 주는 벌수
+      /** 후보 전부를 보여 줄 차례로 세움: 앞 SHOW_N 벌이 쇼케이스, 나머지는 탭할 때 이어서.
+       *  seen = 지금까지 보여 준 옷(뒤가 최근). 최근 것(적어도 SHOW_N 벌, 많으면 후보의 절반)은 뒤로 미뤄 새로 열 때마다 다른 세트가 나옴. 후보가 적어 겹치더라도 첫 옷만은 바로 앞에 본 옷이 아님 */
+      function drawSet(pool, seen, rnd = Math.random) {
+        const near = seen.filter(id => pool.includes(id)).slice(-Math.max(SHOW_N, pool.length >> 1)), out = [];
+        while (out.length < pool.length) {
+          const left = pool.filter(id => !out.includes(id)), fresh = left.filter(id => !near.includes(id));
+          out.push(drawLook(fresh.length ? fresh : left, out.length ? '' : seen[seen.length - 1], rnd));
+        }
+        return out;
+      }
 
-      /** 오늘의 옷장: 앱을 새로 열 때마다 후보(lookPool) 중 한 벌을 뽑아 입음. 열어 둔 동안은 기준일·구간·후보가 그대로면 옷도 그대로(예보 갱신·탭 전환에 안 바뀜).
-       *  옷장에서 고른 옷(pick)과 다른 구간 입어보기(trial)도 열어 둔 동안만. 저장하는 것은 구간마다 마지막에 보여 준 코디(last)뿐 → 다음에 열 때 그 옷만 빼고 뽑음 */
+      /** 오늘의 옷장: 앱을 새로 열 때마다 후보(lookPool)의 차례를 새로 뽑아 첫 옷을 입음. 다음 옷으로 넘기는 것은 쇼케이스·탭(Show)뿐이고, 예보 갱신·탭 전환에는 안 바뀜(기준일·구간·후보가 그대로면).
+       *  옷장에서 고른 옷(pick)과 다른 구간 입어보기(trial)도 열어 둔 동안만. 저장하는 것은 구간마다 보여 준 옷의 기록뿐(last = 마지막 한 벌, seen = 최근에 본 차례) → 다음에 열 때 그 옷들은 뒤로 */
       const Closet = (() => {
-        const LAST_KEY = 'kr_weather_buddy_last', HINT_KEY = 'kr_weather_buddy_hint';
+        const LAST_KEY = 'kr_weather_buddy_last', SEEN_KEY = 'kr_weather_buddy_seen', HINT_KEY = 'kr_weather_buddy_hint';
         const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
         const write = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* ignore */ } };
         const IDS = Object.keys(CHARS.looks), SIG = `옷장|${IDS.join()}`;      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
-        const drawn = new Map(), last = read(LAST_KEY);      // drawn: 열어 둔 동안 조건마다 뽑아 둔 옷 (비가 그치거나 도시를 되돌리면 아까 그 옷)
+        const drawn = new Map(), last = read(LAST_KEY), seen = read(SEEN_KEY);      // drawn: 열어 둔 동안 조건마다 뽑아 둔 차례 {order, pos} (비가 그치거나 도시를 되돌리면 아까 그 옷)
         let key = '', list = [], pool = [], cur = '', auto = '', bucket = '', next = false, iso = '', fixed = false, trial = null, pick = {};
         write('kr_weather_buddy_pick', null);      // v3.71 까지 고른 옷을 저장하던 자리
         const when = () => `${next ? '내일' : '오늘'} 코디`;
+        /** 이 구간에서 보여 준 차례. 마지막 옷과 안 맞으면(예전 판이 last 만 고쳐 씀·깨진 값) 마지막 옷만 믿음 */
+        const seenOf = (b) => { const s = seen[b]; return Array.isArray(s) && s.length && s[s.length - 1] === last[b] ? s : last[b] ? [last[b]] : []; };
+        function remember(b, id) {
+          if (last[b] === id && Array.isArray(seen[b]) && seen[b][seen[b].length - 1] === id) return;
+          seen[b] = [...seenOf(b).filter(x => x !== id), id]; last[b] = id;
+          write(LAST_KEY, last); write(SEEN_KEY, seen);
+        }
+        /** 지금 입은 옷이 놓인 차례. 옷장에서 고른 옷이 후보 중 하나면 방금 보여 준 자리로 당겨 와, 이어서 탭해도 곧 다시 나오지 않게 */
+        function turns() {
+          const { order, pos } = drawn.get(key);
+          if (cur === order[pos] || !order.includes(cur)) return { order, pos };
+          const o = order.filter(id => id !== cur), p = o.indexOf(order[pos]) + 1;
+          o.splice(p, 0, cur);
+          return { order: o, pos: p };
+        }
         return {
           get key() { return key; }, get cur() { return cur; }, get auto() { return auto; }, get bucket() { return bucket; }, get next() { return next; },
           /** 뽑은 옷 → 일상 → 날씨 전용 순서 */
@@ -3961,6 +3988,18 @@ void main() {
           /** 지금 조건에서 뽑힐 수 있는 코디 전부 (비·눈 오는 날은 그 날씨 컷들) */
           get pool() { return pool; },
           get trying() { return !!trial; },
+          /** 옷장에서 직접 고른 옷을 입고 있는지 */
+          get chosen() { return !!trial || pick.key === key; },
+          /** 지금 옷부터 앞으로 보여 줄 차례 (미리 받는 순서) */
+          get queue() { const { order, pos } = turns(); return [...order.slice(pos), ...order.slice(0, pos)]; },
+          /** 이어서 보여 줄 k 번째 옷 (1 = 바로 다음) */
+          nth(k) { const { order, pos } = turns(); return order[(pos + k) % order.length]; },
+          /** k 번째 다음 옷으로 넘김. 이제 이 옷이 '오늘 코디' 이고 고른 옷·입어보기는 풀림 */
+          turn(k) {
+            const { order, pos } = turns(), to = { order, pos: (pos + k) % order.length };
+            drawn.set(key, to); pick = {}; trial = null;
+            return (auto = cur = order[to.pos]);
+          },
           /** 옷장을 열 수 있는지 (미리보기로 코디를 못 박았거나 그림이 한 벌뿐이면 아님) */
           get many() { return !fixed && IDS.length > 1; },
           get when() { return when(); },
@@ -3969,13 +4008,13 @@ void main() {
             iso = o.iso; next = o.next; bucket = o.bucket; fixed = !!o.exact;
             pool = fixed ? [o.exact] : lookPool(bucket, o.wx, iso);
             key = `${iso}|${bucket}|${pool}`;      // 비·눈·먼지로 후보가 바뀌면 새로 뽑음. 비 오는 걸 알고 고른 옷은 후보가 그대로라 유지
-            if (!drawn.has(key)) drawn.set(key, drawLook(pool, last[bucket]));
-            auto = drawn.get(key);
+            if (!drawn.has(key)) drawn.set(key, { order: fixed ? pool : drawSet(pool, seenOf(bucket)), pos: 0 });
+            const d = drawn.get(key); auto = d.order[d.pos];
             const rest = IDS.filter(id => id !== auto && CHARS.looks[id].bucket === bucket);
             list = fixed ? [auto] : [auto, ...rest.filter(id => !CHARS.looks[id].only), ...rest.filter(id => CHARS.looks[id].only)];
             if (trial && (fixed || trial.key !== key)) trial = null;
             cur = trial ? trial.id : pick.key === key && list.includes(pick.id) ? pick.id : auto;
-            if (!fixed && !trial && last[bucket] !== cur) { last[bucket] = cur; write(LAST_KEY, last); }
+            if (!fixed && !trial) remember(bucket, cur);
             return cur;
           },
           /** 고른 옷을 입음 (열어 둔 동안만). 돌려주는 값 = 발치에 잠깐 띄울 글 */
@@ -4030,7 +4069,7 @@ void main() {
       })();
 
       // 미니 Live2D: .buddy-art(톤 보정·숨쉬기) 안에 본 그림 + 감은 눈·웃는 얼굴·마스크 패치를 겹침. 패치는 투명하게 올려 두고 클래스만 켰다 끔
-      let buddyId = '', buddyMask = false, buddyCold = false, buddyReq = 0, hopNext = false;
+      let buddyId = '', buddyMask = false, buddyCold = false, buddyReq = 0, hopNext = '', smileNext = false;      // 새 옷이 올라오는 순간: hopNext 'full' 폴짝 · 'soft' 살짝 톡, smileNext 웃는 채로
       const SLOW_IMG_MS = 3500;      // 그림이 이만큼 안 오면 SVG 캐릭터로 자리를 채워 둠
       const buddyImgFail = new Set();
       const buddyArt = () => els.buddyFig.querySelector('.buddy-art:not(.out)');
@@ -4049,7 +4088,10 @@ void main() {
         const im = charImg(cls, P.img);
         ['left', 'top', 'width', 'height'].forEach((k, i) => { im.style[k] = `${P.box[i]}%`; });
         art.appendChild(im);
-        decoded(im).then(() => { art.classList.add(ready); syncFace(); }, () => im.remove());
+        decoded(im).then(() => {
+          art.classList.add(ready); syncFace();
+          if (smileNext && art === buddyArt() && part === (CHARS.looks[art.dataset.look].smile ? 'smile' : 'blink')) { smileNext = false; greetFace(); }
+        }, () => im.remove());
       }
       function dressBuddy() {
         const art = buddyArt();
@@ -4065,9 +4107,9 @@ void main() {
         if (id === buddyId && els.buddyFig.firstElementChild) return dressBuddy();
         buddyId = id;
         const L = CHARS.looks[id], fig = els.buddyFig, req = ++buddyReq;      // req: 뒤늦게 온 예전 요청을 가려냄
-        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = false; layoutBuddy(); syncFace(); };
+        const fallback = () => { fig.innerHTML = buddySvg(L.bucket, umb, mask); fig.dataset.kind = 'svg'; hopNext = ''; smileNext = false; layoutBuddy(); syncFace(); };
         if (buddyImgFail.has(id)) return fallback();
-        const img = charImg('buddy-img', L.img);
+        const img = Show.take(id) || charImg('buddy-img', L.img);      // 다음 차례로 미리 풀어 둔 그림이 있으면 그것
         img.width = L.w; img.height = L.h;
         // 끊긴 게 아니라 안 오는 망(지하철 등): 자리가 비어 있을 때만 SVG 로 채우고 계속 기다림. 오면 아래에서 바뀜
         const slow = setTimeout(() => { if (req === buddyReq && buddyId === id && !fig.firstElementChild) fallback(); }, SLOW_IMG_MS);
@@ -4079,17 +4121,17 @@ void main() {
           if (old && state.settings.motionMode !== 'off') {      // 갈아입기: 예전 옷을 그 자리·그 크기로 굳혀 두고 겹쳐 사라지게
             old.style.width = `${old.offsetWidth}px`; old.style.height = `${old.offsetHeight}px`;
             fig.querySelectorAll('.buddy-art.out').forEach(e => e.remove());
-            old.classList.add('out'); setTimeout(() => old.remove(), 340);
+            old.classList.add('out'); setTimeout(() => old.remove(), 440);
             fig.appendChild(art);
           } else fig.replaceChildren(art);
           fig.dataset.kind = 'img'; layoutBuddy(); dressBuddy();
-          if (hopNext) { hopNext = false; hopBuddy(); }
+          if (hopNext) { const soft = hopNext === 'soft'; hopNext = ''; if (!fig.classList.contains('hop')) hopBuddy(soft); }      // 탭하며 이미 뛰는 중이면 그 폴짝에 올라탐
         }, () => { clearTimeout(slow); buddyImgFail.add(id); if (req === buddyReq && buddyId === id) fallback(); });
       }
       /** 얼굴이 움직여도 되는 때: 요약 화면의 캐릭터가 보이고, 움직임을 끄거나 줄이지 않았을 때 */
       const faceAwake = () => state.settings.motionMode !== 'off' && !prefersReducedMotion && !document.hidden && Pager.cur === 0 && isBuddy();
       /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
-      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); };
+      const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); };
       /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
       const SMILE_MS = 820;
       const Smile = (() => {
@@ -4302,18 +4344,109 @@ void main() {
         const half = els.buddyCap.offsetWidth / 2 + 12;
         els.moodBuddy.style.setProperty('--cap-mid', `${Math.round(clamp(capMid, half, Math.max(half, els.moodBuddy.clientWidth - half)))}px`);
       }
-      function hopBuddy() {
+      /** soft = 저절로 갈아입을 때의 살짝 톡 (폴짝의 1/3 높이, 착지 출렁임 없음) */
+      function hopBuddy(soft = false) {
         if (state.settings.motionMode === 'off') return;
-        els.buddyFig.classList.remove('hop'); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
-        MeshArt.hop();      // 착지 충격 → 머리·밑단이 한 박자 늦게 출렁
+        els.buddyFig.classList.remove('hop'); els.buddyFig.classList.toggle('soft', soft); void els.buddyFig.offsetWidth; els.buddyFig.classList.add('hop');
+        if (!soft) MeshArt.hop();      // 착지 충격 → 머리·밑단이 한 박자 늦게 출렁
       }
+      /** 탭했을 때의 얼굴: 눈웃음(패치가 없으면 깜빡임) + 고개 갸웃·어깨 들썩 */
+      function greetFace() { MeshArt.tap(); if (!Smile.show()) Blink.now(); }
+      /** 발치 이름표를 2초 */
+      function showCap(text) {
+        els.buddyCap.textContent = text;
+        placeCap(); els.buddyCap.classList.add('on');
+        clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 2000);
+      }
+      /** 오늘의 쇼케이스: 앱을 열거나 도시·구간이 바뀌면 후보를 SHOW_N 벌까지 5.5초마다 저절로 갈아입고 멈춤. 도는 중에 탭하면 그 옷에서 멈추고(눈웃음만), 멈춘 뒤의 탭은 다음 옷으로.
+       *  화면이 안 보이거나 시트·인트로가 덮으면 쉬었다가 돌아온 뒤 적어도 2초는 보고 넘김. 누르는 중·웃는 중·폴짝 중·화면을 미는 중이면 끝날 때까지 미룸. 다음 그림은 2초 전에 받아 풀어 두고, 못 받은 옷은 건너뜀(입던 옷 그대로).
+       *  ?buddy= 미리보기와 후보가 한 벌뿐인 날은 저절로도, 탭으로도 안 바뀜. 움직임 끄기·줄이기에서는 저절로 바뀌지 않고 탭으로만 */
+      const Show = (() => {
+        const EVERY = 5500, LEAD = 2000, REST = 2000;
+        const pinned = MOOD_DEMO.buddy.length > 0 || MOOD_DEMO.closed || MOOD_DEMO.smile;
+        let at = '', left = 0, wait = EVERY, timer = null, due = 0, k = 1, nxt = null, changing = false;      // left 남은 자동 전환 · wait 다음 전환까지 · k 몇 번째 다음 옷을 준비하는지(못 받으면 +1) · nxt 미리 푼 그림
+        const many = () => !pinned && Closet.pool.length > 1;
+        const open = () => Pager.cur === 0 && isBuddy() && !document.hidden && !openSheetEl() && !els.appShell.classList.contains('intro-on');
+        const worn = () => { const a = buddyArt(); return !!a && a.dataset.look === Closet.cur; };      // 갈아입는 중(그림을 푸는 중)이 아님
+        const busy = () => Pager.dragging() || Smile.on || els.buddyFig.matches('.press, .hop');
+        const clear = () => { clearTimeout(timer); timer = null; };
+        function prep() {
+          const id = Closet.nth(k);
+          if (nxt && nxt.id === id) return nxt;
+          const L = CHARS.looks[id], a = nxt = { id, ok: null, imgs: [L.img, ...['blink', 'smile'].filter(p => L[p]).map(p => L[p].img)].map(src => charImg('buddy-img', src)) };
+          a.done = Promise.all(a.imgs.map((im, i) => decoded(im).catch((e) => { if (!i) throw e; }))).then(() => { a.ok = true; }, () => { a.ok = false; });
+          return a;
+        }
+        function start(ms) {
+          clear(); due = performance.now() + ms;
+          if (ms > LEAD) { timer = setTimeout(() => start(LEAD), ms - LEAD); return; }
+          prep(); timer = setTimeout(fire, ms);
+        }
+        function fire() {
+          timer = null;
+          if (!awake()) { wait = REST; return; }      // 다시 보이면 sync 가 이어 감
+          if (busy()) return start(400);
+          const a = prep();
+          if (a.ok) { left--; turn('soft'); }
+          else if (a.ok === null) start(300);
+          else if (++k < Closet.pool.length) start(300);
+          else giveUp();
+        }
+        const awake = () => left > 0 && faceAwake() && open() && worn();
+        function giveUp() { left = 0; k = 1; nxt = null; }
+        function turn(hop) {
+          const id = Closet.turn(k);
+          clear(); k = 1; wait = EVERY; buddyImgFail.delete(id);
+          hopNext = prefersReducedMotion ? '' : hop; smileNext = hop === 'full';
+          showCap(CHARS.looks[id].name);
+          renderMood(true);
+        }
+        /** 탭: 준비된 다음 옷으로 바로, 아직이면 받는 대로. 받는 사이 옷·도시가 바뀌거나 화면을 떠나면 없던 일로 */
+        async function change() {
+          if (changing) return;
+          changing = true; k = 1;
+          const was = `${at}|${Closet.cur}`;
+          try {
+            for (; k < Closet.pool.length; k++) {
+              const a = prep();
+              if (a.ok === null) { await a.done; if (was !== `${at}|${Closet.cur}` || !open()) { k = 1; return; } }
+              if (a.ok) return turn('full');
+            }
+            giveUp();
+          } finally { changing = false; }
+        }
+        return {
+          /** 화면을 그릴 때마다: 도시·기준일·구간·후보가 바뀌었으면 처음부터. 옷장에서 고른 옷을 입고 있으면 그대로 둠 */
+          plan() {
+            const now = `${state.activeCityId}|${Closet.key}`;
+            if (now === at) return;
+            at = now; clear(); k = 1; nxt = null; wait = EVERY;
+            left = many() && !Closet.chosen ? Math.min(SHOW_N, Closet.pool.length) - 1 : 0;
+          },
+          /** 상태가 바뀔 때마다 불러도 됨 (syncFace 와 시트·인트로) */
+          sync() {
+            if (awake()) { if (!timer) start(wait); return; }
+            if (timer) { wait = Math.max(REST, due - performance.now()); clear(); }
+            if (!left && !changing && many() && open() && worn() && !(navigator.connection && navigator.connection.saveData)) prep();      // 멈춘 뒤: 탭하면 바로 갈아입게 다음 옷을 풀어 둠
+          },
+          stop() { left = 0; clear(); },
+          tap() {
+            hopBuddy(); greetFace();
+            if (left > 0 && faceAwake()) { left = 0; this.sync(); return; }
+            left = 0;
+            if (many()) change();
+          },
+          /** 미리 푼 본 그림을 넘겨줌 (한 번만) */
+          take(id) { const a = nxt; if (!a || a.id !== id || !a.ok) return null; nxt = null; return a.imgs[0]; },
+          get left() { return left; }
+        };
+      })();
       /** 옷장에서 고른 옷으로 갈아입고 발치에 2초 안내 */
       function wearLook(id) {
-        els.buddyCap.textContent = Closet.wear(id);
-        placeCap(); els.buddyCap.classList.add('on');
+        Show.stop();      // 직접 고르면 쇼케이스는 그만
+        showCap(Closet.wear(id));
         const same = id === buddyId && buddyArt();      // 이미 입고 있는 옷이면 그 자리에서 폴짝만
-        hopNext = !same && !prefersReducedMotion;      // 새 옷이 올라오는 순간 폴짝
-        clearTimeout(capTimer); capTimer = setTimeout(() => els.buddyCap.classList.remove('on'), 2000);
+        hopNext = same || prefersReducedMotion ? '' : 'full'; smileNext = false;
         renderMood(true);
         if (same && !prefersReducedMotion) hopBuddy();
       }
@@ -4448,9 +4581,10 @@ void main() {
         const wx = demo.length ? [...(demo.includes('umb') ? ['rain', 'snow'] : []), ...(demo.includes('mask') ? ['dust'] : [])] : li.wx;
         const umbToday = demo.length ? demo.includes('umb') : li.commute.level === 'bad', aqiBad = wx.includes('dust');
         const look = Closet.open({ exact, bucket, wx, iso: state.view.days[li.outfit.day].date, next: li.outfit.next });
+        Show.plan();
         // 내일 후보도 미리 받음 (저녁 6시 뒤에는 오늘 목록이 이미 내일 기준)
         const tm = !demo.length && !li.outfit.next && state.view.days[state.view.todayIdx + 1] ? lifeIndex(state.view.todayIdx + 1) : null;
-        Stock.plan([Closet.auto, ...Closet.pool, ...Closet.list.filter(id => !CHARS.looks[id].only), ...(tm ? lookPool(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date) : [])]);
+        Stock.plan([Closet.auto, ...Closet.queue, ...Closet.list.filter(id => !CHARS.looks[id].only), ...(tm ? lookPool(bucketOf(tm.outfit.feel), tm.wx, state.view.days[tm.outfit.day].date) : [])]);
         showBuddy(look, wx.includes('rain'), aqiBad);
         // 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만
         const wear = `${li.outfit.label} 입어요`;
@@ -5822,6 +5956,7 @@ void main() {
           root.remove();
           els.appShell.classList.remove('intro-on');
           [els.kpiIconBox, els.heroTemp, els.moodIcon, els.moodTemp].forEach(el => { el.style.visibility = ''; });
+          Show.sync();      // 인트로가 걷힌 뒤부터 첫 옷 5.5초
         }
         /** 날아가 앉을 자리: 요약 화면이면 큰 기온, 추이 화면이면 요약 카드 */
         const landing = () => (Pager.cur === 0 ? [els.moodIcon, els.moodTemp] : [els.kpiIconBox, els.heroTemp]);
@@ -5991,14 +6126,14 @@ void main() {
       function hideSheet(b) {
         if (b.contains(document.activeElement)) document.activeElement.blur();
         b.classList.remove('open'); b.setAttribute('aria-hidden', 'true'); b.inert = true;
-        MeshArt.sync();
+        MeshArt.sync(); Show.sync();
       }
       function openSheet(b) {
         if (b.classList.contains('open')) return;
         b.inert = false;
         b.classList.add('open'); b.setAttribute('aria-hidden', 'false');
         pushLayer(b.id, () => hideSheet(b));
-        MeshArt.sync();      // 시트가 열리면 메시 캐릭터 rAF 를 멈춤
+        MeshArt.sync(); Show.sync();      // 시트가 열리면 메시 캐릭터 rAF·쇼케이스를 멈춤
       }
       function closeSheet(b) { if (!closeLayer(b.id)) hideSheet(b); }
       const openSheetEl = () => allBackdrops.find(b => b.classList.contains('open'));
@@ -6369,8 +6504,7 @@ void main() {
       })();
       els.buddyFig.addEventListener('click', () => {
         triggerHaptic(8);
-        hopBuddy(); MeshArt.tap();      // 고개 갸웃·어깨 들썩
-        if (!Smile.show()) Blink.now();
+        Show.tap();      // 폴짝·눈웃음. 쇼케이스가 멈춰 있으면 다음 옷으로
         setBuddyLine(buddyIdx + 1, true);
       });
       // 꾹(450ms) 누르면 옷장. 10px 넘게 움직이면 취소(화면 밀기가 이김), 연 뒤의 탭은 무시
@@ -6393,7 +6527,7 @@ void main() {
         // 길게 눌러 나오는 그림 저장 메뉴 막기. 기기의 '길게 누르기' 시간이 450ms 보다 짧으면 이게 먼저 오고 터치가 끊기기도 하므로 그 자리에서 옷장을 엶
         fig.addEventListener('contextmenu', (e) => { e.preventDefault(); if (timer) fire(); });
       })();
-      els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') { els.buddyFig.classList.remove('hop'); MeshArt.layout(); } });
+      els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') { els.buddyFig.classList.remove('hop', 'soft'); MeshArt.layout(); Show.sync(); } });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(6); SkySheet.open(); } });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
