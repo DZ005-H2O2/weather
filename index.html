@@ -16,14 +16,14 @@
   <title>날씨 추이 Pro</title>
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.6307fe6d.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.a89ea1ca.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.6307fe6d.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.a89ea1ca.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -1144,7 +1144,8 @@
     .wm-more .lk { display: flex; flex-wrap: wrap; gap: 2px 12px; }
     .wm-more a { color: var(--text-1); text-underline-offset: 2px; }
     .wm-more button, .wm-fail a, .wm-fail button { border: 0; border-radius: 99px; background: var(--surface-3); font-size: 12px; line-height: 1; font-weight: 600; padding: 10px 13px; cursor: pointer; color: var(--text-1); text-decoration: none; }
-    .wm-more button { margin-top: 9px; }
+    .wm-more button { margin-top: 9px; } .wm-more button:disabled { opacity: 0.55; cursor: default; }
+    .wm-more .why { margin: 0 0 9px; font-size: 12px; color: var(--text-1); }
     .wm-zoom { position: absolute; right: 8px; top: 8px; z-index: 5; display: flex; flex-direction: column; border-radius: 13px; overflow: hidden; }
     .wm-zoom button { width: 40px; height: 40px; border: 0; padding: 0; background: transparent; display: grid; place-items: center; cursor: pointer; color: var(--text-1); }
     .wm-zoom button + button { border-top: 1px solid var(--wm-line); } .wm-zoom button:active { background: var(--surface-3); }
@@ -1826,7 +1827,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.81';
+      const APP_VERSION = 'v3.82';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2883,12 +2884,14 @@
         try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* ignore */ }
         const write = (q) => { mem = q; try { localStorage.setItem(KEY, JSON.stringify(q)); } catch { /* ignore */ } };
         return {
+          daily: (why) => /daily|tomorrow/i.test(why || ''),
+          /** t 에 받은 하루 한도 429 가 풀리는 시각(일기도도 같은 식을 씀). 한도는 세계시 0시에 새로 셈 → 2분 여유. wait = 서버가 말한 Retry-After(ms): 풀릴 때까지 남은 시간이라 거듭 받아도 뒤로 안 밀림 */
+          reset: (wait = 0, t = Date.now()) => Math.max((Math.floor(t / DAY) + 1) * DAY + 2 * 60000, t + Math.min(wait, DAY)),
           /** 풀리는 시각(ms). 안 걸려 있으면 0 */
           until(api) { const t = Number(mem[api]) || 0, left = t - Date.now(); return left > 0 && left <= DAY * 2 ? t : 0; },
           async hit(api, res) {
-            const why = await res.clone().text().catch(() => ''), now = Date.now(), sec = Number(res.headers.get('Retry-After')) || 0;
-            if (!/daily|tomorrow/i.test(why)) return;
-            write({ ...mem, [api]: Math.max((Math.floor(now / DAY) + 1) * DAY + 2 * 60000, now + Math.min(sec * 1000, DAY)) });      // 한도는 세계시 0시에 새로 셈 → 2분 여유
+            const why = await res.clone().text().catch(() => '');
+            if (this.daily(why)) write({ ...mem, [api]: this.reset((Number(res.headers.get('Retry-After')) || 0) * 1000) });
           },
           ok(api) { if (mem[api]) { const q = { ...mem }; delete q[api]; write(q); } }
         };
@@ -2908,6 +2911,7 @@
           if (!res.ok) throw new Error(`${api} HTTP ${res.status}`);
           const data = await res.json();
           Quota.ok(api);
+          if (api === 'forecast') Radar.lift();      // 본예보가 되면 하루 한도는 풀린 것 → 일기도도 바로 이어 감
           return data;
         } finally {
           clearTimeout(timer);
@@ -6817,6 +6821,7 @@ void main() {
        *  · 세 번째 화면에 처음 들어올 때(enter) 라이브러리·지도·자료를 부름. 그 전에는 아무것도 요청하지 않음
        *  · 떠나면(leave) 그 자리에서 모두 멈추고, 45초 안에 안 돌아오면 지도를 놓아 줌(WebGL·타일·버퍼 해제)
        *  · 지도의 Open-Meteo 호출은 전용 장부(분 40 · 시 216 · 일 1,152)로 세고, 429 는 지도만 쉼 → 본예보는 그대로
+       *  · 하루 한도 429 는 본예보와 같은 시각(다음 세계시 0시 + 2분, Quota.reset)까지만 쉬고, 본예보가 정상 응답을 받으면 그때 풀림
        *  · 층 순서: 길 → 기상 면(wxf)·레이더 → 해안선 → 등압선·정지 풍향(wx-lines) → 지명 → 움직이는 바람(지명 자리는 비움) → 핀 → 조작부
        */
       const Radar = (() => {
@@ -7014,7 +7019,7 @@ void main() {
         const OMURL = 'https://api.open-meteo.com/v1/forecast', OMVARS = ['precipitation', 'cloud_cover', 'pressure_msl', 'wind_speed_10m', 'wind_direction_10m'];
         const retryAfter = (v) => { const s = Number(v); return v ? Math.max(0, Number.isFinite(s) ? s * 1e3 : Date.parse(v) - Date.now() || 0) : 0; };
         const OM = {
-          led: new Ledger('ledger', [[MIN, 40], [HOUR, 216], [24 * HOUR, 1152]]), store: new Map(), use: {}, busy: null, timer: 0, ttl: 0, st: { k: '', until: 0 }, fail: 0, retry: 0, dead: '', mem: null,
+          led: new Ledger('ledger', [[MIN, 40], [HOUR, 216], [24 * HOUR, 1152]]), store: new Map(), use: {}, busy: null, timer: 0, ttl: 0, st: { k: '', until: 0 }, fail: 0, retry: 0, dead: '', mem: null, hand: 0,
           age: (p) => Date.now() - p.at,
           boot() {
             this.use = LS.get('use') || {};
@@ -7038,13 +7043,28 @@ void main() {
             while (!LS.set(p.key, s)) { const k = old()[0]; if (!k) break; LS.del(k); }
             LS.set('use', this.use);
           },
-          cool() { const c = LS.get('cool') || this.mem; return c && c.until > Date.now() ? c : null; },
-          /** 429: 지도만 쉼. 10 → 30 → 60분, 서버가 더 길게 말하면 그만큼 */
-          limit(after, why) {
-            const now = Date.now(), prev = LS.get('cool') || this.mem, on = this.cool(), step = on ? on.step : Math.min(2, (prev ? prev.step : -1) + 1);      // 쉬는 중에 본예보가 또 429 를 봐도 단계는 그대로
-            const c = { until: Math.max(on ? on.until : 0, now + Math.max([10, 30, 60][step] * MIN, retryAfter(after), /daily|tomorrow/i.test(why || '') ? 24 * HOUR : 0)), step };
-            this.mem = c; LS.set('cool', c); return c;
+          rest(c) { this.mem = LS.set('cool', c) ? null : c; return c; },
+          /** 쉬는 중이면 { until, step, kind: 'day' 하루 한도 · 'min' 분·시 한도 }.
+           *  v3.81 까지는 하루 한도를 '받은 때 + 24시간'으로 적고 종류를 안 적었음 → 60분 넘게 남은 옛 값은 그 429 를 받은 때(24시간 전)를 기준으로 실제로 풀리는 시각으로 줄임. 이미 지났으면 바로 풀림 */
+          cool() {
+            let c = LS.get('cool') || this.mem;
+            if (c && !c.kind && c.until - Date.now() > HOUR) c = this.rest({ ...c, until: Quota.reset(0, c.until - 24 * HOUR), kind: 'day' });
+            return c && c.until > Date.now() ? c : null;
           },
+          /** 429: 지도만 쉼. 하루 한도면 풀리는 시각까지, 아니면 10 → 30 → 60분(서버가 더 길게 말하면 그만큼) */
+          limit(after, why) {
+            const on = this.cool(), prev = LS.get('cool') || this.mem, step = on ? on.step : Math.min(2, (prev ? prev.step : -1) + 1), wait = retryAfter(after);      // 쉬는 중에 본예보가 또 429 를 봐도 단계는 그대로
+            if (Quota.daily(why)) return this.rest({ until: Quota.reset(wait), step, kind: 'day' });
+            return this.rest({ until: Math.max(on ? on.until : 0, Date.now() + Math.max([10, 30, 60][step] * MIN, wait)), step, kind: on ? on.kind || 'min' : 'min' });
+          },
+          /** 본예보가 정상 응답을 받음: 하루 한도 쉼만 풀고, 보고 있으면 바로 받음. 분·시 한도의 쉼은 그대로 둠(30분마다 오는 본예보 성공에 10 → 30 → 60분이 늘 지워져, 36콜짜리 격자가 본예보의 남은 몫을 다시 채움) */
+          lift() {
+            const c = this.cool(); if (!c || c.kind !== 'day') return;
+            LS.del('cool'); this.mem = null; if (this.st.k === 'cool') this.set('');
+            if (live()) this.ask(50);
+          },
+          /** 쉬는 중에 손으로 묻기: 5분에 한 번 */
+          handy: () => Date.now() - (LS.get('hand') || 0) >= 5 * MIN,
           pick(vb) {
             const c = [...this.store.values()].filter(g => g.nx > 1 && this.age(g) < STALE).map(g => ({ g, k: g.covers(vb), f: this.age(g) < FRESH })).filter(o => o.k !== null);
             return c.sort((a, b) => b.f - a.f || a.g.dx - b.g.dx || b.g.at - a.g.at)[0] || null;
@@ -7067,8 +7087,9 @@ void main() {
             if (!n.grid && !n.point) { this.arm(); this.set(n.wide ? 'wide' : ''); return; }
             if (navigator.onLine === false) { this.set('off'); return; }
             if (state.isSyncing) { this.ask(400); return; }      // 본예보가 먼저
-            const c = this.cool();
-            if (c) { this.ask(c.until - Date.now() + Math.random() * 3e4); this.set('cool', c.until); return; }
+            const c = this.cool(), hand = c && Date.now() - this.hand < 15e3 && this.handy(); this.hand = 0;
+            if (hand) LS.set('hand', Date.now());
+            else if (c) { this.ask(c.until - Date.now() + Math.random() * 3e4); this.set('cool', c.until); return; }
             const want = (n.grid ? n.grid.key : '') + '|' + (n.point ? pkey(n.point) : '');
             if (this.dead === want) { this.set('bad'); return; }
             if (this.retry > Date.now()) { this.ask(this.retry - Date.now()); this.set('err', this.retry); return; }
@@ -7124,7 +7145,7 @@ void main() {
             if (a.length) this.ttl = setTimeout(() => this.load(), Math.max(1e3, Math.min(...a) + 50));
           },
           stop() { clearTimeout(this.timer); clearTimeout(this.ttl); if (this.busy) this.busy.ac.abort(); },
-          again() { this.dead = ''; this.retry = 0; this.load(); },
+          again() { this.dead = ''; this.retry = 0; this.hand = Date.now(); this.load(); },
           /** 설정의 '캐시 지우기': 자료만. 호출 장부와 429 쉬는 시각은 남김 */
           clear() { this.store.clear(); this.use = {}; LS.data().forEach(k => LS.del(k)); LS.del('use'); this.dead = ''; G = null; }
         };
@@ -7862,7 +7883,7 @@ void main() {
         trk.insertAdjacentHTML('beforeend', [-2, 0, 6, 12, 18, 24].map(t => `<span class="tick${t ? '' : ' now'}${t === 6 || t === 18 ? ' mid' : ''}" style="left:${t2f(t) * 100}%">${t ? (t > 0 ? '+' : '−') + Math.abs(t) + 'h' : '지금'}</span>`).join(''));
         // 도시 현지 시각 (본예보가 알려 준 시간대). loc 은 폰 시각
         const at = (T) => new Date(T + City.off * 1e3), hh = (T) => at(T).getUTCHours(), hm = (T) => `${pad2(hh(T))}:${pad2(at(T).getUTCMinutes())}`, ymd = (T) => at(T).toISOString().slice(0, 10);
-        const loc = (T) => { const d = new Date(T); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+        const loc = (T) => { const d = new Date(T); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }, later = (T) => (new Date(T).getDate() === new Date().getDate() ? '' : '내일 ') + loc(T);      // 길어야 24시간 뒤
         function when() {
           const T = T_(), a = Math.abs(S.t), o = [['오늘', 0], ['내일', 1], ['어제', -1]].find(x => ymd(NOW + x[1] * 24 * HOUR) === ymd(T)), day = o ? o[0] : WEEKDAYS_KO[at(T).getUTCDay()] + '요일';
           return { t: hm(S.t ? Math.round(T / 6e5) * 6e5 : NOW), r: a < 0.02 ? '지금' : `${day} ${S.t < 0 ? '−' : '+'}${a < 1 ? Math.round(a * 60) + '분' : Math.round(a) + 'h'}`, day: day === '오늘' ? '' : day + ' ' };
@@ -7922,7 +7943,7 @@ void main() {
         const sky = (c) => (c < 20 ? '맑음' : c < 50 ? '구름 조금' : c < 80 ? '구름 많음' : '흐림'), mm = (r) => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
         const cityAt = (k, T) => { const p = OM.point(); return p ? p.val(k, T) : NaN; };      // 도시 값은 그 좌표 예보만. 격자 보간으로 대신하지 않음
         const windAt = (T) => { const u = cityAt('u', T), v = cityAt('v', T); return { s: Math.hypot(u, v), d: isNum(u) ? dirOf(-u, -v) : '' }; };
-        const halted = () => ['cool', 'err', 'bad', 'off'].includes(OM.st.k);
+        const halted = () => ['cool', 'err', 'bad', 'off'].includes(OM.st.k), spent = () => OM.st.k === 'cool' && (LS.get('cool') || OM.mem || {}).kind === 'day';
         function nextRain() {
           const p = OM.point(); if (!p) return '자료 없음';
           for (let i = 1; i < p.time.length; i++) {
@@ -7957,8 +7978,8 @@ void main() {
         function note() {
           const s = OM.st, off = navigator.onLine === false; let t = '';
           if (map && !ready && META.restoring) t = '지도 그림을 되살리는 중…';
-          else if (off || halted()) t = (off || s.k === 'off' ? '연결 끊김' : '광역 예보 일시 중단') + (!off && s.until ? ` · ${loc(s.until)} 이후 다시` : G ? ' · 저장본 표시' : '');
-          else if (s.k === 'wait') t = `새 영역 예보 대기 · ${loc(s.until)}`;
+          else if (off || halted()) t = (off || s.k === 'off' ? '연결 끊김' : spent() ? '오늘 요청 한도 소진' : '광역 예보 일시 중단') + (!off && s.until ? ` · ${later(s.until)} 이후 다시` : '') + (G ? ' · 저장본' + (!off && s.until ? '' : ' 표시') : '');
+          else if (s.k === 'wait') t = `새 영역 예보 대기 · ${later(s.until)}`;
           else if (s.k === 'wide') t = '조금 확대하면 기상장이 보여요';
           else if (radarWant() && RV.err) t = '레이더 연결 안 됨 · 모델 강수';
           else if (radarMode() && V.mz > 7 && RV.cur) t = '레이더 확대';
@@ -7989,8 +8010,10 @@ void main() {
             if (o.length) rows.push(['화면 밖', o.join(', ')]);
           }
           const links = [['https://open-meteo.com/', 'Open-Meteo'], ['https://creativecommons.org/licenses/by/4.0/', 'CC BY 4.0'], ['https://openfreemap.org/', 'OpenFreeMap'], ['https://www.rainviewer.com/', 'RainViewer'], ['./vendor/LICENSE.txt', 'MapLibre']];
-          html('wmMoreB', `<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p>${G ? `예보는 ${loc(G.at)}에 받은 자료예요. 격자 간격이 ${G.dx.toFixed(1)}°라 동네 바람이나 소나기는 나타나지 않아요. ` : ''}레이더는 RainViewer 색을 앱 색으로 바꾼 것이라 강도는 추정값이고, 연보라는 눈이에요.</p>` +
-            `<p class="lk">${links.map(([h, t]) => `<a href="${h}" target="_blank" rel="noopener">${t}</a>`).join('')}</p>${halted() ? '<button type="button" data-a="retry">예보 다시 받기</button>' : ''}`);
+          const u = OM.st.k === 'cool' && navigator.onLine !== false ? OM.st.until : 0, why = !u ? '' : `<p class="why">${spent() ? '오늘 요청 한도를 다 썼어요.' : '예보 서버가 잠깐 쉬어 달라고 했어요.'} ${later(u)} 이후 저절로 다시 받아요.</p>`;
+          const ask = !halted() ? '' : u && !OM.handy() ? '<button type="button" disabled>방금 확인했어요</button>' : `<button type="button" data-a="retry">${u ? '지금 한 번 확인' : '예보 다시 받기'}</button>`;
+          html('wmMoreB', `${why}<dl>${rows.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('')}</dl><p>${G ? `예보는 ${loc(G.at)}에 받은 자료예요. 격자 간격이 ${G.dx.toFixed(1)}°라 동네 바람이나 소나기는 나타나지 않아요. ` : ''}레이더는 RainViewer 색을 앱 색으로 바꾼 것이라 강도는 추정값이고, 연보라는 눈이에요.</p>` +
+            `<p class="lk">${links.map(([h, t]) => `<a href="${h}" target="_blank" rel="noopener">${t}</a>`).join('')}</p>${ask}`);
         }
         $('wmHud').addEventListener('click', () => openMore($('wmMore').hidden));
         $('wmMore').addEventListener('click', (e) => { if (e.target.closest('[data-a="retry"]')) OM.again(); });
@@ -8101,6 +8124,8 @@ void main() {
             const why = await res.clone().text().catch(() => ''), c = OM.limit(res.headers.get('Retry-After'), why);
             if (live()) { OM.set('cool', c.until); OM.ask(c.until - Date.now() + Math.random() * 3e4); }
           },
+          /** 본예보가 정상 응답을 받음 */
+          lift() { OM.lift(); },
           /** 설정의 '캐시 지우기' */
           clear() { OM.stop(); OM.clear(); if (!booted) return; RV.clear(); redraw(); if (live()) { OM.ask(); RV.ensure(); } hud(); }
         };
