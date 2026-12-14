@@ -1830,7 +1830,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.88';
+      const APP_VERSION = 'v3.89';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2442,16 +2442,16 @@
           function tick(dt, G) {
             const wn = G ? Math.min(1.43, G.wind / 14) : 0, g = G ? Math.max(0, G.gust || 0) : 0;
             if (G && G.wind >= 3) {
-              const I = Math.pow(wn, 1.6) * (0.3 + 0.7 * Math.min(g, 2.2) / 1.4);      // 3m/s 아주 드묾 · 8 보통 · 14 이상 돌풍 따라 0.4~1.6
+              const side = G.dir < 0 ? 0.6 : 1, I = side * Math.pow(wn, 1.6) * (0.3 + 0.7 * Math.min(g, 2.2) / 1.4);      // 3m/s 아주 드묾 · 8 보통 · 14 이상 돌풍 따라 0.4~1.6
               acc += dt * 30 * I * (1 + 0.8 * G.xs); accD += dt * 30 * I * (wn > 0.15 ? 1 : 0);
               while (acc >= 1) { acc -= 1; if (st.length < 60) spawn(G, 'st', g, wn, false); }
               while (accD >= 1) { accD -= 1; if (dots.length < 40) spawn(G, 'dot', g, wn, false); }
               if (G.evt !== lastEvt) { lastEvt = G.evt; if (G.xs > 0) burstAt = G.t + 0.28; }      // 돌풍 0.28초 뒤 한 무리 → +0.5초 전후 몸을 가로지름(머리끝 정점과 같은 때)
-              if (burstAt > 0 && G.t >= burstAt) { burstAt = -1; const m = Math.round(9 + 9 * G.xs); for (let i = 0; i < m; i++) { spawn(G, 'st', g, wn, true); spawn(G, 'dot', g, wn, false); } }
+              if (burstAt > 0 && G.t >= burstAt) { burstAt = -1; const m = Math.round((9 + 9 * G.xs) * side); for (let i = 0; i < m; i++) { spawn(G, 'st', g, wn, true); spawn(G, 'dot', g, wn, false); } }
             } else { acc = accD = 0; burstAt = -1; }
             const k = 0.55 + 0.45 * Math.min(g, 2.2) / 1.1;      // 이미 나온 결도 지금 돌풍 따라 빨라지고 느려짐
-            for (let i = st.length - 1; i >= 0; i--) { const q = st[i]; q.age += dt; const kk = q.fast ? 1 : k; q.x += q.vx * kk * dt; q.y += (q.vy + 14 * Math.sin(q.age * 5 + q.wob)) * kk * dt; if (q.age > q.life || q.x - q.len > FW + 20 || q.x + q.len < -20) st.splice(i, 1); }
-            for (let i = dots.length - 1; i >= 0; i--) { const q = dots[i]; q.age += dt; q.x += q.vx * k * dt; q.y += (q.vy + 40 * Math.sin(q.age * 7 + q.ph)) * dt; if (q.age > q.life || q.x > FW + 10 || q.x < -10) dots.splice(i, 1); }
+            for (let i = st.length - 1; i >= 0; i--) { const q = st[i]; q.age += dt; const kk = q.fast ? 1 : k; q.x += q.vx * kk * dt; q.y += (q.vy + 14 * Math.sin(q.age * 5 + q.wob)) * kk * dt; if (q.age > q.life || (q.vx > 0 && q.x - q.len > FW + 20) || q.x + q.len < -20) st.splice(i, 1); }
+            for (let i = dots.length - 1; i >= 0; i--) { const q = dots[i]; q.age += dt; q.x += q.vx * k * dt; q.y += (q.vy + 40 * Math.sin(q.age * 7 + q.ph)) * dt; if (q.age > q.life || (q.vx > 0 && q.x > FW + 10) || q.x < -10) dots.splice(i, 1); }
           }
           let geo = null;
           function draw(c, G, night) {
