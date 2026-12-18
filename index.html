@@ -94,7 +94,7 @@
       --precip-text: color-mix(in srgb, var(--min) 62%, #ffffff);
       --snow: #f2f8ff;
       --snow-bar: #b9d3ee;
-      --dust: #d9c59c;
+      --dust: #e6c48c;
       --thunder: #ffd75e;
       --thunder-glow: #eef3ff;
       --moon-lit: #eef1f6;
@@ -169,7 +169,7 @@
       --precip-text: var(--min);
       --snow: #4f9ad8;
       --snow-bar: #8db8e2;
-      --dust: #a8916a;
+      --dust: #b07d3e;
       --thunder: #e0a800;
       --thunder-glow: #ffe9a3;
       --moon-lit: #fdfdfd;
@@ -791,8 +791,6 @@
     .day-aqi.none { opacity: 0.35; }
     .day-aqi.lv1 { --c: var(--aqi-good); } .day-aqi.lv2 { --c: var(--aqi-mod); } .day-aqi.lv3 { --c: var(--aqi-bad); } .day-aqi.lv4 { --c: var(--aqi-verybad); }
     .chart-card.dense .day-aqi { font-size: 0; width: 12px; height: 4px; padding: 0; border-radius: 2px; background: var(--c); }
-    .dust-mote { fill: var(--dust); opacity: 0.6; animation: dustDrift 6s ease-in-out infinite; }
-    @keyframes dustDrift { 0%, 100% { transform: translate(0, 0); opacity: 0.25; } 50% { transform: translate(5px, -2px); opacity: 0.8; } }
     .day-pop { font-size: 10px; font-weight: 600; color: var(--precip-text); line-height: 1.2; white-space: nowrap; }
     .day-temp { font-size: 10.5px; font-weight: 600; color: var(--text-2); line-height: 1.2; }
 
@@ -1810,7 +1808,7 @@
               <summary>차트 세부 표시 <span class="cnt">8개</span></summary>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">습도 축 자동 맞춤</span><span class="setting-desc">값 범위에 맞춰 변화 폭을 크게 보기</span></div><label class="switch"><input type="checkbox" id="optDynamicHum" /><span class="slider"></span></label></div>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">기온 차트에 비</span><span class="setting-desc">기온 차트 바닥에 시간별 강수량 · 많이 오면 비 내림</span></div><label class="switch"><input type="checkbox" id="optRainOnTemp" /><span class="slider"></span></label></div>
-              <div class="setting-row"><div class="setting-texts"><span class="setting-name">기온 차트에 미세먼지 안개</span><span class="setting-desc">위쪽에 시간별 먼지 안개 · 나쁨이면 먼지가 떠다님 (예보는 5일까지)</span></div><label class="switch"><input type="checkbox" id="optDustHaze" /><span class="slider"></span></label></div>
+              <div class="setting-row"><div class="setting-texts"><span class="setting-name">기온 차트에 미세먼지 표시</span><span class="setting-desc">나쁨인 시각에 아래쪽 모래 알갱이 띠 · 예보는 5일까지</span></div><label class="switch"><input type="checkbox" id="optDustHaze" /><span class="slider"></span></label></div>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">0°C 기준선</span><span class="setting-desc">영하 최저기온은 얼음색으로 표시</span></div><label class="switch"><input type="checkbox" id="optZeroLine" /><span class="slider"></span></label></div>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">선택한 열 강조</span><span class="setting-desc">차트에서 선택한 날짜 열을 옅게 표시</span></div><label class="switch"><input type="checkbox" id="optZoneShading" /><span class="slider"></span></label></div>
               <div class="setting-row"><div class="setting-texts"><span class="setting-name">숫자 라벨 강조</span><span class="setting-desc">선택한 날과 최고·최저만 진하게</span></div><label class="switch"><input type="checkbox" id="optSmartLabels" /><span class="slider"></span></label></div>
@@ -1851,7 +1849,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.99';
+      const APP_VERSION = 'v4.00';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -1908,7 +1906,7 @@
         bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
         radarLayer: 'rain',        // 일기도에서 마지막으로 본 레이어: rain | wind | pressure | clouds
         showRainOnTemp: true,
-        showDustHaze: false,       // 기온 차트 위쪽에 시간별 미세먼지 안개(옵션)      // 기온 차트(시간 흐름) 바닥에 시간별 강수 막대 + 많이 오면 비 내리는 효과
+        showDustHaze: false,       // 기온 차트 바닥에 미세먼지 나쁨 시각(옵션, v4.00)      // 기온 차트(시간 흐름) 바닥에 시간별 강수 막대 + 많이 오면 비 내리는 효과
         showZeroLine: true,
         showZoneShading: true,
         smartLabels: true,
@@ -2307,8 +2305,6 @@
         const byPm10 = g10 > g25;
         return { level, label: AQI_LEVELS[level].label, color: AQI_LEVELS[level].color, kind: byPm10 ? '미세' : '초미세', value: byPm10 ? pm10 : pm25 };
       }
-      /** 미세먼지 심한 정도: 1 = '나쁨' 경계 (초미세 35 · 미세 80) */
-      const dustSev = (h) => (h.pm25 == null && h.pm10 == null ? null : Math.max((h.pm25 || 0) / 35, (h.pm10 || 0) / 80));
       /** 칸에 들어가는 첫 문구를 고름 (말줄임 대신 짧은 형식으로) */
       /** 한 줄 상자가 넘치는지. scrollWidth는 정수라 1px 미만 넘침을 놓치므로(그래도 말줄임표는 생김) 실제 글자 끝 위치도 확인 */
       function overflows(box) {
@@ -5951,6 +5947,8 @@ void main() {
         };
         const smart = state.settings.smartLabels;
         const freezeOn = state.settings.showZeroLine;
+        const wBoxes = [];      // 먼지 띠가 비울 글자 자리
+        const lab = (x, y, text, size, fill, weight, opacity) => { wBoxes.push(inkAt(W, x, y, text, size, weight).box); return label(W, x, y, text, size, fill, weight, opacity); };
         const mk = days.map((d, i) => {
           const m = marks[i], sel = i === state.selectedIndex, isPast = i < t;
           const eMax = !smart || sel || i === hi, eMin = !smart || sel || i === lo;
@@ -5963,12 +5961,16 @@ void main() {
           return `
             <rect class="band-max" x="${m.x0.toFixed(1)}" y="${(m.maxY - th / 2).toFixed(1)}" width="${wd}" height="${th}" rx="${th / 2}" fill="url(#bandMax)" opacity="${op}"/>
             <rect class="band-min" x="${m.x0.toFixed(1)}" y="${(m.minY - th / 2).toFixed(1)}" width="${wd}" height="${th}" rx="${th / 2}" fill="${gMin}" opacity="${op}"/>
-            ${!showMax ? '' : label(W, m.cx, clearZero(m.maxY - 5, zeroY, -1), `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, (eMax ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}
-            ${!showMin ? '' : label(W, m.cx, clearZero(m.minY + 14, zeroY, 1), `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, (eMin ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}`;
+            ${!showMax ? '' : lab(m.cx, clearZero(m.maxY - 5, zeroY, -1), `${Math.round(d.max)}°`, sel ? 12.5 : eMax ? 11.5 : 10.5, 'var(--max)', eMax ? 700 : 500, (eMax ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}
+            ${!showMin ? '' : lab(m.cx, clearZero(m.minY + 14, zeroY, 1), `${Math.round(d.min)}°`, sel ? 12.5 : eMin ? 11.5 : 10.5, minC, eMin ? 700 : 500, (eMin ? 1 : 0.88) * (i - t >= 4 ? 0.9 : 1))}`;
         }).join('');
 
         const dash = prog < 1 ? `stroke-dasharray="3000" stroke-dashoffset="${(3000 * (1 - prog)).toFixed(1)}"` : '';
-        paint(els.tempSvg, 'flow', W, H, selColumn(W, H, state.selectedIndex, n), mk, () => { const rain = rainOf(); return [`
+        if (state.settings.showZeroLine && zeroY != null) wBoxes.push(inkAt(W, W, zeroY - 4, '0°', 9.5, 600).box);
+        const nowH = nowMinutes() / 60;
+        const dust = dustBand(v.ext.flatMap((e, i) => e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), key: `${i}:${h.hour}`, lv: aqiLv(h), past: i < t || (i === t && h.hour + 1 < nowH) }))),
+          { W, floor: rainH ? H - 3 - (rainH - 12) - 14 : H - 5, step: cw / 24, boxes: wBoxes, uid: 'w' });
+        paint(els.tempSvg, 'flow', W, H, selColumn(W, H, state.selectedIndex, n) + dust, mk, () => { const rain = rainOf(); return [`
           <defs>
             <linearGradient id="flowStroke" gradientUnits="userSpaceOnUse" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}">
               <stop offset="0%" stop-color="var(--max)"/><stop offset="100%" stop-color="var(--min)"/>
@@ -5986,7 +5988,6 @@ void main() {
           ${nightBands((i, h) => X_PAD + cw * (i + h / 24), days.map((_, i) => i), H, W)}
           ${seps()}
           ${zeroLine(W, zeroY)}
-          ${dustLayer(v.ext.flatMap((e, i) => e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), sev: dustSev(h), live: i > t || (i === t && h.hour + 1 >= nowMinutes() / 60) }))), { top: topPad - 14, depth: plotH * 0.55, uid: 'w' })}
           ${rain.under}
           <path d="${area()}" fill="url(#flowFill)" opacity="${prog.toFixed(2)}"/>
           ${extras()}
@@ -5999,32 +6000,44 @@ void main() {
           ${rain.over}`]; });
       }
 
-      /** 기온 차트 위쪽: 시간별 미세먼지 안개 (나쁨에 가까울수록 두껍게), 나쁨 이상이면 먼지 알갱이가 떠다님
-       *  pts: [{ x, sev, live }] 시간 순 */
-      function dustLayer(pts, { top, depth, uid }) {
-        if (!state.settings.showDustHaze || pts.every(p => p.sev == null)) return '';
-        const sm = pts.map((_, i) => {
-          let a = 0, n = 0;
-          for (let k = -3; k <= 3; k++) { const q = pts[i + k]; if (q && q.sev != null) { a += q.sev; n++; } }
-          return n ? a / n : null;
+      /** 기온 차트 바닥: 미세먼지 '나쁨' 이상인 시각에 모래 알갱이 띠 (v4.00). 강수 막대·mm 글자 바로 위(floor), 곡선·글자보다 아래 층(.pick-u).
+       *  양끝은 7px 동안 옅어지고, 글자 자리(boxes)는 비우고, 지난 시각은 옅게. '매우 나쁨'이면 더 두껍게. 구름·안개는 차트에 안 그림(띠의 아이콘·배경)
+       *  pts: [{ x, key, lv(등급 0~4), past }] 시간 순 */
+      const DUST_H = [0, 0, 0, 7, 11];
+      const aqiLv = (h) => (getAqiGrade(h.pm25, h.pm10) || {}).level || 0;
+      function dustBand(pts, { W, floor, step, boxes = [], uid }) {
+        if (!state.settings.showDustHaze) return '';
+        const runs = []; let r = null;
+        pts.forEach((p, i) => { if (p.lv >= 3) { if (r && r.b === i - 1) r.b = i; else runs.push(r = { a: i, b: i }); } else r = null; });
+        if (!runs.length) return '';
+        const f = (v) => v.toFixed(1), top = floor - DUST_H[4] - 1.5, tall = floor - top;
+        const xs = (r) => [Math.max(0, pts[r.a].x - step / 2), Math.min(W, pts[r.b].x + step / 2)];
+        // 가로로 옅어지는 흰 띠(가림판용). edge = 양끝 옅어지는 폭, hole = 검은 띠(글자 자리 비움)
+        const fade = (id, x0, x1, edge, color) => {
+          const e = Math.min(0.5, edge / Math.max(1, x1 - x0));
+          return [`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${f(x0)}" y1="0" x2="${f(x1)}" y2="0"><stop offset="0" stop-color="${color}" stop-opacity="0"/><stop offset="${e.toFixed(3)}" stop-color="${color}"/><stop offset="${(1 - e).toFixed(3)}" stop-color="${color}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></linearGradient>`,
+            `<rect x="${f(x0)}" y="${f(top)}" width="${f(x1 - x0)}" height="${f(tall)}" fill="url(#${id})"/>`];
+        };
+        let defs = '', mask = '', body = '', edge = '';
+        runs.forEach((r, k) => {
+          const [x0, x1] = xs(r), hh = (i) => f(floor - DUST_H[pts[i].lv]);
+          let line = `M ${f(x0)} ${hh(r.a)}`;
+          for (let i = r.a; i <= r.b; i++) line += ` L ${f(clamp(pts[i].x, x0, x1))} ${hh(i)}`;
+          line += ` L ${f(x1)} ${hh(r.b)}`;
+          body += `<path d="${line} L ${f(x1)} ${f(floor)} L ${f(x0)} ${f(floor)} Z" data-from="${pts[r.a].key}" data-to="${pts[r.b].key}"/>`;
+          edge += `<path d="${line}"/>`;
+          const [g, rect] = fade(`dustE${uid}${k}`, x0, x1, 7, '#fff'); defs += g; mask += rect;
         });
-        const dep = (v) => (v == null ? 0 : clamp((v - 0.5) / 1.5, 0, 1) * depth);
-        if (sm.every(v => dep(v) < 1)) return '';
-        let d = `M ${pts[0].x.toFixed(1)} ${top}`;
-        pts.forEach((p, i) => { d += ` L ${p.x.toFixed(1)} ${(top + dep(sm[i])).toFixed(1)}`; });
-        d += ` L ${pts[pts.length - 1].x.toFixed(1)} ${top} Z`;
-        let motes = '';
-        const mode = motion();
-        if (mode !== 'off') {
-          pts.forEach((p, i) => {
-            if (!p.live || !(sm[i] >= 1) || i % (mode === 'subtle' ? 4 : 2)) return;
-            const yy = top + 4 + ((i * 0.618) % 1) * Math.max(6, dep(sm[i]) - 6);
-            motes += `<circle class="dust-mote" cx="${p.x.toFixed(1)}" cy="${yy.toFixed(1)}" r="${(0.7 + (i % 3) * 0.3).toFixed(1)}" style="animation-duration:${(5 + (i % 5)).toFixed(0)}s;animation-delay:-${(i % 7) * 0.8}s"/>`;
-          });
-        }
-        return `<defs><linearGradient id="dustG${uid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--dust)" stop-opacity="0.5"/><stop offset="1" stop-color="var(--dust)" stop-opacity="0.04"/></linearGradient>
-            <filter id="dustF${uid}" x="-5%" y="-30%" width="110%" height="160%"><feGaussianBlur stdDeviation="2.2"/></filter></defs>
-          <path d="${d}" fill="url(#dustG${uid})" filter="url(#dustF${uid})"/>${motes}`;
+        // 지난 시각: 가림판을 반쯤 어둡게
+        const lastPast = pts.reduce((a, p, i) => (p.past ? i : a), -1);
+        if (lastPast >= runs[0].a) mask += `<rect x="0" y="${f(top)}" width="${f(Math.min(W, pts[lastPast].x + step / 2))}" height="${f(tall)}" fill="#000" opacity="0.55"/>`;
+        // 글자 자리: 위아래로 띠와 닿는 글자만, 좌우 4px 은 옅어지며
+        boxes.filter(b => b[1] < floor + 3 && b[3] > top - 3).forEach((b, k) => {
+          const [g, rect] = fade(`dustH${uid}${k}`, b[0] - 5.5, b[2] + 5.5, 4, '#000'); defs += g; mask += rect;
+        });
+        return `<defs><pattern id="dustP${uid}" width="3.6" height="3.6" patternUnits="userSpaceOnUse" y="${f(floor)}"><circle cx="0.9" cy="0.9" r="0.72" fill="var(--dust)"/><circle cx="2.7" cy="2.7" r="0.72" fill="var(--dust)"/></pattern>${defs}
+            <mask id="dustM${uid}" maskUnits="userSpaceOnUse" x="0" y="${f(top - 1)}" width="${W}" height="${f(tall + 2)}">${mask}</mask></defs>
+          <g class="dust-band" mask="url(#dustM${uid})"><g fill="url(#dustP${uid})">${body}</g><g fill="none" stroke="var(--dust)" stroke-width="1" opacity="0.7">${edge}</g></g>`;
       }
 
       /** 기온 차트 바닥: 시간별 강수 막대 + 합계, 비·눈 오는 시간대에 빗줄기(2mm/h↑)·보슬비·눈송이가 내림
@@ -6248,7 +6261,9 @@ void main() {
           ${selTxt}
           ${appTxt}
           ${rainOf(true).over}`;
-        paint(els.tempSvg, 'hours', W, H, '', over, () => {
+        const dust = dustBand(hrs.map((h, i) => ({ x: xs[i], key: `${h.hour}`, lv: aqiLv(h), past: off < 0 || (off === 0 && h.hour + 1 < nowH) })),
+          { W, floor: rainH ? H - 19 - (rainH - 11) - 14 : H - 21, step: hStep, boxes, uid: 'h' });
+        paint(els.tempSvg, 'hours', W, H, dust, over, () => {
         const line = fullPath(tPts), area = `${line} L ${lastX.toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
         return [`
           <defs>
@@ -6263,7 +6278,6 @@ void main() {
           ${tripMarks()}
           ${nowMark}
           ${zeroRule(W, zeroY)}
-          ${dustLayer(hrs.map((h, i) => ({ x: xs[i], sev: dustSev(h), live: off > 0 || (off === 0 && h.hour + 1 >= nowH) })), { top: topPad - 18, depth: plotH * 0.55, uid: 'h' })}
           ${rainOf(false).under}
           <path d="${area}" fill="url(#hFill)"/>
           <path d="${fullPath(aPts)}" fill="none" stroke="var(--apparent)" stroke-width="1.3" stroke-dasharray="2 3"/>
