@@ -14,6 +14,23 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="theme-color" content="#0d1324" id="metaThemeColor" />
   <title>날씨 추이 Pro</title>
+  <meta name="description" content="오늘 날씨와 옷차림, 우산까지 한눈에" />
+  <!-- 링크 미리보기(카톡·문자 등): 스크립트 없이 이 태그만 읽으므로 고정 내용. 주소는 공유 주소와 같은 꼴(끝 '/') (v3.99) -->
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="날씨 추이 Pro" />
+  <meta property="og:title" content="날씨 추이 Pro" />
+  <meta property="og:description" content="오늘 날씨와 옷차림, 우산까지 한눈에" />
+  <meta property="og:url" content="https://dz005-h2o2.github.io/weather/" />
+  <meta property="og:image" content="https://dz005-h2o2.github.io/weather/share/card.b17dbf57.png" />
+  <meta property="og:image:type" content="image/png" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta property="og:image:alt" content="날씨 추이 Pro · 계절 옷차림 캐릭터 세 명" />
+  <meta property="og:locale" content="ko_KR" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="날씨 추이 Pro" />
+  <meta name="twitter:description" content="오늘 날씨와 옷차림, 우산까지 한눈에" />
+  <meta name="twitter:image" content="https://dz005-h2o2.github.io/weather/share/card.b17dbf57.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <link rel="preload" href="fonts/pretendard-subset.2905b172.woff2" as="font" type="font/woff2" crossorigin />
@@ -1834,7 +1851,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.98';
+      const APP_VERSION = 'v3.99';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -9159,9 +9176,21 @@ void main() {
       }
       window.addEventListener('hashchange', () => { if (applyHashCity()) { lastAutoLocate = Date.now(); loadActiveCity(false, true); } });
 
+      /** 공유 주소는 늘 앱 첫 화면 한 가지 꼴(…/weather/#위도,경도,이름): index.html·?p=·?buddy= 같은 꼬리는 떼어 냄.
+       *  카톡은 주소마다 미리보기 카드를 따로 저장하므로 끝의 '/' 까지 한 꼴로 (v3.99) */
       function shareLink() {
         const c = getCityById(state.activeCityId);
-        return `${location.href.split('#')[0]}#${encodeURIComponent(`${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)},${c.name}`)}`;
+        return `${new URL('./', location.href).href}#${encodeURIComponent(`${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)},${c.name}`)}`;
+      }
+      /** 공유 글 첫 줄: 지금 날씨(currentRec) + 캐릭터 말풍선의 첫 마디(keyLine)를 그대로. 예보가 없으면 '' (v3.99)
+       *  예: '동탄 3° 눈 · 체감 1° · 지금 밖에 눈 와요. 우산 꼭 챙겨요!' */
+      function shareNowLine() {
+        const v = state.view, c = v && currentRec();
+        if (!c) return '';
+        const t = v.todayIdx, AMH = cAm(), amNext = Math.floor(nowMinutes() / 60) >= 18 && !!v.ext[t + 1];
+        const am = hourRec(amNext ? v.ext[t + 1] : v.ext[t], AMH), amOk = !!am && am.hour === AMH, li = lifeIndex(t);
+        const name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
+        return `${name} ${Math.round(c.temp)}° ${getWeatherInfo(c.code).label} · 체감 ${Math.round(c.app)}° · ${keyLine(li, buddySignal(li), amNext, am, amOk)}`;
       }
       els.shareBtn.addEventListener('click', async () => {
         const url = shareLink();
@@ -9172,12 +9201,12 @@ void main() {
         catch { els.shareUrl.select(); showToast('아래 링크를 길게 눌러 복사하세요'); }
       });
 
-      // 헤더 공유 버튼: 휴대폰 공유 창(카톡 등)으로 지금 도시 링크 + 한 줄 요약. 공유 창이 없으면 링크 복사
+      // 헤더 공유 버튼: 휴대폰 공유 창(카톡 등)으로 지금 날씨 한 줄 + 한 줄 요약 + 지금 도시 링크(카톡에선 미리보기 카드). 공유 창이 없으면 링크 복사
       $('headerShareBtn').addEventListener('click', async () => {
         triggerHaptic(6);
         if (location.protocol === 'file:') { showToast('파일로 열면 공유 링크가 동작하지 않아요 (웹 주소로 열어 주세요)'); return; }
         const url = shareLink(), name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
-        const text = state.view ? buildShareSummary() : `${name} 날씨`;
+        const now = shareNowLine(), text = state.view ? [now, buildShareSummary()].filter(Boolean).join('\n') : `${name} 날씨`;
         if (navigator.share) {
           try { await navigator.share({ title: `${name} 날씨 · 날씨 추이 Pro`, text, url }); return; }
           catch (e) { if (e && e.name === 'AbortError') return; }      // 사용자가 닫음
