@@ -1,22 +1,35 @@
 name: 날씨 알림
 
+# GitHub 예약 실행은 몇 분~몇 시간씩 늦게 돌 수 있음 → 15분마다 돌리고,
+# 보낼지는 notify.py 가 한국 시각의 창으로 정함 (아침 06:15~09:00 · 퇴근 전 16:45~18:00 · 저녁 20:45~23:00 요약,
+# 06:30~22:30 '곧 비·강풍·먼지 …' 알림, 23:00~06:15 은 예보도 안 받고 끝).
+# 같은 알림을 두 번 보내지 않도록 보내기 전에 ntfy 보관 메시지를 읽음 (상태 저장 없음, 저장소 쓰기 권한 없음).
 on:
   schedule:
-    - cron: '30 21 * * *'   # 매일 06:30 (한국 시간) - 오늘 출근길
-    - cron: '0 12 * * *'    # 매일 21:00 (한국 시간) - 내일 예보
-  workflow_dispatch:         # Actions 탭에서 직접 실행 (시험용)
+    # 매시 7·22·37·52분 (붐비는 정각·30분을 피함), UTC 21~23·0~13시 = 한국 06:07~22:52
+    - cron: '7,22,37,52 21-23,0-13 * * *'
+  workflow_dispatch:         # Actions 탭에서 직접 실행 (시험용, 창·중복 판정 없이 바로 보내고 '수동' 태그)
     inputs:
       mode:
-        description: 'morning(오늘) 또는 evening(내일)'
+        description: 'morning(오늘) · evening(내일) · commute(퇴근길) · events(지금 걸리는 곧 알림 전부) · auto'
         default: 'evening'
         required: false
+      kind:
+        description: '종류 하나만 시험 (rain·clear·thunder·wind·dust·dustclear·drop·freeze 는 보기 글, weekend·weekly 는 저녁 요약에 붙여서)'
+        default: ''
+        required: false
       always:
-        description: '특이사항 없어도 보내기 (1 = 보냄)'
+        description: '특이사항 없어도 요약 보내기 (1 = 보냄)'
         default: '1'
         required: false
 
 permissions:
   contents: read
+
+# 늦게 몰려 시작한 실행이 겹쳐 같은 알림을 두 번 보내지 않게 한 번에 하나씩
+concurrency:
+  group: notify
+  cancel-in-progress: false
 
 jobs:
   notify:
@@ -31,8 +44,14 @@ jobs:
           LAT: '37.2007'
           LON: '127.0706'
           PLACE: '동탄'
-          # 출퇴근 시각: 저장소 Settings > Secrets and variables > Actions > Variables 에서 바꿀 수 있음 (앱 설정과는 따로)
+          # 저장소 Settings > Secrets and variables > Actions > Variables 에서 바꿀 수 있음 (앱 설정과는 따로)
           COMMUTE_AM: ${{ vars.COMMUTE_AM || '8' }}
           COMMUTE_PM: ${{ vars.COMMUTE_PM || '18' }}
+          NOTIFY_OFF: ${{ vars.NOTIFY_OFF || '' }}      # 끌 종류, 쉼표로 (예: drop,freeze)
+          AM_WINDOW: ${{ vars.AM_WINDOW || '' }}        # 비우면 기본값 (notify.py 머리 주석)
+          PM_WINDOW: ${{ vars.PM_WINDOW || '' }}
+          COMMUTE_WINDOW: ${{ vars.COMMUTE_WINDOW || '' }}
+          SOON_WINDOW: ${{ vars.SOON_WINDOW || '' }}
           MODE: ${{ github.event.inputs.mode || 'auto' }}
+          KIND: ${{ github.event.inputs.kind || '' }}
           ALWAYS: ${{ github.event.inputs.always || '' }}
