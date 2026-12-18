@@ -1830,7 +1830,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v3.96';
+      const APP_VERSION = 'v3.97';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2417,7 +2417,7 @@
       const particleEngine = (() => {
         // 그리는 곳: 평소엔 앱 배경 캔버스, 요약 화면에서 비·눈이면 풍경 앞 캔버스(풍경에 가려지지 않게)
         let cv = els.weatherCanvas, ctx = cv.getContext ? cv.getContext('2d') : null, moodWanted = false;
-        let W = 380, H = 760, rafId = null, particles = [];
+        let W = 380, H = 760, dpr = 1, rafId = null, particles = [];
         let curType = null, curMode = null, curWind = 3.5, lastFrame = 0, paused = false, curRain = 1;
         let baseType = null, season = null;      // 날씨가 정한 입자 · 철에만 날리는 입자(petal 벚꽃 | leaf 낙엽, 요약 화면에서만)
         const ON_MOOD = new Set(['rain', 'snow', 'petal', 'leaf']);      // 요약 화면에서는 풍경 앞에 그리는 입자
@@ -2477,13 +2477,16 @@
         const windOn = () => !!fctx && (Streak.count > 0 || !!windSrc());
         // 이동량은 그린 횟수가 아니라 흐른 시간으로 → 60·90·120Hz 화면에서 속도가 같음. 기준 = 한 걸음에 걸리는 시간(ms), 작을수록 빠름
         const STEP_RICH = 1000 / 120, STEP_SUBTLE = 1000 / 30;
-        const wipe = () => { if (ctx) ctx.clearRect(0, 0, W, H); if (fctx) fctx.clearRect(0, 0, FW, FH); };
+        // 안드로이드에서 GPU 문맥을 잃었다 되찾으면 캔버스 상태가 처음으로 돌아가 배율(dpr)이 1로 풀림 → 지울 땐 늘 캔버스 픽셀 전체를, 그 뒤 배율을 다시 걸어 둠
+        //  (안 그러면 지우는 곳이 왼쪽 위 2/3 뿐이라 오른쪽·아래 가장자리를 지나는 빗줄기가 세로 줄·가로 띠로 쌓임, v3.97)
+        const clean = (c) => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, c.canvas.width, c.canvas.height); c.setTransform(dpr, 0, 0, dpr, 0, 0); };
+        const wipe = () => { if (ctx) clean(ctx); if (fctx) clean(fctx); };
 
         function resize() {
           if (!ctx) return;
           let rect = cv.getBoundingClientRect();
           if (rect.width < 10 || rect.height < 10) rect = els.appShell.getBoundingClientRect();
-          const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+          dpr = Math.min(window.devicePixelRatio || 1, 1.5);
           const oW = W, oH = H;
           W = Math.max(200, Math.floor(rect.width));
           H = Math.max(300, Math.floor(rect.height));
@@ -2503,8 +2506,7 @@
           const mood = els.moodCanvas;
           const want = moodWanted && mood && ON_MOOD.has(curType) ? mood : els.weatherCanvas;
           if (want === cv || !want.getContext) return;
-          if (ctx) ctx.clearRect(0, 0, W, H);
-          if (fctx) fctx.clearRect(0, 0, FW, FH);
+          wipe();
           cv = want; ctx = cv.getContext('2d');
           resize();
         }
@@ -2576,9 +2578,9 @@
           if (now - lastFrame < (curMode === 'subtle' ? 30 : 12)) return;      // '풍부'도 초당 60번까지만 그림 (배터리)
           const ms = Math.min(50, now - lastFrame), k = ms / (curMode === 'subtle' ? STEP_SUBTLE : STEP_RICH);
           lastFrame = now;
-          ctx.clearRect(0, 0, W, H);
+          clean(ctx);
           const useFront = frontOn && front && fctx && cv === els.moodCanvas && ON_MOOD.has(curType);
-          if (fctx && (useFront || frontOn || gustOn)) fctx.clearRect(0, 0, FW, FH);
+          if (fctx && (useFront || frontOn || gustOn)) clean(fctx);
           // 강풍 돌풍: 빗줄기·눈발도 캐릭터와 같은 박자로 옆으로 몰림(10m/s 넘을 때만, 방향은 실제 풍향)
           const sig = gustOn ? windSrc() : null, gk = sig && sig.xs > 0 ? (sig.dir < 0 ? -1 : 1) * (1 + sig.xs * 1.2 * (0.35 + 0.65 * Math.min(2, sig.gust))) : 1;
           const back = ctx;
@@ -2682,7 +2684,7 @@
           /** 요약 화면(풍경)을 보고 있는지 알려 줌 */
           useMood(v) { moodWanted = !!v; if (baseType) apply(curMode, curRain); },
           /** 캐릭터 몸이 있는 곳(요약 화면 기준 좌표). null 이면 앞쪽 레이어를 쓰지 않음 */
-          setFront(r) { front = r; frontOn = !!r; if (!r && fctx) fctx.clearRect(0, 0, FW, FH); },
+          setFront(r) { front = r; frontOn = !!r; if (!r && fctx) clean(fctx); },
           /** 강풍 바람결: 메시 캐릭터의 돌풍 신호(없으면 null)를 읽는 함수 */
           windSource(f) { windSrc = f; },
           /** 메시가 돌기 시작하면 불러 바람결 그리기를 깨움 */
