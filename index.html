@@ -1859,7 +1859,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.04';
+      const APP_VERSION = 'v4.05';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2719,10 +2719,11 @@
           get streaks() { return Streak.count; },
           /** 지금 입자에 쓰는 풍속 (테스트가 읽음) */
           get wind() { return curWind; },
-          /** 일기도가 화면을 다 가리거나 앱이 가려졌을 때 멈춤 */
-          setPaused(v) {
+          /** 일기도가 화면을 다 가리거나 앱이 가려졌을 때 멈춤. clear = 일기도: 멈춘 빗줄기가 헤더·단추 위에 박혀 남지 않게 캔버스까지 비움 (v4.05).
+           *  앱이 가려졌을 때는 비우지 않음(돌아오면 그 자리에서 이어 그려 깜빡이지 않게) */
+          setPaused(v, clear = false) {
             paused = !!v;
-            if (paused) { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } }
+            if (paused) { if (rafId) { cancelAnimationFrame(rafId); rafId = null; } if (clear) { wipe(); Streak.clear(); } }
             else if (!rafId && ctx && (particles.length || (curMode === 'rich' && windOn())) && curMode !== 'off') rafId = requestAnimationFrame(loop);
           },
           stop() {
@@ -3052,7 +3053,7 @@
         const C = fData.current;
         const current = C && C.time && C.temperature_2m != null ? {
           time: C.time,
-          temp: num(C.temperature_2m), app: num(C.apparent_temperature, num(C.temperature_2m)),
+          temp: num(C.temperature_2m), app: num(C.apparent_temperature, num(C.temperature_2m)), appOk: C.apparent_temperature != null,      // 체감이 빠지면 기온으로 채우므로 원래 있었는지 남김 (v4.05, 공유 첫 줄)
           hum: num(C.relative_humidity_2m, 50), code: num(C.weather_code, 0),
           wind: r1(num(C.wind_speed_10m, 0)),
           windOk: C.wind_speed_10m != null,
@@ -3398,7 +3399,9 @@
         const dateOf = (i) => { const p = parseDateParts(v.days[i].date); return `${p.m}/${p.d}(${p.weekday})`; };
         const aqi = getAqiGrade(day.pm25, day.pm10);
         let wash;
-        if (wetAt) {
+        // 지금 오는 비·눈(우산 칩 '지금 필요'와 같은 신호 commute.when)은 약해서(0.1mm·확률 50% 아래) 아래 기준에 안 걸려도 세차 '좋음'이라 하지 않음 (v4.05)
+        if (commute.when === 'now') wash = { label: '비추', level: 'bad', why: `지금 ${commute.snow ? '눈' : '비'} 오는 중` };
+        else if (wetAt) {
           const dd = wetAt.i - v.todayIdx;      // 고른 날이 아니라 오늘부터 셈
           wash = { label: '비추', level: 'bad', why: `${dd >= -1 && dd <= 1 ? relLabel(dd) : dateOf(wetAt.i)} ${wetAt.hour}시쯤 ${isSnowCode(wetAt.code) ? '눈' : '비'} 예보` };
         } else if (aqi && aqi.level >= 3) wash = { label: '보통', level: 'info', why: `미세먼지 ${aqi.label}` };
@@ -6260,7 +6263,9 @@ void main() {
         const { W, H } = panelSize(els.tempPanel, 96);
         const hasRain = state.settings.showRainOnTemp && hrs.some(h => h.precip >= 0.1);
         const rainH = hasRain ? (H < 190 ? 22 : 28) : 0;
-        const topPad = 26, botPad = 24 + rainH;
+        // 먼지 띠가 있으면 7일 차트처럼 띠 자리(DUST_LANE)를 따로 비움 → 체감 점선·고른 점이 띠에 묻히지 않음 (v4.05)
+        const lane = state.settings.showDustHaze && hrs.some(h => aqiLv(h) >= 3) ? DUST_LANE : 0;
+        const topPad = 26, botPad = 24 + rainH + lane;
         const plotH = Math.max(30, H - topPad - botPad);
         const vals = hrs.flatMap(h => [h.temp, h.app]);
         const rawMax = Math.max(...vals), rawMin = Math.min(...vals);
@@ -6289,7 +6294,9 @@ void main() {
           return labelFree(boxes, W, sel || low ? (low ? [dn, up] : [up, dn]) : [up], `${Math.round(hrs[i].temp)}°`, sel ? 12.5 : 11, i === lo && !sel ? 'var(--min)' : 'var(--max)', sel ? 700 : 600, { must: sel });
         };
         const selTxt = tempLabel(selI, true);
-        const appTxt = labelFree(boxes, W, sa.y > sp.y ? [[sa.x, sa.y + 15], [sa.x, sa.y + 30]] : [[sa.x, sa.y - 8], [sa.x, sa.y - 23], [sa.x, sp.y + 15]], `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600);
+        // 체감 글자: 아래 자리가 띠·바닥에 막히면 기온 글자 위로. 차트 밖(바닥 아래)으로는 안 놓음 (v4.05, 360px 에서 4px 잘렸음)
+        const appSpots = (sa.y > sp.y ? [[sa.x, sa.y + 15], [sa.x, sa.y + 30], [sa.x, sp.y - 25]] : [[sa.x, sa.y - 8], [sa.x, sa.y - 23], [sa.x, sp.y + 15]]).filter(([, y]) => y >= 10 && y <= H - 3);
+        const appTxt = labelFree(boxes, W, appSpots, `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600);
         const peaks = [...new Set([hi, lo])].filter(i => i !== selI).map(i => tempLabel(i, false)).join('');
         const nowX = off === 0 ? nowLineX(W) : null;
         const nowTxt = nowX == null ? '' : labelFree(boxes, W, [[nowX, 12], [nowX - 18, 12], [nowX + 18, 12]], '지금', 9.5, 'var(--text-3)', 600, { extra: ' id="nowLineTxt"' });
@@ -8026,6 +8033,11 @@ void main() {
         }
         /** 바탕 지도가 다 왔는지만 봄. 레이더 타일이 밀리거나 막혀도 지도는 정상 */
         function baseOk() { META.mapIdle = true; clearTimeout(bootTimer); }
+        /** 바탕 지도가 12초 안에 안 오면 '늦게 오고 있어요'. 보고 있는 동안만 셈: 떠나면 끄고(suspend), 돌아왔을 때 아직이면 처음부터 다시 (v4.05) */
+        function armBoot() {
+          clearTimeout(bootTimer); bootTimer = 0; if (!map || META.mapIdle) return;
+          const m = map; bootTimer = setTimeout(() => { if (m === map && awake && !META.mapIdle) fail('지도가 늦게 오고 있어요'); }, 12e3);
+        }
         const ICONS = /^(circle-11|circle_11|circle_11_black)$/;
         async function createMap() {
           const gen = ++mapGen, th = S.theme; making = true; failed = false; $('wmFail').hidden = true; clearTimeout(bootTimer); note();
@@ -8071,7 +8083,7 @@ void main() {
             on('webglcontextrestored', () => { clearTimeout(lossTimer); lossTimer = 0; note(); });
             on('error', (e) => { const t = (e.error && e.error.message) || ''; if (!/abort|429/i.test(t)) { META.mapErr = (META.mapErr || 0) + 1; META.lastErr = t; } });
             if (th !== S.theme) setTheme();
-            bootTimer = setTimeout(() => { if (m === map && !META.mapIdle) fail('지도가 늦게 오고 있어요'); }, 12e3);
+            if (awake) armBoot();
           } catch (e) { if (gen === mapGen) { META.lastErr = e.message; fail('지도를 받지 못했어요'); } }
         }
         /** 지도를 놓아 줌: WebGL 문맥·타일·버퍼·이벤트·프로토콜까지. 좌표·줌·레이어·시각은 V·S 에 남고, 받은 자료(격자·레이더 원본)도 남아 다시 들어올 때 요청이 늘지 않음 */
@@ -8087,8 +8099,10 @@ void main() {
         /** 낮·밤 지도 바꾸기 (같으면 아무것도 안 함) */
         async function setTheme() {
           const th = S.theme, m = map; if (!m || styled === th) return;
-          ready = false; FX.wipe();
-          try { const s = await styleOf(th); if (th !== S.theme || m !== map || styled === th) return; styled = th; m.setStyle(s, { diff: false }); }
+          try {      // 스타일을 정말 갈아 끼울 때만 멈춤: 받는 사이 테마가 되돌아가 그만두면 쓰던 지도가 그대로 돌아야 함 (v4.05, 전에는 ready 가 false 로 굳었음)
+            const s = await styleOf(th); if (th !== S.theme || m !== map || styled === th) return;
+            ready = false; FX.wipe(); styled = th; m.setStyle(s, { diff: false });
+          }
           catch { if (m === map) fail('지도를 받지 못했어요'); }
         }
         /** 지도 없이도 도시 예보 · 다시 시도 · 바깥 링크는 남김 */
@@ -8311,14 +8325,14 @@ void main() {
         function resume() {
           if (awake || !live()) return;
           awake = true; clock(); size(); syncTheme(); syncCity();
-          if (!map && !making) createMap();
+          if (!map && !making) createMap(); else armBoot();
           dataIn(); MASK.dirty = true; MASK.build(); OM.ask(50); RV.aim(); RV.mend(); RV.ensure(); RV.sync(); marks(); shownLayer = S.layer;
         }
         function suspend() {
           if (!awake) return;
           awake = false; play(false); DRAG.on = false; clearTimeout(DRAG.h); clearTimeout(DRAG.t); DRAG.t = 0;
           cancelAnimationFrame(raf); raf = 0; cancelAnimationFrame(hudRaf); hudRaf = 0; clearTimeout(minT);
-          OM.stop(); RV.stop(); FX.wipe(); fxLast = 0; openMore(false);
+          clearTimeout(bootTimer); bootTimer = 0; OM.stop(); RV.stop(); FX.wipe(); fxLast = 0; openMore(false);
           if (map) map.stop();
         }
         function free() { clearTimeout(freeT); freeT = 0; if (!S.shown) destroyMap(); }
@@ -8936,7 +8950,7 @@ void main() {
       // 당기는 중에 앱이 가려지면(알림창·앱 전환) touchend 없이 멈출 수 있음
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) { resetPtr(); tapId = null; endScrub(); Pager.cancel(); Press.cancel(); }
-        particleEngine.setPaused(document.hidden || Pager.cur === 2);
+        particleEngine.setPaused(document.hidden || Pager.cur === 2, Pager.cur === 2);
         Tilt.sync();
       });
       function slideCards(dir) {
@@ -9021,7 +9035,7 @@ void main() {
           syncCurrentWeather();      // 요약으로 돌아오면 입자도 지금 날씨로 (추이에서는 고른 날·시각)
           if (cur === 0) { renderMood(true); playMoodIn(); }
           if (cur === LAST) Radar.enter(); else if (prev === LAST) Radar.leave();
-          particleEngine.setPaused(cur === LAST || document.hidden);
+          particleEngine.setPaused(cur === LAST || document.hidden, cur === LAST);
           particleEngine.useMood(cur === 0);
           Tilt.sync(); syncFace();
         }
@@ -9134,9 +9148,17 @@ void main() {
         return { icon: createWeatherSVG(cur.code, 15, night), text: `${Math.round(cur.temp)}° · ${txt}${ageH >= 3 ? ` · ${Math.round(ageH)}시간 전 예보` : ''}` };
       }
 
+      /** 시트에 펼쳐 둔 공유 링크·요약은 지금 보는 도시로 다시 씀. 그 도시 예보가 아직 없으면 요약은 접음 (v4.05, 전에는 앞 도시 것이 남았음) */
+      function syncShareOut() {
+        const out = $('shareSummary');
+        if (els.shareUrl.style.display !== 'none') els.shareUrl.value = shareLink();
+        if (out.hidden) return;
+        if (state.view && state.payload && state.payload.cityId === state.activeCityId) out.textContent = buildShareSummary();
+        else { out.hidden = true; out.textContent = ''; }
+      }
       function renderCitySheet() {
         const n = state.favorites.length;
-        nameSummaryBtn();
+        nameSummaryBtn(); syncShareOut();
         els.favoritesList.innerHTML = state.favorites.map((c, i) => `
           <div class="city-item-row ${c.id === state.activeCityId ? 'active' : ''}">
             <div class="city-item-info" role="button" tabindex="0" data-select-city="${esc(c.id)}">
@@ -9240,7 +9262,7 @@ void main() {
         try { history.replaceState(history.state, '', location.pathname + location.search); } catch { /* ignore */ }
         if (!city) return false;
         if (!state.favorites.some(c => c.id === city.id)) state.favorites.push({ id: city.id, name: city.name, lat: city.lat, lon: city.lon });
-        state.activeCityId = city.id;
+        state.activeCityId = city.id; locSeq++;
         saveAppState();
         return true;
       }
@@ -9249,8 +9271,8 @@ void main() {
       /** 공유 주소는 늘 앱 첫 화면 한 가지 꼴(…/weather/#위도,경도,이름): index.html·?p=·?buddy= 같은 꼬리는 떼어 냄.
        *  카톡은 주소마다 미리보기 카드를 따로 저장하므로 끝의 '/' 까지 한 꼴로 (v3.99) */
       function shareLink() {
-        const c = getCityById(state.activeCityId);
-        return `${new URL('./', location.href).href}#${encodeURIComponent(`${Number(c.lat).toFixed(4)},${Number(c.lon).toFixed(4)},${c.name}`)}`;
+        const c = getCityById(state.activeCityId), d = c.id === 'gps_current' ? 2 : 4;      // '현재 위치'는 소수 2자리(약 1km): 공유한 사람의 자리를 11m 로 알리지 않게. 날씨 격자에는 충분 (v4.05)
+        return `${new URL('./', location.href).href}#${encodeURIComponent(`${Number(c.lat).toFixed(d)},${Number(c.lon).toFixed(d)},${c.name}`)}`;
       }
       /** 공유 글 첫 줄: 지금 날씨(currentRec) + 캐릭터 말풍선의 첫 마디(keyLine)를 그대로. 예보가 없으면 '' (v3.99)
        *  예: '동탄 3° 눈 · 체감 1° · 지금 밖에 눈 와요. 우산 꼭 챙겨요!' */
@@ -9260,7 +9282,8 @@ void main() {
         const t = v.todayIdx, AMH = cAm(), amNext = Math.floor(nowMinutes() / 60) >= 18 && !!v.ext[t + 1];
         const am = hourRec(amNext ? v.ext[t + 1] : v.ext[t], AMH), amOk = !!am && am.hour === AMH, li = lifeIndex(t);
         const name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
-        return `${name} ${Math.round(c.temp)}° ${getWeatherInfo(c.code).label} · 체감 ${Math.round(c.app)}° · ${keyLine(li, buddySignal(li), amNext, am, amOk)}`;
+        const feel = c.appOk === false ? '' : ` · 체감 ${Math.round(c.app)}°`;      // 체감 자료가 없으면 기온을 체감이라 하지 않음(앞의 숫자가 이미 기온) (v4.05)
+        return `${name} ${Math.round(c.temp)}° ${getWeatherInfo(c.code).label}${feel} · ${keyLine(li, buddySignal(li), amNext, am, amOk)}`;
       }
       els.shareBtn.addEventListener('click', async () => {
         const url = shareLink();
@@ -9308,9 +9331,12 @@ void main() {
         }
         const fromH = off === 0 ? Math.floor(nowMinutes() / 60) : 0;
         const ranges = off < 0 ? [] : wetRanges(ext.hours, fromH);
+        let wet = null;
         if (ranges.length) {
           const snow = ext.hours.some(h => h.hour >= ranges[0].start && h.hour <= ranges[0].end && isSnowCode(h.code));
           parts.push(`${fmtRange(ranges[0], fromH)}${ranges.length > 1 ? ' 외' : ''} ${snow ? '눈' : '비'}, 우산 챙기세요`);
+        } else if (off === 0 && (wet = lifeIndex(idx).commute).when === 'now') {      // 약한 비가 지금 오는 중: 첫 줄(말풍선)·우산 칩과 같은 신호로 (v4.05, 전에는 '비 소식 없음')
+          parts.push(`지금 ${wet.snow ? '눈' : '비'} 오는 중, 우산 챙기세요`);
         } else if (off >= 0) parts.push('비 소식 없음');
         const aqi = getAqiGrade(day.pm25, day.pm10);
         if (aqi && aqi.level >= 3) parts.push(`${aqi.kind}먼지 ${aqi.label}`);
@@ -9337,6 +9363,7 @@ void main() {
 
       /** 볼 도시를 바꿔 저장. 비교하던 도시로 옮기면 비교는 풀림 (헤더 밀기·시트 공통. 시트는 건드리지 않음) */
       function selectCity(id) {
+        locSeq++;      // 직접 고른 도시: 아직 안 온 위치 응답이 '현재 위치'로 되돌리지 않게 (v4.05)
         state.activeCityId = id;
         if (state.compareCityId === id) state.compareCityId = null;
         saveAppState();
@@ -9466,12 +9493,15 @@ void main() {
       }
 
       let lastAutoLocate = 0;
+      /** 앱을 열 때의 위치 요청 번호: 그 뒤에 도시를 고르거나(selectCity)·공유 링크로 열거나·위치 설정을 바꾸면 늦게 온 응답은 버림 (v4.05) */
+      let locSeq = 0;
       function autoLocate() {
         const mode = state.settings.locMode;
         if (mode === 'off' || !canLocate() || Date.now() - lastAutoLocate < 20 * 60 * 1000) return;
         lastAutoLocate = Date.now();
+        const my = ++locSeq;
         navigator.geolocation.getCurrentPosition(
-          (pos) => useLocation(pos, mode, false),
+          (pos) => { if (my === locSeq && state.settings.locMode === mode) useLocation(pos, mode, false); },
           () => { /* 권한 거부 등: 조용히 기존 도시 유지 */ },
           { timeout: 10000, maximumAge: 10 * 60 * 1000 }
         );
@@ -9481,8 +9511,9 @@ void main() {
         if (!navigator.geolocation) { showToast('이 환경에서는 위치를 쓸 수 없습니다'); return; }
         if (window.isSecureContext === false) { showToast('현재 위치는 HTTPS 주소로 열었을 때만 동작합니다'); return; }
         showToast('현재 위치 확인 중…');
+        const my = ++locSeq;
         navigator.geolocation.getCurrentPosition(
-          (pos) => useLocation(pos, 'gps', true),
+          (pos) => { if (my === locSeq) useLocation(pos, 'gps', true); },
           () => showToast('위치 권한이 없거나 이 환경에서는 쓸 수 없습니다'),
           { timeout: 8000, maximumAge: 5 * 60 * 1000 }
         );
