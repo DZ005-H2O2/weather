@@ -18,3 +18,4 @@ GitHub 예약 실행은 몇 시간씩 늦을 수 있어, 돈 김에 다음 알�
 - 저장소 Settings › Secrets and variables › Actions 에 `NTFY_TOPIC` (구독할 채널 이름) 등록
 - 폰의 ntfy 앱에서 같은 채널 이름을 구독
 - 위치는 workflow 파일의 `LAT` / `LON` / `PLACE` 로 바꿀 수 있음
+- ntfy.sh 가 잠깐 막으면(429·5xx) 몇 번 다시 해 보고, 그래도 안 되면 실행에 노란 경고만 남기고 다음 실행이 다시 보냄(실패 메일 없음). 채널 이름이 틀린 것처럼 고쳐야 하는 경우만 실패로 끝남

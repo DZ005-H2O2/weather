@@ -715,6 +715,137 @@ def _():
     return r, not probs if not probs else (print(probs, file=sys.stderr) or False)
 
 
+# ---------- ntfy 쓰기 실패: 재시도·종료 코드 (notify.py 를 불러 와 urlopen·sleep 만 바꿔 끼움, 네트워크 없음) ----------
+import contextlib, importlib.util, io, urllib.error
+sys.dont_write_bytecode = True                       # notify/__pycache__ 를 안 남김
+_spec = importlib.util.spec_from_file_location("notify_mod", SCRIPT)
+N = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(N)
+FAKE_TOPIC = "fake-topic-zq81"
+
+
+class _Resp:
+    status = 200
+    def __enter__(self):
+        return self
+    def __exit__(self, *a):
+        return False
+
+
+def _err(code, ntfy_code=None, text="", after=None):
+    import email.message
+    h = email.message.Message()
+    if after is not None:
+        h["Retry-After"] = str(after)
+    body = json.dumps({"code": ntfy_code, "http": code, "error": text, "link": "https://ntfy.sh/docs/publish/#limitations"}) if ntfy_code else ""
+    return urllib.error.HTTPError(N.NTFY + FAKE_TOPIC, code, "x", h, io.BytesIO(body.encode()))
+
+
+def wrun(script, env=None, call=None):
+    """script = urlopen 이 차례로 낼 것(None = 200, 예외 = 그 예외). call 이 없으면 수동 KIND=rain(보기 글, 예보 안 받음)으로 main()"""
+    seq, slept, calls = list(script), [], []
+    def fake_urlopen(req, timeout=None):
+        calls.append(getattr(req, "get_method", lambda: "GET")())
+        x = seq.pop(0) if seq else None
+        if isinstance(x, BaseException):
+            raise x
+        return _Resp()
+    old = (N.urllib.request.urlopen, N.time.sleep, dict(os.environ))
+    N.urllib.request.urlopen, N.time.sleep = fake_urlopen, slept.append
+    N.WARN.clear()
+    N._WAITED[0] = 0
+    os.environ.update({"NTFY_TOPIC": FAKE_TOPIC, "MODE": "auto", "KIND": "rain", "AT": "", "DRY_RUN": "", "NOW": f"{THU}T12:12",
+                       "GITHUB_EVENT_NAME": "workflow_dispatch", **(env or {})})
+    out, err, rc = io.StringIO(), io.StringIO(), 0
+    try:
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            try:
+                (call or N.main)()
+            except SystemExit as e:
+                rc = e.code if isinstance(e.code, int) else (0 if e.code is None else 1)
+                if isinstance(e.code, str):
+                    print(e.code, file=sys.stderr)
+    finally:
+        N.urllib.request.urlopen, N.time.sleep = old[0], old[1]
+        os.environ.clear()
+        os.environ.update(old[2])
+    o, e_ = out.getvalue(), err.getvalue()
+    r = {"rc": rc, "out": o, "err": e_, "dels": [], "judge": [], "sent": [], "slept": slept, "calls": calls}
+    r["show"] = (f"종료 {rc} · 시도 {len(calls)}번 · 기다림 {slept} · " +
+                 " / ".join(x for x in (o + e_).splitlines() if "실패" in x or x.startswith("::warning::") or x.startswith("sent:"))[:300])
+    r["clean"] = FAKE_TOPIC not in o + e_
+    return r
+
+
+def _w(r):
+    """표에는 재시도 줄을 보이게"""
+    r2 = dict(r)
+    r2["rc"], r2["err"] = 0, ""
+    r2["judge"] = ["[판정] " + r["show"]]
+    return r2
+
+
+@case("80 보내기 429 두 번 뒤 성공", "10·30초 기다려 세 번째에 보냄, exit 0, 경고 없음, 로그에 채널 이름 없음")
+def _():
+    r = wrun([_err(429, 42901, "limit reached: too many requests"), _err(429, 42901, "limit reached: too many requests"), None])
+    return _w(r), (r["rc"] == 0 and r["slept"] == [10, 30] and len(r["calls"]) == 3 and "sent: 200" in r["out"]
+                   and "::warning::" not in r["out"] and "42901 limit reached: too many requests" in r["err"] and r["clean"])
+
+
+@case("81 예약 429 네 번(Retry-After 5)", "Retry-After 대로 5초씩 세 번 더, 끝내 안 되면 '::warning::' + exit 0(실패 메일 안 감)")
+def _():
+    r = wrun([_err(429, 42901, "limit reached: too many requests", after=5) for _ in range(4)], {"AT": "2"})
+    return _w(r), (r["rc"] == 0 and r["slept"] == [5, 5, 5] and len(r["calls"]) == 4
+                   and "::warning::예약 실패: HTTP 429 · 42901" in r["out"] and r["clean"])
+
+
+@case("82 하루 한도 429(Retry-After 3600)", "기다리지 않고 바로 '::warning::' + exit 0 (다음 실행·다른 러너가 다시)")
+def _():
+    r = wrun([_err(429, 42908, "limit reached: daily message quota reached", after=3600)])
+    return _w(r), (r["rc"] == 0 and r["slept"] == [] and len(r["calls"]) == 1 and "::warning::" in r["out"]
+                   and "42908" in r["out"] and r["clean"])
+
+
+@case("83 보내기 503 네 번", "10→30→60초 세 번 더, 끝내 '::warning::' + exit 0")
+def _():
+    r = wrun([_err(503) for _ in range(4)])
+    return _w(r), r["rc"] == 0 and r["slept"] == [10, 30, 60] and len(r["calls"]) == 4 and "::warning::보내기 실패: HTTP 503" in r["out"]
+
+
+@case("84 채널이 틀림(403 · 40301)", "다시 안 함, exit 1 (사람이 고칠 것 → 실패 메일)")
+def _():
+    r = wrun([_err(403, 40301, "forbidden")])
+    return _w(r), r["rc"] == 1 and r["slept"] == [] and len(r["calls"]) == 1 and "::warning::" not in r["out"] and r["clean"]
+
+
+@case("85 NTFY_TOPIC 비어 있음", "보내지 않고 exit 1")
+def _():
+    r = wrun([], {"NTFY_TOPIC": ""})
+    return _w(r), r["rc"] == 1 and r["calls"] == []
+
+
+@case("86 연결 실패 두 번 뒤 성공 / 예약 지우기 503 네 번", "연결 실패는 다시 해서 보냄 · 못 지운 예약은 그대로 두고 '::warning::' + exit 0")
+def _():
+    a = wrun([urllib.error.URLError(OSError("Network is unreachable")), urllib.error.URLError(OSError("x")), None])
+    def dele():
+        N.unschedule("wx-ev-202612171500-rain", "동탄 곧 비", kst(f"{THU}T15:00"), FAKE_TOPIC, False,
+                     {"지우기": 0})
+        for w in N.WARN:
+            print(f"::warning::{w}")
+    b = wrun([_err(503) for _ in range(4)], call=dele)
+    r = _w(a)
+    r["judge"] = ["[판정] " + a["show"] + " // " + b["show"]]
+    return r, (a["rc"] == 0 and a["slept"] == [10, 30] and "sent: 200" in a["out"]
+               and b["rc"] == 0 and b["slept"] == [10, 30, 60] and b["calls"] == ["DELETE"] * 4
+               and "::warning::예약 지우기 실패: HTTP 503" in b["out"] and b["clean"])
+
+
+@case("87 재시도 기다림 합 한도", "한 실행의 기다림이 RETRY_BUDGET(150초)를 넘을 재시도는 안 함 → 작업 제한 5분 안")
+def _():
+    r = wrun([_err(503) for _ in range(4)], call=lambda: (N._WAITED.__setitem__(0, 100), N.main()))
+    return _w(r), r["rc"] == 0 and r["slept"] == [10, 30] and len(r["calls"]) == 3 and "기다리지 않고 그만" in r["out"]
+
+
 # ---------- 하루 흉내 보고 ----------
 def day_report():
     plans = (("15분마다 잘 도는 날", every15(THU, 2)),

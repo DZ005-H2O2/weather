@@ -60,6 +60,12 @@ from datetime import datetime, timedelta, timezone
 KST = timezone(timedelta(hours=9))
 APP_URL = "https://dz005-h2o2.github.io/weather/"
 NTFY = "https://ntfy.sh/"
+# ntfy 쓰기(보내기·예약·지우기)가 429·5xx·끊김이면 Retry-After(없으면 10→30→60초)를 따라 세 번 더. ntfy.sh 의 한도는 보내는 IP 마다라
+# (docs.ntfy.sh/publish '#limitations': 요청 60개 + 5초에 하나, 하루 250통) GitHub 러너처럼 IP 를 남과 같이 쓰면 남의 몫으로도 걸림.
+# Retry-After 가 60초를 넘거나(하루 한도 등) 이번 실행의 기다림 합이 RETRY_BUDGET 을 넘으면 기다리지 않고 그만.
+# 끝내 429·5xx·끊김이면 '::warning::' + exit 0(GitHub 실패 메일이 안 가게, 다음 실행이 다시 걺). 채널이 틀렸거나 그 밖의 4xx 처럼 사람이 고칠 것만 exit 1
+RETRY_WAITS = (10, 30, 60)
+RETRY_BUDGET = 150                     # 초. 작업 제한 5분(notify.yml timeout-minutes) 안에 끝나게
 
 # ---------- 기준값 (실제로 써 보고 고칠 것) ----------
 WET_POP, WET_MM = 50, 0.2              # 젖은 시각: 강수확률 50%↑ 또는 0.2mm↑ (앱의 우산 기준)
@@ -811,7 +817,7 @@ def read_history(topic, now, hours, counts, dry):
             with urllib.request.urlopen(url, timeout=20) as r:
                 return parse_history(r.read().decode("utf-8"))
         except Exception as e:                       # noqa: BLE001 - 어떤 이유든 다시 시도, 끝내 못 읽으면 안 보냄
-            print(f"보관 메시지 읽기 실패 {attempt + 1}/3: {type(e).__name__} {hide(e, topic)}", file=sys.stderr)
+            print(f"보관 메시지 읽기 실패 {attempt + 1}/3: {ntfy_error(e, topic)}", file=sys.stderr)
             if attempt < 2:
                 time.sleep(3 * (attempt + 1))
     return None
@@ -850,11 +856,8 @@ def send(msg, topic, dry, counts, at_=None, sid=None):
         sys.exit("NTFY_TOPIC 이 설정되지 않았습니다 (저장소 Settings > Secrets and variables > Actions)")
     req = urllib.request.Request(NTFY, data=json.dumps({"topic": topic, **body}).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
-    try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            print("sent:", r.status)
-    except Exception as e:                           # noqa: BLE001
-        sys.exit(f"보내기 실패: {type(e).__name__} {hide(e, topic)}")
+    # 응답이 늦어 끊긴 것(timeout)은 서버가 받았을 수도 있음 → sequence_id 가 있어 같은 것으로 바꿔 끼워지는 예약만 다시 보냄
+    print("sent:", ntfy_write(req, topic, "보내기" if at_ is None else "예약", resend=bool(sid)))
 
 
 def unschedule(sid, title, at_, topic, dry, counts):
@@ -865,12 +868,75 @@ def unschedule(sid, title, at_, topic, dry, counts):
         return True
     req = urllib.request.Request(f"{NTFY}{urllib.parse.quote(topic, safe='')}/{urllib.parse.quote(sid, safe='')}", method="DELETE")
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
-            print("deleted:", r.status)
-            return True
-    except Exception as e:                           # noqa: BLE001 - 못 지우면 그대로 두고 그것을 이미 걸린 것으로 봄
-        print(f"예약 지우기 실패: {type(e).__name__} {hide(e, topic)}", file=sys.stderr)
+        print("deleted:", ntfy_write(req, topic, "예약 지우기", resend=True))
+        return True
+    except WriteFailed as e:                         # 잠깐의 실패면 그대로 두고 그것을 이미 걸린 것으로 봄(다음 실행이 다시 맞춤)
+        if not e.transient:
+            raise
+        WARN.append(str(e))
         return False
+
+
+class WriteFailed(Exception):
+    """ntfy 쓰기 실패. transient = 429·5xx·끊김(다음 실행이 다시 하면 됨), 아니면 사람이 고칠 것(채널 이름·그 밖의 4xx)"""
+    def __init__(self, text, transient):
+        super().__init__(text)
+        self.transient = transient
+
+
+WARN = []                                            # 잠깐의 실패로 못 한 것(지우기). 끝에 '::warning::' 으로
+_WAITED = [0]                                        # 이번 실행에서 재시도로 기다린 초
+
+
+def ntfy_error(e, topic):
+    """ntfy 오류 응답 → 'HTTP 429 · 42908 limit reached: … · Retry-After 3600' (본문은 {"code","http","error","link"}, 채널 이름은 가림)"""
+    if not isinstance(e, urllib.error.HTTPError):
+        return f"{type(e).__name__} {hide(e, topic)}"
+    text = f"HTTP {e.code}"
+    try:
+        raw = e.read().decode("utf-8", "replace")
+    except Exception:                                # noqa: BLE001
+        raw = ""
+    try:
+        j = json.loads(raw)
+        text += f" · {j.get('code', '-')} {j.get('error', '')}".rstrip()
+    except ValueError:
+        if raw.strip():
+            text += " · " + raw.strip().replace("\n", " ")[:160]
+    after = e.headers.get("Retry-After") if e.headers else None
+    if after:
+        text += f" · Retry-After {after}"
+    return hide(text, topic)
+
+
+def ntfy_write(req, topic, what, resend):
+    """ntfy 에 쓰기 한 번(+재시도 세 번) → 상태 코드. 끝내 안 되면 WriteFailed.
+    429·5xx·연결 실패는 다시, 응답 기다리다 끊긴 것(timeout)은 resend 일 때만(같은 sequence_id 로 바꿔 끼워지거나 지우기 → 두 번 와도 하나),
+    그 밖의 4xx 는 바로 실패(사람이 고칠 것)"""
+    for attempt in range(len(RETRY_WAITS) + 1):
+        after = None
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            transient = e.code == 429 or e.code >= 500
+            retry = transient
+            raw_after = (e.headers.get("Retry-After") or "").strip() if e.headers else ""
+            after = int(raw_after) if raw_after.isdigit() else None
+            detail = ntfy_error(e, topic)
+        except (TimeoutError, OSError) as e:         # URLError 도 OSError. 읽다 끊긴 것은 socket.timeout(= TimeoutError)
+            reason = getattr(e, "reason", e)
+            timed_out = isinstance(e, TimeoutError) or isinstance(reason, TimeoutError)
+            transient, retry = True, resend or not timed_out
+            detail = ntfy_error(e, topic)
+        print(f"{what} 실패 {attempt + 1}/{len(RETRY_WAITS) + 1}: {detail}", file=sys.stderr)
+        if not retry or attempt == len(RETRY_WAITS):
+            raise WriteFailed(f"{what} 실패: {detail}", transient)
+        wait = after if after is not None else RETRY_WAITS[attempt]
+        if wait > max(RETRY_WAITS) or _WAITED[0] + wait > RETRY_BUDGET:
+            raise WriteFailed(f"{what} 실패: {detail} (기다리지 않고 그만: {wait}초 · 이번 실행에서 이미 {_WAITED[0]}초)", transient)
+        time.sleep(wait)
+        _WAITED[0] += wait
 
 
 def main():
@@ -911,8 +977,14 @@ def main():
             run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality)
         else:
             run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality)
+    except WriteFailed as e:
+        if not e.transient:
+            sys.exit(f"{e} → 저장소 secret NTFY_TOPIC·보내는 글을 확인할 것")
+        WARN.append(str(e))                          # 여기서 멈춤. 못 보낸 것은 다음 실행이 다시 보냄(예약이면 다시 걺)
     finally:
         print("요청 수: " + " · ".join(f"{k} {v}" for k, v in counts.items()))
+    for w in WARN:                                   # GitHub 주석(실행 화면에 노란 경고). 실패로 치지 않아 메일이 안 감
+        print(f"::warning::{w} (다음 실행이 다시 함)")
 
 
 def run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality):
