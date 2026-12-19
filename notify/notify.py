@@ -37,7 +37,11 @@ GitHub 예약 실행은 몇 시간씩 늦거나 아예 빠짐(2026-12-19 아침 
 
 같은 알림을 두 번 보내지 않기: 상태를 저장하지 않고, 보내기 전에 ntfy 의 보관 메시지를 예약된 것까지(sched=1) 읽어 봄.
 요약은 제목(' 오늘 날씨'·' 내일 날씨'·' 퇴근길')으로, 그때그때 알림은 종류마다 다른 이모지 태그로 가름.
-세 번 다 못 읽으면 이번 실행은 아무것도 보내지도 걸지도 않음(다음 실행이 다시 봄).
+세 번 다 못 읽으면 이번 실행은 아무것도 보내지도 걸지도 않음(다음 실행이 다시 봄, '::warning::'). 401·403 같은 4xx(429 빼고)는 다시 안 읽고
+'::error::' + exit 1(채널 이름·권한은 사람이 고칠 것).
+걸어 둔 그때그때 알림은 새 예보로 판정할 수 없으면(대기질 못 받음 → 먼지·먼지 걷힘, 그 근처 예보 칸이 빔 → 모두) 지우지 않고 그대로 둠.
+보내는 순간마다 지금 시각을 다시 봄: 바로 나갈 것이 창 끝을 넘었으면 안 보내고, 재시도로 예약 시각이 지났으면 같은 sequence_id 로 바로.
+한 건이 실패해도 나머지는 계속 보냄.
 수동 실행(workflow_dispatch)은 창·중복과 무관하게 바로(또는 AT 분 뒤에) 보내고 태그 '수동'을 붙임 → 예약 실행의 판정에서 빠짐.
 
 ntfy (docs.ntfy.sh, 2026-12-19 확인): 예약은 JSON 의 delay(유닉스 초), 10초~3일. 예약된 메시지는 poll 에 sched=1 을 붙여야 보이고
@@ -233,10 +237,12 @@ def dust_line(hours):
     pm10 = max((h["pm10"] for h in hours if h.get("pm10") is not None), default=None)
     if not ((pm25 is not None and pm25 >= PM25_BAD) or (pm10 is not None and pm10 >= PM10_BAD)):
         return None
-    very = (pm25 is not None and pm25 >= PM25_VERY) or (pm10 is not None and pm10 >= PM10_VERY)
-    by25 = pm25 is not None and pm25 >= PM25_BAD
-    return (f"{'초미세먼지' if by25 else '미세먼지'} {'매우나쁨' if very else '나쁨'} "
-            f"({'PM2.5 ' + str(r0(pm25)) if by25 else 'PM10 ' + str(r0(pm10))}) · 마스크 챙기세요"), 2 if very else 1
+    g25 = 0 if pm25 is None else 2 if pm25 >= PM25_VERY else 1 if pm25 >= PM25_BAD else 0
+    g10 = 0 if pm10 is None else 2 if pm10 >= PM10_VERY else 1 if pm10 >= PM10_BAD else 0
+    by25 = g25 >= g10                              # 더 나쁜 쪽의 이름·값(같으면 초미세먼지). 등급과 숫자가 늘 같은 물질
+    level = max(g25, g10)
+    return (f"{'초미세먼지' if by25 else '미세먼지'} {'매우나쁨' if level == 2 else '나쁨'} "
+            f"({'PM2.5 ' + str(r0(pm25)) if by25 else 'PM10 ' + str(r0(pm10))}) · 마스크 챙기세요"), level
 
 
 def rain_line(hrs, ranges, mm, suffix):
@@ -799,6 +805,7 @@ def read_history(topic, now, hours, counts, dry):
         for attempt in range(3):
             counts["ntfy 읽기"] += 1
             print(f"보관 메시지 읽기 실패 {attempt + 1}/3 (시험)", file=sys.stderr)
+        WARN.append("보관 메시지 읽기 실패 (시험)")
         return None
     if src:
         counts["ntfy 읽기"] += 1
@@ -811,15 +818,21 @@ def read_history(topic, now, hours, counts, dry):
     # 응답 형식(docs.ntfy.sh/subscribe/api): poll=1 이면 보관된 것을 한 줄에 JSON 하나로 주고 끝남. sched=1 이면 아직 안 나간 예약도
     # (time = 도착 시각). 줄마다 id·time(유닉스 초)·event(message 만 씀)·title·message·tags·sequence_id …
     url = f"{NTFY}{urllib.parse.quote(topic, safe='')}/json?poll=1&sched=1&since={since}"
+    detail = ""
     for attempt in range(3):
         counts["ntfy 읽기"] += 1
         try:
             with urllib.request.urlopen(url, timeout=20) as r:
                 return parse_history(r.read().decode("utf-8"))
         except Exception as e:                       # noqa: BLE001 - 어떤 이유든 다시 시도, 끝내 못 읽으면 안 보냄
-            print(f"보관 메시지 읽기 실패 {attempt + 1}/3: {ntfy_error(e, topic)}", file=sys.stderr)
+            detail = ntfy_error(e, topic)
+            print(f"보관 메시지 읽기 실패 {attempt + 1}/3: {detail}", file=sys.stderr)
+            if isinstance(e, urllib.error.HTTPError) and 400 <= e.code < 500 and e.code != 429:
+                # 401·403(채널 권한)·그 밖의 4xx 는 다시 해도 같음 → 실행을 실패로(실패 메일). 쓰기의 4xx 와 같은 갈래
+                raise NtfyFailed(f"보관 메시지 읽기 실패: {detail}", False)
             if attempt < 2:
                 time.sleep(3 * (attempt + 1))
+    WARN.append(f"보관 메시지 읽기 실패 세 번: {detail} → 이번엔 보내지도 걸지도 않음")
     return None
 
 
@@ -838,26 +851,53 @@ def classify(m):
     return None, set(), 0
 
 
-def send(msg, topic, dry, counts, at_=None, sid=None):
-    """보내기(at_ 이 있으면 그 시각에 도착하게 예약). 로그에는 채널 이름 없이 찍음.
-    같은 sequence_id 로 다시 올리면 ntfy 가 아직 안 나간 앞의 예약을 지우고 이것으로 바꿈"""
+def send(msg, topic, dry, counts, at_=None, sid=None, deadline=None):
+    """보내기(at_ 이 있으면 그 시각에 도착하게 예약). 로그에는 채널 이름 없이 찍음. 보냈으면(DRY_RUN 포함) True, 창이 끝나 안 보냈으면 False.
+    같은 sequence_id 로 다시 올리면 ntfy 가 아직 안 나간 앞의 예약을 지우고 이것으로 바꿈.
+    deadline = 바로 나갈 때 넘으면 안 되는 시각(창 끝). 시도할 때마다 지금 시각(clock)으로 다시 봄:
+    창이 끝났으면 안 보내고, 예약 시각이 지났거나 MIN_DELAY 안으로 다가왔으면 delay 를 빼고 바로(sequence_id 는 그대로라 두 번 안 옴)"""
     body = dict(msg)
     if at_ is not None:
         body["delay"] = str(int(at_.timestamp()))   # 유닉스 초 (docs.ntfy.sh/publish 'Scheduled delivery')
     if sid:
         body["sequence_id"] = sid
+    what = "보내기" if at_ is None else "예약"
+
+    def late():
+        """지금 보내면 창 밖인가: 바로 나가는 것(또는 예약 시각이 다가와 바로 나갈 것)만 봄"""
+        t = clock()
+        return deadline is not None and (at_ is None or at_ - t < MIN_DELAY) and t >= deadline
+
+    if late():
+        print(f"[안 보냄] {msg['title']}: {deadline:%H:%M} 창이 끝남 (판정 뒤 시간이 흘러)")
+        return False
     label = "[보냄]" if at_ is None else f"[예약 {at_:%m-%d %H:%M}]"
     print(f"{label} {msg['title']}" + (" (DRY_RUN: 실제로는 안 보냄)" if dry else ""))
     print(json.dumps(body, ensure_ascii=False, indent=1))
-    counts["보내기" if at_ is None else "예약"] += 1
+    counts[what] += 1
     if dry:
-        return
+        return True
     if not topic:
         sys.exit("NTFY_TOPIC 이 설정되지 않았습니다 (저장소 Settings > Secrets and variables > Actions)")
-    req = urllib.request.Request(NTFY, data=json.dumps({"topic": topic, **body}).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"}, method="POST")
+
+    def req():
+        """시도마다 새로: 창이 끝났으면 TooLate, 예약 시각이 지났거나 너무 가까우면 delay 를 빼고 바로"""
+        if late():
+            raise TooLate()
+        b = dict(body)
+        if at_ is not None and at_ - clock() < MIN_DELAY:
+            b.pop("delay", None)
+            print(f"{what}: {at_:%H:%M} 예약 시각이 지났거나 {MIN_DELAY.seconds}초 안이라 바로 보냄", file=sys.stderr)
+        return urllib.request.Request(NTFY, data=json.dumps({"topic": topic, **b}).encode("utf-8"),
+                                      headers={"Content-Type": "application/json"}, method="POST")
     # 응답이 늦어 끊긴 것(timeout)은 서버가 받았을 수도 있음 → sequence_id 가 있어 같은 것으로 바꿔 끼워지는 예약만 다시 보냄
-    print("sent:", ntfy_write(req, topic, "보내기" if at_ is None else "예약", resend=bool(sid)))
+    try:
+        print("sent:", ntfy_write(req, topic, what, resend=bool(sid)))
+    except TooLate:
+        print(f"[안 보냄] {msg['title']}: 다시 하려니 {deadline:%H:%M} 창이 끝남", file=sys.stderr)
+        WARN.append(f"{what} 그만: 재시도 사이 {deadline:%H:%M} 창이 끝남")
+        return False
+    return True
 
 
 def unschedule(sid, title, at_, topic, dry, counts):
@@ -870,22 +910,37 @@ def unschedule(sid, title, at_, topic, dry, counts):
     try:
         print("deleted:", ntfy_write(req, topic, "예약 지우기", resend=True))
         return True
-    except WriteFailed as e:                         # 잠깐의 실패면 그대로 두고 그것을 이미 걸린 것으로 봄(다음 실행이 다시 맞춤)
+    except NtfyFailed as e:                          # 잠깐의 실패면 그대로 두고 그것을 이미 걸린 것으로 봄(다음 실행이 다시 맞춤)
         if not e.transient:
             raise
         WARN.append(str(e))
         return False
 
 
-class WriteFailed(Exception):
-    """ntfy 쓰기 실패. transient = 429·5xx·끊김(다음 실행이 다시 하면 됨), 아니면 사람이 고칠 것(채널 이름·그 밖의 4xx)"""
+class NtfyFailed(Exception):
+    """ntfy 쓰기·읽기 실패. transient = 429·5xx·끊김(다음 실행이 다시 하면 됨), 아니면 사람이 고칠 것(채널 이름·권한·그 밖의 4xx)"""
     def __init__(self, text, transient):
         super().__init__(text)
         self.transient = transient
 
 
-WARN = []                                            # 잠깐의 실패로 못 한 것(지우기). 끝에 '::warning::' 으로
+WriteFailed = NtfyFailed                             # 예전 이름
+WARN = []                                            # 잠깐의 실패로 못 한 것. 끝에 '::warning::' 으로(실패로 치지 않음)
+ERRS = []                                            # 사람이 고칠 실패. 끝에 '::error::' + exit 1(실패 메일)
 _WAITED = [0]                                        # 이번 실행에서 재시도로 기다린 초
+_T0 = []                                             # (판정 시각 now, 그때의 time.monotonic())
+MIN_DELAY = timedelta(seconds=15)                    # ntfy 예약은 10초 뒤부터. 보내는 순간 남은 시간이 이보다 짧으면 바로 보냄
+
+
+def clock():
+    """지금 한국 시각 = 판정 시각 + 실행이 흐른 시간(재시도 기다림·느린 응답 포함). NOW 로 못 박은 시험에서도 흐름"""
+    if not _T0:
+        return now_kst()
+    return _T0[0] + timedelta(seconds=time.monotonic() - _T0[1])
+
+
+class TooLate(Exception):
+    """보내려는 순간 창(deadline)이 이미 끝났음 → 안 보냄"""
 
 
 def ntfy_error(e, topic):
@@ -910,13 +965,13 @@ def ntfy_error(e, topic):
 
 
 def ntfy_write(req, topic, what, resend):
-    """ntfy 에 쓰기 한 번(+재시도 세 번) → 상태 코드. 끝내 안 되면 WriteFailed.
+    """ntfy 에 쓰기 한 번(+재시도 세 번) → 상태 코드. 끝내 안 되면 NtfyFailed. req 가 함수면 시도마다 불러 새 요청을 만듦.
     429·5xx·연결 실패는 다시, 응답 기다리다 끊긴 것(timeout)은 resend 일 때만(같은 sequence_id 로 바꿔 끼워지거나 지우기 → 두 번 와도 하나),
     그 밖의 4xx 는 바로 실패(사람이 고칠 것)"""
     for attempt in range(len(RETRY_WAITS) + 1):
         after = None
         try:
-            with urllib.request.urlopen(req, timeout=20) as r:
+            with urllib.request.urlopen(req() if callable(req) else req, timeout=20) as r:
                 return r.status
         except urllib.error.HTTPError as e:
             transient = e.code == 429 or e.code >= 500
@@ -931,10 +986,10 @@ def ntfy_write(req, topic, what, resend):
             detail = ntfy_error(e, topic)
         print(f"{what} 실패 {attempt + 1}/{len(RETRY_WAITS) + 1}: {detail}", file=sys.stderr)
         if not retry or attempt == len(RETRY_WAITS):
-            raise WriteFailed(f"{what} 실패: {detail}", transient)
+            raise NtfyFailed(f"{what} 실패: {detail}", transient)
         wait = after if after is not None else RETRY_WAITS[attempt]
         if wait > max(RETRY_WAITS) or _WAITED[0] + wait > RETRY_BUDGET:
-            raise WriteFailed(f"{what} 실패: {detail} (기다리지 않고 그만: {wait}초 · 이번 실행에서 이미 {_WAITED[0]}초)", transient)
+            raise NtfyFailed(f"{what} 실패: {detail} (기다리지 않고 그만: {wait}초 · 이번 실행에서 이미 {_WAITED[0]}초)", transient)
         time.sleep(wait)
         _WAITED[0] += wait
 
@@ -944,6 +999,7 @@ def main():
     lat, lon = os.environ.get("LAT", "37.2007"), os.environ.get("LON", "127.0706")
     place = os.environ.get("PLACE", "동탄")
     now = now_kst()
+    _T0[:] = [now, time.monotonic()]
     dry = os.environ.get("DRY_RUN", "") == "1"
     scheduled = os.environ.get("GITHUB_EVENT_NAME", "") == "schedule"
     counts = {"예보": 0, "대기질": 0, "ntfy 읽기": 0, "보내기": 0, "예약": 0, "지우기": 0}
@@ -977,14 +1033,16 @@ def main():
             run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality)
         else:
             run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality)
-    except WriteFailed as e:
-        if not e.transient:
-            sys.exit(f"{e} → 저장소 secret NTFY_TOPIC·보내는 글을 확인할 것")
-        WARN.append(str(e))                          # 여기서 멈춤. 못 보낸 것은 다음 실행이 다시 보냄(예약이면 다시 걺)
+    except NtfyFailed as e:
+        (WARN if e.transient else ERRS).append(str(e))   # 여기서 멈춤. 못 보낸 것은 다음 실행이 다시 보냄(예약이면 다시 걺)
     finally:
         print("요청 수: " + " · ".join(f"{k} {v}" for k, v in counts.items()))
     for w in WARN:                                   # GitHub 주석(실행 화면에 노란 경고). 실패로 치지 않아 메일이 안 감
         print(f"::warning::{w} (다음 실행이 다시 함)")
+    for e in ERRS:                                   # 사람이 고칠 것(채널 이름·권한·그 밖의 4xx): 빨간 주석 + 실패 메일
+        print(f"::error::{e}")
+    if ERRS:
+        sys.exit(f"{ERRS[0]} → 저장소 secret NTFY_TOPIC·보내는 글을 확인할 것")
 
 
 def run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality):
@@ -1059,6 +1117,21 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
     def log(text):
         print(f"[판정] {stamp} {text}")
 
+    def put(msg, at_=None, sid=None, deadline=None):
+        """한 건 보내기·걸기 → 됐으면 True. 실패해도 다음 건은 계속(잠깐의 실패는 경고, 사람이 고칠 것은 끝에 실패로)"""
+        try:
+            return send(msg, topic, dry, counts, at_, sid, deadline)
+        except NtfyFailed as e:
+            (WARN if e.transient else ERRS).append(str(e))
+            return False
+
+    def drop(p):
+        try:
+            return unschedule(p["sid"], p["title"], p["t"], topic, dry, counts)
+        except NtfyFailed as e:                      # 잠깐의 실패는 unschedule 이 경고로 돌림. 여기는 사람이 고칠 것
+            ERRS.append(str(e))
+            return False
+
     # 요약 자리: 지금 창 안(now) 이거나 앞으로 SCHED_AHEAD 시간 안에 예약 시각이 오는(ahead) 창
     slots = []
     for k in SUMMARIES:
@@ -1091,10 +1164,10 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
                          "lvl": lvl, "sid": m.get("sequence_id") or "", "pending": t > now})
 
     # ----- 요약: 바로 보냄 · 예약 · 바꿔 끼움 · 그대로 -----
-    todo = []                       # (할 일, 종류, 도착 시각, sequence_id, 앞의 예약)
+    todo = []                       # (할 일, 종류, 도착 시각, sequence_id, 앞의 예약, 창 끝)
     for k, ws, we, T, mode in slots:
         name = f"{NAMES[k]}({ws:%m-%d})"
-        cover = [m for m in mine if m["k"] == k and ws <= m["t"] < we]
+        cover = [m for m in mine if m["k"] == k and ws - NOW_SLACK <= m["t"] < we]   # 창 시작 1분 앞에 바로 보낸 것도(아래 NOW_SLACK)
         done = [m for m in cover if not m["pending"]]
         pend = sorted((m for m in cover if m["pending"]), key=lambda m: m["t"])
         if done:
@@ -1105,14 +1178,14 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
             p = pend[0]
             basis = parse_basis(p["body"], p["t"])
             if is_stale(p, now):
-                todo.append(("refresh", k, p["t"], p["sid"], p))
+                todo.append(("refresh", k, p["t"], p["sid"], p, we))
             else:
                 log(f"{name} 이미 예약({p['t']:%H:%M} 도착" + (f", {basis:%H:%M} 예보" if basis else "") + ") → 그대로")
             continue
         if mode == "now" or T - now <= NOW_SLACK:      # ntfy 예약은 10초 이상 뒤여야 함
-            todo.append(("send", k, now, None, None))
+            todo.append(("send", k, now, None, None, we))
         else:
-            todo.append(("schedule", k, T, f"wx-{k}-{T:%Y%m%d}", None))
+            todo.append(("schedule", k, T, f"wx-{k}-{T:%Y%m%d}", None, we))
 
     if not todo and not soon_now:
         log("걸 것 없음, 예보 안 받음 (요약은 다 보냈거나 걸려 있음" + (
@@ -1122,23 +1195,24 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
 
     data = forecast()
     air = air_quality() if todo or "dust" in ev_kinds or "dustclear" in ev_kinds else None
-    for act, k, at_, sid, old in todo:
+    for act, k, at_, sid, old, we in todo:
         msg, _ = summary_message(data, k, place, at_, air, am_h, pm_h, True, off)
         if act == "send":
             log(f"{NAMES[k]} 창 안 첫 실행 → 보냄")
-            send(msg, topic, dry, counts)
-            mine.append({"k": k, "t": now, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": "", "pending": False})
+            if put(msg, deadline=we):
+                mine.append({"k": k, "t": now, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": "", "pending": False})
             continue
         msg["message"] += "\n" + basis_note(at_, now)
         if act == "refresh":
             ob = parse_basis(old["body"], old["t"])
             log(f"{NAMES[k]} {at_:%m-%d %H:%M} 예약을 새 예보로 바꿔 끼움 (앞의 것 {ob:%H:%M} 예보)" if ob else
                 f"{NAMES[k]} {at_:%m-%d %H:%M} 예약을 새 예보로 바꿔 끼움")
-            mine.remove(old)
         else:
             log(f"{NAMES[k]} {at_:%m-%d %H:%M} 도착으로 예약")
-        send(msg, topic, dry, counts, at_, sid)
-        mine.append({"k": k, "t": at_, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": sid, "pending": True})
+        if put(msg, at_, sid, deadline=we):          # 못 바꿔 끼웠으면 앞의 예약이 그대로 걸려 있음
+            if old:
+                mine.remove(old)
+            mine.append({"k": k, "t": at_, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": sid, "pending": True})
 
     if not ev_kinds:
         return
@@ -1156,10 +1230,33 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
             return None, f"{start:%d일 %H}시 시작 · {fmt_window(soon_w)} 밖"
         return at_, ""
 
-    events, why = detect_events(series(data, air), now, place, am_h, pm_h, cfg["ahead"], ev_kinds, when)
+    S = series(data, air)
+    events, why = detect_events(S, now, place, am_h, pm_h, cfg["ahead"], ev_kinds, when)
+    dust_at = {dt: dust_level(h) for dt, h in S}        # 예보에 있는 시각 → 먼지 등급(None = 먼지 자료 없음)
+    hour0 = now.replace(minute=0, second=0, microsecond=0)
+
+    def unknown(p):
+        """걸어 둔 p 의 종류 가운데 새 예보로 판정할 수 없는 것. 지금 시각이나 p 근처(도착 ~ 시작 + 4시간) 예보 칸이 비었으면 모두,
+        먼지 자료가 없으면(대기질을 못 받았거나 그 시각 값이 null) 먼지·먼지 걷힘. 모르는 것은 '이제 없음'이 아니므로 지우지 않음"""
+        t = p["t"].replace(minute=0, second=0, microsecond=0)
+        hrs = []
+        while t <= p["t"] + timedelta(minutes=cfg["lead"], hours=CLEAR_HOURS + 1):
+            hrs.append(t)
+            t += timedelta(hours=1)
+        if hour0 not in dust_at or any(h not in dust_at for h in hrs):
+            return set(p["kinds"])
+        if dust_at[hour0] is None or any(dust_at[h] is None for h in hrs):
+            return p["kinds"] & {"dust", "dustclear"}
+        return set()
+
     evm = [m for m in mine if m["k"] == "event"]
     fixed = [m for m in evm if not m["pending"] or m["t"] - now < GUARD or not m["sid"]]
     for p in sorted((m for m in evm if m not in fixed), key=lambda m: m["t"]):
+        unk = unknown(p)
+        if unk:                                     # 그대로 둠(바꿔 끼우면 모르는 종류가 빠지므로 그것도 안 함). 다음 실행이 다시 봄
+            fixed.append(p)
+            log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' {', '.join(NAMES[k] for k in EVENTS if k in unk)} 판정할 자료 없음 → 그대로")
+            continue
         same = [e for e in events if e["kind"] in p["kinds"] and abs(e["at"] - p["t"]) <= GROUP
                 and (e["kind"] != "dust" or e["level"] == p["lvl"])]
         if {e["kind"] for e in same} == p["kinds"]:
@@ -1171,12 +1268,12 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
                 msg = bundle(same)
                 msg["message"] += "\n" + basis_note(p["t"], now)
                 log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보에도 있음 → 새 예보로 바꿔 끼움")
-                send(msg, topic, dry, counts, p["t"], p["sid"])
+                put(msg, p["t"], p["sid"], deadline=day_at(p["t"], soon_w[1]))
             else:
                 log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보에도 있음 → 그대로")
         else:
             log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보와 다름 → 지움")
-            if unschedule(p["sid"], p["title"], p["t"], topic, dry, counts):
+            if drop(p):
                 mine.remove(p)
             else:
                 fixed.append(p)
@@ -1209,13 +1306,14 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
         at_ = g[0]["at"]
         msg = bundle(g)
         names = ", ".join(NAMES[e["kind"]] for e in g)
+        end = day_at(at_, soon_w[1])                 # 그때그때 알림 시간 끝(22:30): 바로 나갈 때 이것을 넘으면 안 보냄
         if at_ - now <= NOW_SLACK:
             log(f"그때그때 알림 → 보냄: {names}")
-            send(msg, topic, dry, counts)
+            put(msg, deadline=end)
         else:
             log(f"그때그때 알림 → {at_:%m-%d %H:%M} 도착으로 예약: {names}")
             msg["message"] += "\n" + basis_note(at_, now)
-            send(msg, topic, dry, counts, at_, f"wx-ev-{at_:%Y%m%d%H%M}-" + "-".join(sorted(e["kind"] for e in g)))
+            put(msg, at_, f"wx-ev-{at_:%Y%m%d%H%M}-" + "-".join(sorted(e["kind"] for e in g)), deadline=end)
 
 
 if __name__ == "__main__":

@@ -741,18 +741,25 @@ def _err(code, ntfy_code=None, text="", after=None):
     return urllib.error.HTTPError(N.NTFY + FAKE_TOPIC, code, "x", h, io.BytesIO(body.encode()))
 
 
-def wrun(script, env=None, call=None):
-    """script = urlopen 이 차례로 낼 것(None = 200, 예외 = 그 예외). call 이 없으면 수동 KIND=rain(보기 글, 예보 안 받음)으로 main()"""
-    seq, slept, calls = list(script), [], []
+def wrun(script, env=None, call=None, mono=None):
+    """script = urlopen 이 차례로 낼 것(None = 200, 예외 = 그 예외). call 이 없으면 수동 KIND=rain(보기 글, 예보 안 받음)으로 main()
+    mono(기다린 초 합) = 실행이 시작된 뒤 흐른 초(time.monotonic 을 바꿔 끼움). 없으면 진짜 시계"""
+    seq, slept, calls, bodies = list(script), [], [], []
     def fake_urlopen(req, timeout=None):
         calls.append(getattr(req, "get_method", lambda: "GET")())
+        data = getattr(req, "data", None)
+        bodies.append(json.loads(data) if data else None)
         x = seq.pop(0) if seq else None
         if isinstance(x, BaseException):
             raise x
         return _Resp()
-    old = (N.urllib.request.urlopen, N.time.sleep, dict(os.environ))
+    old = (N.urllib.request.urlopen, N.time.sleep, dict(os.environ), N.time.monotonic)
     N.urllib.request.urlopen, N.time.sleep = fake_urlopen, slept.append
+    if mono:
+        N.time.monotonic = lambda: 1000.0 + mono(sum(slept))
     N.WARN.clear()
+    for name in ("ERRS",):                           # 고친 뒤에만 있는 목록
+        getattr(N, name, []).clear()
     N._WAITED[0] = 0
     os.environ.update({"NTFY_TOPIC": FAKE_TOPIC, "MODE": "auto", "KIND": "rain", "AT": "", "DRY_RUN": "", "NOW": f"{THU}T12:12",
                        "GITHUB_EVENT_NAME": "workflow_dispatch", **(env or {})})
@@ -766,11 +773,11 @@ def wrun(script, env=None, call=None):
                 if isinstance(e.code, str):
                     print(e.code, file=sys.stderr)
     finally:
-        N.urllib.request.urlopen, N.time.sleep = old[0], old[1]
+        N.urllib.request.urlopen, N.time.sleep, N.time.monotonic = old[0], old[1], old[3]
         os.environ.clear()
         os.environ.update(old[2])
     o, e_ = out.getvalue(), err.getvalue()
-    r = {"rc": rc, "out": o, "err": e_, "dels": [], "judge": [], "sent": [], "slept": slept, "calls": calls}
+    r = {"rc": rc, "out": o, "err": e_, "dels": [], "judge": [], "sent": [], "slept": slept, "calls": calls, "bodies": bodies}
     r["show"] = (f"종료 {rc} · 시도 {len(calls)}번 · 기다림 {slept} · " +
                  " / ".join(x for x in (o + e_).splitlines() if "실패" in x or x.startswith("::warning::") or x.startswith("sent:"))[:300])
     r["clean"] = FAKE_TOPIC not in o + e_
@@ -844,6 +851,116 @@ def _():
 def _():
     r = wrun([_err(503) for _ in range(4)], call=lambda: (N._WAITED.__setitem__(0, 100), N.main()))
     return _w(r), r["rc"] == 0 and r["slept"] == [10, 30] and len(r["calls"]) == 3 and "기다리지 않고 그만" in r["out"]
+
+
+# ---------- 검수(2026-12-19 Astra) 결함 N1~N6 ----------
+def srun(now, fc, script, aq=None, hist=None, env=None, mono=None):
+    """예약 실행(schedule)을 불러 와 돌림. ntfy 쓰기·읽기는 script 대로(wrun). hist='net' 이면 보관 메시지도 urlopen 으로 읽음"""
+    n = len(os.listdir(TMP))
+    fpath = os.path.join(TMP, f"sf{n}.json")
+    json.dump(fc, open(fpath, "w", encoding="utf-8"))
+    e = {"GITHUB_EVENT_NAME": "schedule", "NOW": now, "FORECAST_JSON": fpath, "AIR_JSON": "", "SCHED_AHEAD": "0", "NOTIFY_OFF": ""}
+    if aq is not None:
+        e["AIR_JSON"] = os.path.join(TMP, f"sa{n}.json")
+        json.dump(aq, open(e["AIR_JSON"], "w", encoding="utf-8"))
+    if hist == "net":
+        e["NTFY_HISTORY"] = ""
+    else:
+        e["NTFY_HISTORY"] = os.path.join(TMP, f"sh{n}.json")
+        json.dump(hist or [], open(e["NTFY_HISTORY"], "w", encoding="utf-8"))
+    r = wrun(script, {**e, **(env or {})}, mono=mono)
+    r["posts"] = [b for m, b in zip(r["calls"], r["bodies"]) if m == "POST"]
+    return r
+
+
+def _ws(*rs):
+    r = _w(rs[0])
+    r["judge"] = ["[판정] " + " // ".join(x["show"] for x in rs)]
+    return r
+
+
+def slow(then=6.0):
+    """처음 시계를 볼 때(판정 시각) 0초, 그 뒤로는 then 초 + 기다린 초가 흐른 셈"""
+    seen = []
+    def f(waited):
+        seen.append(1)
+        return 0.0 if len(seen) == 1 else then + waited
+    return f
+
+
+DUST_PEND = msg(f"{THU}T15:00", "동탄 초미세먼지 나쁨", "16시쯤부터 초미세먼지 나쁨 (PM2.5 40) · 마스크 챙기세요\n(14:00 예보 기준)",
+                ["mask"], "wx-ev-202612171500-dust")
+
+
+@case("90 N1 대기질 못 받음 · 걸어 둔 15:00 먼지", "먼지를 몰라 그 예약을 그대로 둠 / 대기질이 오고 먼지가 없으면 지움")
+def _():
+    r = run(f"{THU}T14:10", calm, hist=[DUST_PEND])
+    r2 = run(f"{THU}T14:10", calm, air(THU), hist=[DUST_PEND])
+    return r, r["dels"] == [] and not r["sent"] and r2["dels"] == ["wx-ev-202612171500-dust"]
+
+
+@case("91 N1 지금 시각(14시) 예보 칸이 비었음 · 걸어 둔 15:00 곧 비", "판정할 수 없어 그 예약을 그대로 둠")
+def _():
+    fc = forecast(THU, wet(THU, [16, 17]))
+    fc["hourly"]["temperature_2m"][24 + 14] = None
+    h = [msg(f"{THU}T15:00", "동탄 곧 비", "16시쯤부터 비 · 18시까지 (2mm) · 우산 챙기세요\n(14:00 예보 기준)", ["umbrella"],
+             "wx-ev-202612171500-rain")]
+    r = run(f"{THU}T14:10", fc, hist=h)
+    return r, r["dels"] == [] and not r["sent"] and r["rc"] == 0
+
+
+@case("92 N2 보관 메시지 읽기 403 / 503 세 번", "403: 다시 안 하고 '::error::' + exit 1, 채널 이름 없음 · 503: 세 번 읽고 '::warning::' + exit 0")
+def _():
+    a = srun(f"{THU}T06:20", calm, [_err(403, 40301, "forbidden")], hist="net")
+    b = srun(f"{THU}T06:20", calm, [_err(503) for _ in range(3)], hist="net")
+    return _ws(a, b), (a["rc"] == 1 and a["calls"] == ["GET"] and "::error::" in a["out"] and a["clean"]
+                       and b["rc"] == 0 and b["calls"] == ["GET"] * 3 and "::warning::보관 메시지 읽기 실패" in b["out"] and b["clean"])
+
+
+@case("93 N3 목 16:44:20 퇴근 전 바로 보냄 → 16:52", "16:52 에 목요일 퇴근 전 요약을 또 보내지 않음(금요일 것만 예약)")
+def _():
+    r1 = run(f"{THU}T16:44:20", calm, sched=24)
+    r2 = run(f"{THU}T16:52", calm, hist=as_hist(r1), sched=24)
+    r = dict(r2)
+    r["sent"] = r1["sent"] + r2["sent"]
+    return r, now_titles(r1) == ["동탄 퇴근길"] and not [m for m in r2["sent"] if m["title"] == "동탄 퇴근길"
+                                                       and m["_at"].date() == kst(f"{THU}T00:00").date()]
+
+
+@case("94 N4 저녁 창 끝(23:00) 경계", "22:59:55 판정 뒤 6초 걸려 23:00 넘음 → 안 보냄 · 22:59:30 503 두 번(40초 기다림) → 세 번째는 안 함")
+def _():
+    a = srun(f"{THU}T22:59:55", calm, [None], mono=slow(6))
+    b = srun(f"{THU}T22:59:30", calm, [_err(503), _err(503), None], mono=lambda w: w)
+    return _ws(a, b), a["rc"] == 0 and a["posts"] == [] and b["rc"] == 0 and len(b["posts"]) == 2
+
+
+RAIN16 = forecast(THU, wet(THU, [16, 17]))      # 곧 비 15:00 도착 + 곧 비 그침 17:00 도착
+
+
+@case("95 N5 14:58:50 에 15:00 예약 · 503 세 번(100초)", "네 번째는 지난 예약 시각 대신 바로 보냄(같은 sequence_id)")
+def _():
+    r = srun(f"{THU}T14:58:50", RAIN16, [_err(503) for _ in range(3)], mono=lambda w: w)
+    p = r["posts"]
+    return _w(r), (r["rc"] == 0 and len(p) == 5 and p[0].get("delay") == str(int(kst(f"{THU}T15:00").timestamp()))
+                   and "delay" not in p[3] and p[3].get("sequence_id") == p[0].get("sequence_id"))
+
+
+@case("95b N5 한 건이 실패해도 다음 건", "15:00 곧 비 503 네 번 → '::warning::' 뒤 17:00 그침도 걺 · 400 이면 다음 건까지 하고 exit 1")
+def _():
+    a = srun(f"{THU}T14:50", RAIN16, [_err(503) for _ in range(4)])
+    b = srun(f"{THU}T14:50", RAIN16, [_err(400, 40001, "invalid request")])
+    return _ws(a, b), (a["rc"] == 0 and len(a["posts"]) == 5 and a["posts"][4]["title"] == "동탄 곧 비 그침" and "::warning::" in a["out"]
+                       and b["rc"] == 1 and len(b["posts"]) == 2 and b["posts"][1]["title"] == "동탄 곧 비 그침" and "::error::" in b["out"])
+
+
+@case("96 N6 PM2.5 40(나쁨) · PM10 160(매우나쁨)", "등급을 매긴 PM10 의 이름·값: '미세먼지 매우나쁨 (PM10 160)'")
+def _():
+    r = run(f"{THU}T14:00", calm, air(THU, lambda t: (40, 160) if at_(THU, range(16, 22))(t) else (15, 30)))
+    m = first(r, "동탄 미세먼지 매우나쁨")
+    return r, (N.dust_line([{"pm25": 40, "pm10": 160}])[0] == "미세먼지 매우나쁨 (PM10 160) · 마스크 챙기세요"
+               and N.dust_line([{"pm25": 80, "pm10": 160}])[0] == "초미세먼지 매우나쁨 (PM2.5 80) · 마스크 챙기세요"
+               and N.dust_line([{"pm25": 40, "pm10": 90}])[0] == "초미세먼지 나쁨 (PM2.5 40) · 마스크 챙기세요"
+               and m is not None and m["message"].startswith("16시쯤부터 미세먼지 매우나쁨 (PM10 160)"))
 
 
 # ---------- 하루 흉내 보고 ----------
