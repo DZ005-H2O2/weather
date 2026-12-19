@@ -1,48 +1,65 @@
 """날씨 추이 Pro - 날씨 알림 (GitHub Actions 에서 실행, ntfy 로 푸시)
 
-GitHub 예약 실행은 몇 분~몇 시간씩 늦게 돌므로, 워크플로는 15분마다 돌고 보낼지는 이 스크립트가 한국 시각의 '창'으로 정함.
-23:00~06:15 의 예약 실행은 예보도 받지 않고 바로 끝남(조용한 시간).
+GitHub 예약 실행은 몇 시간씩 늦거나 아예 빠짐(2026-12-19 아침 창 06:07~09:07 에 0번).
+그래서 언제 돌든 돈 김에 '다음 알림'을 ntfy 예약 발송(delay)으로 걸어 둠 → GitHub 가 그 시각에 안 돌아도 ntfy 가 제시간에 보냄.
+워크플로는 하루 종일 15분마다 돌고(실제로는 들쭉날쭉), 무엇을 언제 보낼지는 이 스크립트가 한국 시각으로 정함.
 
-알림 종류 (이름은 NOTIFY_OFF·수동 실행 KIND 에 씀)
-| 이름      | 언제                          | 무엇                                                                      |
-|-----------|-------------------------------|---------------------------------------------------------------------------|
-| morning   | 06:15~09:00 창에서 한 번, 늘  | 오늘: 남은 비·눈(천둥번개), 출근길 안개·빙판·추위, 한파, 폭염·열대야, 강풍, 먼지, 자외선, 일교차, 기압 |
-| evening   | 20:45~23:00 창에서 한 번, 늘  | 내일: 위와 같은 항목                                                      |
-| commute   | 퇴근 75분 전~퇴근 시각, 늘    | 퇴근 시각 기온·체감, 퇴근 앞뒤(1시간 전~2시간 뒤) 비·눈·강풍·먼지, 밤사이 비·눈 |
-| weekend   | 금요일 저녁 요약에 붙음       | 토·일 한 줄씩: 최저/최고, 비·눈 오는 때                                  |
-| weekly    | 일요일 저녁 요약에 붙음       | 다음 7일: 가장 추운 아침, 비·눈 오는 날                                   |
-| thunder   | 06:30~22:30, 3시간 안 시작    | 천둥번개(날씨 코드 95·96·99)                                              |
-| rain      | 〃                            | 비·눈 시작(지금은 안 옴, 기준은 wet_ranges 와 같음 = 앱의 우산 기준)       |
-| wind      | 〃                            | 풍속 9m/s 이상 시작(14m/s 이상은 '매우 강한 바람')                         |
-| dust      | 〃                            | 미세먼지 나쁨(PM2.5 36↑·PM10 81↑) 시작, 매우나쁨(76↑·151↑)은 한 번 더      |
-| drop      | 〃                            | 3시간 안에 6° 이상 내림 + 어제 그 시각보다도 4° 이상 낮음                  |
-| freeze    | 〃 (12시 이후)                | 오늘 처음 영하로 내려감(어제 그 시각은 영상)                               |
-| clear     | 〃                            | 내리던 비·눈이 그치고 그 뒤 3시간 넘게 안 옴                               |
-| dustclear | 〃                            | 나쁨이던 먼지가 보통 이하로 내려가 3시간 넘게 유지                          |
-- 요약(morning·evening·commute)은 특이사항이 없어도 보냄: 없으면 우선순위 3, 있으면 4
-- 그때그때 알림(thunder~dustclear)은 종류마다 6시간에 한 번. 1시간 안에 나간 요약이 같은 일을 이미 말했으면 건너뜀.
-  한 실행에서 여럿이면 알림 하나로 묶음(제목은 위 표의 순서로 가장 급한 것). clear·dustclear 만이면 우선순위 3, 그 밖은 4
+요약 (늘 보냄: 특이사항이 없으면 우선순위 3, 있으면 4)
+| 이름     | 창(이 안에 돌면 바로 보냄) | 예약 시각 | 무엇                                                                 |
+|----------|---------------------------|-----------|----------------------------------------------------------------------|
+| morning  | 06:15~09:00               | 06:30     | 오늘: 남은 비·눈(천둥번개), 출근길 안개·빙판·추위, 한파, 폭염·열대야, 강풍, 먼지, 자외선, 일교차, 기압 |
+| commute  | 퇴근 75분 전~퇴근 시각    | 창 시작   | 퇴근 시각 기온·체감, 퇴근 앞뒤(1시간 전~2시간 뒤) 비·눈·강풍·먼지, 밤사이 비·눈 |
+| evening  | 20:45~23:00               | 21:00     | 내일: 아침 요약과 같은 항목 (금요일엔 토·일 줄 weekend, 일요일엔 다음 7일 weekly) |
+- 창 안에 돌았고 그 창의 요약이 아직 없으면 바로 보냄. 창 밖이면 앞으로 SCHED_AHEAD(24)시간 안의 창 가운데
+  아직 보내지도 걸지도 않은 것을 예약 시각에 걸어 둠. 예약으로 가는 요약은 끝줄에 '(03:30 예보 기준)'
+- 걸어 둔 요약은 나중 실행이 새 예보로 바꿔 끼움(같은 sequence_id 로 다시 올리면 ntfy 가 앞의 예약을 지우고 바꿈):
+  예보가 3시간(도착까지 남은 시간의 1/3 이 더 길면 그만큼) 넘게 묵었거나, 도착 1시간 안인데 30분 넘게 묵었을 때.
+  도착 10분 안이면 안 건드림
+- 예보를 받는 것은 할 일이 있을 때만: 06:30~22:30 밖에 돈 실행은 요약이 다 걸려 있고 덜 묵었으면 예보를 안 받고 끝
+
+그때그때 알림 (06:30~22:30 에 도착하는 것만, 종류마다 6시간에 한 번)
+| 이름      | 무엇                                                                         |
+|-----------|------------------------------------------------------------------------------|
+| thunder   | 천둥번개(날씨 코드 95·96·99) 시작                                            |
+| rain      | 비·눈 시작(기준은 wet_ranges 와 같음 = 앱의 우산 기준)                         |
+| wind      | 풍속 9m/s 이상 시작(14m/s 이상은 '매우 강한 바람')                             |
+| dust      | 미세먼지 나쁨(PM2.5 36↑·PM10 81↑) 시작, 매우나쁨(76↑·151↑)은 한 번 더         |
+| drop      | 3시간 안에 6° 이상 내림 + 어제 그 시각보다도 4° 이상 낮음                      |
+| freeze    | 13시 이후 그날 처음 영하로 내려감(어제 그 시각은 영상)                         |
+| clear     | 내리던 비·눈이 그치고 그 뒤 3시간 넘게 안 옴                                  |
+| dustclear | 나쁨이던 먼지가 보통 이하로 내려가 3시간 넘게 유지                             |
+- 앞으로 SOON_AHEAD(12)시간 안에 시작하는 것을 찾아, 시작 SOON_LEAD(60)분 전에 도착하게 예약(이미 지났으면 바로).
+  06:30 전이면 06:30 으로 당겨 늦추되(그때 이미 시작했으면 안 보냄), 22:30 이후면 안 보냄
+- 30분 안에 도착할 것들은 알림 하나로 묶음(제목은 위 표의 순서로 가장 급한 것). clear·dustclear 만이면 우선순위 3, 그 밖은 4
+- 도착 1시간 전 안에 나간(또는 걸린) 요약이 같은 일을 이미 말했으면 건너뜀(비·눈·천둥번개·강풍·먼지)
+- 걸어 둔 그때그때 알림은 다음 실행이 다시 맞춰 봄: 새 예보에도 같은 종류가 30분 안 차이로 있으면 둠, 없으면 지움(DELETE)
 - 모든 수치 기준은 아래 '기준값' 묶음에 있음
 
-같은 알림을 두 번 보내지 않기: 상태를 저장하지 않고, 보내기 전에 ntfy 의 보관 메시지(약 12시간)를 읽어 봄.
+같은 알림을 두 번 보내지 않기: 상태를 저장하지 않고, 보내기 전에 ntfy 의 보관 메시지를 예약된 것까지(sched=1) 읽어 봄.
 요약은 제목(' 오늘 날씨'·' 내일 날씨'·' 퇴근길')으로, 그때그때 알림은 종류마다 다른 이모지 태그로 가름.
-세 번 다 못 읽으면 이번 실행은 아무것도 보내지 않음(15분 뒤 다음 실행이 다시 봄).
-수동 실행(workflow_dispatch)은 창·중복과 무관하게 바로 보내고 태그 '수동'을 붙임 → 예약 실행의 '이미 보냄' 판정에서 빠짐.
+세 번 다 못 읽으면 이번 실행은 아무것도 보내지도 걸지도 않음(다음 실행이 다시 봄).
+수동 실행(workflow_dispatch)은 창·중복과 무관하게 바로(또는 AT 분 뒤에) 보내고 태그 '수동'을 붙임 → 예약 실행의 판정에서 빠짐.
+
+ntfy (docs.ntfy.sh, 2026-12-19 확인): 예약은 JSON 의 delay(유닉스 초), 10초~3일. 예약된 메시지는 poll 에 sched=1 을 붙여야 보이고
+time 이 도착 시각. 같은 sequence_id 로 다시 올리면 앞의 예약이 지워지고 바뀜, DELETE /<채널>/<sequence_id> 는 예약을 지움(v2.16.0~).
 
 환경 변수: NTFY_TOPIC(필수, 저장소 Secret), LAT, LON, PLACE, DRY_RUN,
            COMMUTE_AM(출근 시각, 기본 8), COMMUTE_PM(퇴근 시각, 기본 18), NOTIFY_OFF(끌 종류, 쉼표로),
            AM_WINDOW(기본 06:15-09:00), PM_WINDOW(기본 20:45-23:00), COMMUTE_WINDOW(기본 퇴근 75분 전~퇴근),
-           SOON_WINDOW(기본 06:30-22:30), SOON_AHEAD(몇 시간 앞까지, 기본 3), SOON_GAP(같은 종류 사이, 기본 6시간)
-           GITHUB_EVENT_NAME(Actions 가 넣음. schedule 일 때만 창·중복 판정, 그 밖은 수동으로 봄)
-수동 실행: MODE(morning|evening|commute|events|auto), KIND(종류 하나: 요약은 실제 예보로, 그때그때 알림은 보기 글로), ALWAYS
+           SOON_WINDOW(기본 06:30-22:30), SOON_AHEAD(몇 시간 앞까지, 기본 12), SOON_LEAD(시작 몇 분 전, 기본 60),
+           SOON_GAP(같은 종류 사이, 기본 6시간), SCHED_AHEAD(요약을 몇 시간 앞까지 걸지, 기본 24)
+           GITHUB_EVENT_NAME(Actions 가 넣음. schedule 일 때만 판정, 그 밖은 수동으로 봄)
+수동 실행: MODE(morning|evening|commute|events|auto), KIND(종류 하나: 요약은 실제 예보로, 그때그때 알림은 보기 글로), ALWAYS,
+           AT(몇 분 뒤 도착하게 예약, 1~180. 비우면 바로)
 시험용: NOW(한국 시각 'YYYY-MM-DDTHH:MM'), FORECAST_JSON·AIR_JSON(저장된 응답 파일),
-        NTFY_HISTORY(보관 메시지 파일: JSON 목록 또는 한 줄에 하나. 'fail' 이면 읽기 실패로 봄)
+        NTFY_HISTORY(보관 메시지 파일: JSON 목록 또는 한 줄에 하나, 예약된 것은 time 이 앞날. 'fail' 이면 읽기 실패로 봄)
 """
 import json, math, os, re, sys, time, urllib.error, urllib.parse, urllib.request
 from datetime import datetime, timedelta, timezone
 
 KST = timezone(timedelta(hours=9))
 APP_URL = "https://dz005-h2o2.github.io/weather/"
+NTFY = "https://ntfy.sh/"
 
 # ---------- 기준값 (실제로 써 보고 고칠 것) ----------
 WET_POP, WET_MM = 50, 0.2              # 젖은 시각: 강수확률 50%↑ 또는 0.2mm↑ (앱의 우산 기준)
@@ -54,6 +71,15 @@ DROP_DEG, DROP_YDAY = 6, 4             # 기온 뚝: 3시간 안 내림, 어제 
 HEAT_APP, TROPICAL_MIN = 33, 25        # 폭염(체감 최고), 열대야(18시~다음 날 9시 최저)
 UV_HIGH, UV_VERY = 6, 8                # 자외선 높음, 매우 높음
 CLEAR_HOURS = 3                        # 그친 뒤·걷힌 뒤 '넘게' 유지할 시간
+FREEZE_FROM = 13                       # 영하 진입 알림은 이 시 이후에 시작하는 것만(아침 영하는 아침 요약이 말함)
+
+# ---------- 예약 ----------
+TARGET = {"morning": "06:30", "evening": "21:00"}   # 요약 예약 시각(창 밖이면 창 시작). 퇴근 전은 창 시작
+REFRESH = timedelta(hours=3)           # 걸어 둔 요약의 예보가 이만큼(도착까지 남은 시간의 1/3 이 더 길면 그만큼) 묵으면 바꿔 끼움
+REFRESH_NEAR = (timedelta(hours=1), timedelta(minutes=30))   # 도착 1시간 안이면 30분만 묵어도
+GUARD = timedelta(minutes=10)          # 도착 10분 안의 예약은 안 건드림(바꾸는 사이 나가 버리면 '고친 알림'이 한 번 더 옴)
+GROUP = timedelta(minutes=30)          # 이만큼 안에 도착할 그때그때 알림은 하나로 묶음, 다시 맞춰 볼 때도 이만큼 차이까지 같은 것으로 봄
+NOW_SLACK = timedelta(minutes=1)       # 도착이 이만큼 안이면 예약 없이 바로
 
 SUMMARIES = ("morning", "evening", "commute")
 EVENTS = ("thunder", "rain", "wind", "dust", "drop", "freeze", "clear", "dustclear")   # 급한 차례
@@ -63,12 +89,13 @@ EVENT_TAG = {"thunder": "zap", "rain": "umbrella", "wind": "dash", "dust": "mask
              "drop": "chart_with_downwards_trend", "freeze": "thermometer", "clear": "rainbow", "dustclear": "sparkles"}
 TAG_EVENT = {**{v: k for k, v in EVENT_TAG.items()}, "snowflake": "rain"}
 VERY_TAG = "warning"           # 먼지 매우나쁨 알림에 더 붙임
-MANUAL_TAG = "수동"            # 수동 실행으로 보낸 알림. 예약 실행의 '이미 보냄' 판정에서 빠짐
+MANUAL_TAG = "수동"            # 수동 실행으로 보낸 알림. 예약 실행의 판정에서 빠짐
 NAMES = {"morning": "아침 요약", "evening": "저녁 요약", "commute": "퇴근 전 요약", "thunder": "천둥번개",
          "rain": "비·눈 시작", "wind": "강풍", "dust": "미세먼지", "drop": "기온 뚝", "freeze": "영하 진입",
          "clear": "비·눈 그침", "dustclear": "먼지 걷힘"}
 RAIN_LINE = re.compile(r"^([비눈]) (종일|(\d+)시|(\d+)~(\d+)시)( 외)?")      # 요약의 비·눈 줄
 DUST_LINE = re.compile(r"^(초)?미세먼지 (매우나쁨|나쁨)")                    # 요약의 먼지 줄
+BASIS_LINE = re.compile(r"\((?:(전날) |(\d{1,2})/(\d{1,2}) )?(\d{2}):(\d{2}) 예보 기준\)\s*$")   # 예약 글 끝줄
 
 
 def r0(x):
@@ -288,7 +315,7 @@ def pressure_drop(hrs, from_h=0, span=6):
 
 
 def build(data, mode, place, now, air=None, am_h=8, pm_h=18):
-    """아침(오늘)·저녁(내일) 요약: (제목, 항목들, 한 줄 요약, 태그)"""
+    """아침(오늘)·저녁(내일) 요약: (제목, 항목들, 한 줄 요약, 태그). now = 도착 시각(예약이면 앞날)"""
     S = series(data, air)
     today = now.strftime("%Y-%m-%d")
     tomorrow = (now + timedelta(days=1)).strftime("%Y-%m-%d")
@@ -418,7 +445,7 @@ def build_commute(data, place, now, air=None, am_h=8, pm_h=18):
 
 
 def summary_message(data, mode, place, now, air, am_h, pm_h, always, off=(), force=()):
-    """요약 알림. 보낼 것이 없으면 (None, 한 줄 요약)"""
+    """요약 알림. now = 도착 시각. 보낼 것이 없으면 (None, 한 줄 요약)"""
     if mode == "commute":
         title, items, summary, tags = build_commute(data, place, now, air, am_h, pm_h)
     else:
@@ -437,16 +464,43 @@ def summary_message(data, mode, place, now, air, am_h, pm_h, always, off=(), for
             "click": APP_URL, "priority": 4 if items else 3}, summary
 
 
+def basis_note(at_, basis):
+    """예약 글 끝줄: '(03:30 예보 기준)' · 도착 전날이면 '(전날 18:00 예보 기준)'"""
+    days = (at_.date() - basis.date()).days
+    day = "" if days == 0 else "전날 " if days == 1 else f"{basis.month}/{basis.day} "
+    return f"({day}{basis:%H:%M} 예보 기준)"
+
+
+def parse_basis(body, at_):
+    """예약 글 끝줄에서 예보를 받은 시각. 끝줄이 없으면 None"""
+    g = BASIS_LINE.search(body or "")
+    if not g:
+        return None
+    if g.group(1):
+        d = at_.date() - timedelta(days=1)
+    elif g.group(2):
+        d = at_.date().replace(month=int(g.group(2)), day=int(g.group(3)))
+        if d > at_.date():
+            d = d.replace(year=d.year - 1)
+    else:
+        d = at_.date()
+    return datetime(d.year, d.month, d.day, int(g.group(4)), int(g.group(5)), tzinfo=KST)
+
+
 # ---------- 그때그때 알림 ----------
-def detect_events(S, now, place, am_h, pm_h, ahead, kinds):
-    """앞으로 ahead 시간 안에 시작하는 일들: ([{kind, level, title, line, tags, hours}], {종류: 안 걸린 까닭})"""
+def detect_events(S, now, place, am_h, pm_h, ahead, kinds, when):
+    """앞으로 ahead 시간 안에 시작하는 일들: ([{kind, level, title, line, tags, hours, start, at}], {종류: 안 걸린 까닭})
+    when(시작 시각) → (도착 시각, '') 또는 (None, 안 보내는 까닭). 글의 '내일'은 도착한 날 기준"""
     pos = {dt: i for i, (dt, _) in enumerate(S)}
     hour0 = now.replace(minute=0, second=0, microsecond=0)
     if hour0 not in pos:
         return [], {k: f"{now:%H}시 예보 없음" for k in kinds}
     cur = S[pos[hour0]][1]
     fut = [i for i, (dt, _) in enumerate(S) if now < dt <= now + timedelta(hours=ahead)]
-    events, why = [], {}
+    events, why, late = [], {}, {}
+
+    def prev_of(i):
+        return i - 1 if i > 0 and S[i][0] - S[i - 1][0] == timedelta(hours=1) else None
 
     def run_from(i, pred, limit=24):
         out = [i]
@@ -459,43 +513,46 @@ def detect_events(S, now, place, am_h, pm_h, ahead, kinds):
         """i 부터 n 시각이 이어서 pred 인가"""
         return pred(S[i][1]) and len(run_from(i, pred, n)) >= n
 
-    def first(pred):
-        return next((i for i in fut if pred(S[i][1])), None)
+    def starts(pred):
+        """앞으로 시작하는 때: pred 이고 바로 앞 시각은 pred 가 아님"""
+        return [i for i in fut if pred(S[i][1]) and (prev_of(i) is None or not pred(S[prev_of(i)][1]))]
 
-    def hh(i):
+    def hh(i, ref):
         dt = S[i][0]
-        return ("내일 " if dt.date() != now.date() else "") + f"{dt.hour}시"
+        return ("내일 " if dt.date() != ref else "") + f"{dt.hour}시"
 
-    def until(i_last):
+    def until(i_last, ref):
         e = S[i_last][0] + timedelta(hours=1)
-        if e.hour == 0:
+        if e.hour == 0 and e.date() == ref + timedelta(days=1):
             return "자정"
-        return ("내일 " if e.date() != now.date() else "") + f"{e.hour}시"
+        return ("내일 " if e.date() != ref else "") + f"{e.hour}시"
 
-    def add(kind, title, line, tags, idx, level=1):
+    def add(kind, i_start, make, idx, level=1):
+        """make(ref 날짜) → (제목, 글, 태그)"""
+        at_, reason = when(S[i_start][0])
+        if at_ is None:
+            late.setdefault(kind, reason)
+            return
+        title, line, tags = make(at_.date())
         events.append({"kind": kind, "level": level, "title": f"{place} {title}", "line": line, "tags": tags,
-                       "hours": [(S[i][0].date(), S[i][0].hour) for i in idx]})
+                       "hours": [(S[i][0].date(), S[i][0].hour) for i in idx], "start": S[i_start][0], "at": at_})
+
+    def none_why(kind, already, text="없음"):
+        if not any(e["kind"] == kind for e in events):
+            why[kind] = late.get(kind) or (already if already else text)
 
     thunder = lambda h: h["code"] in THUNDER   # noqa: E731
     windy = lambda h: h["wind"] >= WIND_MS     # noqa: E731
 
     if "thunder" in kinds:
-        i = first(thunder)
-        if thunder(cur):
-            why["thunder"] = "이미 천둥번개"
-        elif i is None:
-            why["thunder"] = "없음"
-        else:
+        for i in starts(thunder):
             run = run_from(i, thunder)
-            add("thunder", "곧 천둥번개", f"{hh(i)}쯤부터 천둥번개 · {until(run[-1])}까지 · 실내로 피하세요", ["zap"], run)
+            add("thunder", i, lambda ref, i=i, run=run: (
+                "곧 천둥번개", f"{hh(i, ref)}쯤부터 천둥번개 · {until(run[-1], ref)}까지 · 실내로 피하세요", ["zap"]), run)
+        none_why("thunder", "이미 천둥번개" if thunder(cur) else "")
 
     if "rain" in kinds:
-        i = first(is_wet)
-        if is_wet(cur):
-            why["rain"] = "이미 비·눈"
-        elif i is None:
-            why["rain"] = "없음"
-        else:
+        for i in starts(is_wet):
             run = run_from(i, is_wet)
             snow = any(is_snow(S[j][1]["code"]) for j in run)
             kind = "눈" if snow else "비"
@@ -503,97 +560,108 @@ def detect_events(S, now, place, am_h, pm_h, ahead, kinds):
             hs = [S[j][0].hour for j in run if S[j][0].date() == S[i][0].date()]
             commute = ("출근길" if min(hs) <= am_h + 1 and max(hs) >= am_h - 1      # build() 와 같은 기준
                        else "퇴근길" if min(hs) <= pm_h + 2 and max(hs) >= pm_h - 1 else "")
-            add("rain", f"곧 {kind}", f"{hh(i)}쯤부터 {kind} · {until(run[-1])}까지" + (f" ({r0(mm)}mm)" if mm >= 1 else "")
-                + (f" · {commute} 우산" if commute else " · 우산 챙기세요"), ["snowflake" if snow else "umbrella"], run)
+            add("rain", i, lambda ref, i=i, run=run, kind=kind, mm=mm, commute=commute, snow=snow: (
+                f"곧 {kind}", f"{hh(i, ref)}쯤부터 {kind} · {until(run[-1], ref)}까지" + (f" ({r0(mm)}mm)" if mm >= 1 else "")
+                + (f" · {commute} 우산" if commute else " · 우산 챙기세요"), ["snowflake" if snow else "umbrella"]), run)
+        none_why("rain", "이미 비·눈" if is_wet(cur) else "")
 
     if "wind" in kinds:
-        i = first(windy)
-        if windy(cur):
-            why["wind"] = "이미 강풍"
-        elif i is None:
-            why["wind"] = f"없음 (최대 {max((S[j][1]['wind'] for j in fut), default=0):.1f}m/s)"
-        else:
+        for i in starts(windy):
             run = run_from(i, windy)
             top = max(S[j][1]["wind"] for j in run)
-            add("wind", "곧 강풍", f"{hh(i)}쯤부터 {'매우 강한 바람' if top >= WIND_STRONG else '강풍'} 최대 {r0(top)}m/s"
-                f" · {until(run[-1])}까지", ["dash"], run)
+            add("wind", i, lambda ref, i=i, run=run, top=top: (
+                "곧 강풍", f"{hh(i, ref)}쯤부터 {'매우 강한 바람' if top >= WIND_STRONG else '강풍'} 최대 {r0(top)}m/s"
+                f" · {until(run[-1], ref)}까지", ["dash"]), run)
+        none_why("wind", "이미 강풍" if windy(cur) else "",
+                 f"없음 (최대 {max((S[j][1]['wind'] for j in fut), default=0):.1f}m/s)")
 
     cl = dust_level(cur)
+    lv = lambda i: dust_level(S[i][1])         # noqa: E731
     if "dust" in kinds:
-        lv = [dust_level(S[j][1]) for j in fut]
-        top = max((x for x in lv if x is not None), default=None)
         if cl is None:
             why["dust"] = "먼지 자료 없음"
-        elif top is None or top < 1 or top <= cl:
-            why["dust"] = "이미 나쁨" if cl >= 1 else "없음"
         else:
-            i = next(j for j, x in zip(fut, lv) if x is not None and x >= max(cl + 1, 1))
-            idx = [j for j in fut if j >= i and (dust_level(S[j][1]) or 0) >= 1]
-            text, level = dust_line([S[j][1] for j in idx])
-            add("dust", text.split(" (")[0], f"{hh(i)}쯤부터 {text}", ["mask"] + ([VERY_TAG] if level == 2 else []), idx, level)
+            for i in fut:
+                p = prev_of(i)
+                if lv(i) is not None and lv(i) >= 1 and lv(i) > ((lv(p) or 0) if p is not None else 0):
+                    run = run_from(i, lambda h: (dust_level(h) or 0) >= 1)
+                    text, level = dust_line([S[j][1] for j in run])
+                    add("dust", i, lambda ref, i=i, text=text, level=level: (
+                        text.split(" (")[0], f"{hh(i, ref)}쯤부터 {text}", ["mask"] + ([VERY_TAG] if level == 2 else [])),
+                        run, level)
+            none_why("dust", "이미 나쁨" if cl >= 1 else "")
 
     if "dustclear" in kinds:
         clean = lambda h: dust_level(h) == 0   # noqa: E731
-        i = next((j for j in fut if holds(j, clean, CLEAR_HOURS + 1)), None)
-        if cl is None or cl < 1:
-            why["dustclear"] = "지금 나쁨 아님"
-        elif i is None:
-            why["dustclear"] = "걷히지 않음"
-        else:
-            add("dustclear", "먼지 걷힘", f"{hh(i)}쯤부터 먼지 보통 이하 · 환기하기 좋아요", ["sparkles"], [i])
+        for i in fut:
+            p = prev_of(i)
+            if p is not None and (lv(p) or 0) >= 1 and holds(i, clean, CLEAR_HOURS + 1):
+                add("dustclear", i, lambda ref, i=i: (
+                    "먼지 걷힘", f"{hh(i, ref)}쯤부터 먼지 보통 이하 · 환기하기 좋아요", ["sparkles"]), [i])
+        none_why("dustclear", "", "걷히는 때 없음")
 
     if "drop" in kinds:
-        found = None
+        i0 = pos[hour0]
+
+        def drop_at(j):
+            """j 시각이 그 앞 3시간 안(지금부터)의 가장 높은 기온보다 DROP_DEG 이상 낮고, 어제 그 시각보다 DROP_YDAY 이상 낮으면 (기준 시각, 낙폭)"""
+            refs = [k for k in range(max(i0, j - 3), j) if S[j][0] - S[k][0] <= timedelta(hours=3)]
+            y = pos.get(S[j][0] - timedelta(days=1))
+            if not refs or y is None:
+                return None
+            k = max(refs, key=lambda k: S[k][1]["temp"])
+            t = S[j][1]["temp"]
+            if S[k][1]["temp"] - t >= DROP_DEG and S[y][1]["temp"] - t >= DROP_YDAY:
+                return k, y
+            return None
+        was = False
         for j in fut:
-            t, y = S[j][1]["temp"], pos.get(S[j][0] - timedelta(days=1))
-            if cur["temp"] - t >= DROP_DEG and y is not None and S[y][1]["temp"] - t >= DROP_YDAY:
-                found = (j, t, S[y][1]["temp"])
-                break
-        if not found:
-            why["drop"] = "없음"
-        else:
-            j, t, ty = found
-            add("drop", "기온 뚝", f"{hh(j)}까지 {r0(cur['temp'] - t)}° 떨어져 {r0(t)}° · 어제 이맘때보다 {r0(ty - t)}° 낮음"
-                " · 겉옷 챙기세요", ["chart_with_downwards_trend"], [j])
+            hit = drop_at(j)
+            if hit and not was:
+                k, y = hit
+                t, ty, top = S[j][1]["temp"], S[y][1]["temp"], S[k][1]["temp"]
+                add("drop", k, lambda ref, j=j, t=t, ty=ty, top=top: (
+                    "기온 뚝", f"{hh(j, ref)}까지 {r0(top - t)}° 떨어져 {r0(t)}° · 어제 이맘때보다 {r0(ty - t)}° 낮음"
+                    " · 겉옷 챙기세요", ["chart_with_downwards_trend"]), [j])
+            was = bool(hit)
+        none_why("drop", "")
 
     if "freeze" in kinds:
         below = lambda h: r0(h["temp"]) < 0    # noqa: E731  화면에 보이는 숫자로
-        i = first(below)
-        if now.hour < 12:
-            why["freeze"] = "오전"
-        elif any(below(h) for dt, h in S if dt.date() == now.date() and dt <= hour0):
-            why["freeze"] = "오늘 이미 영하"
-        elif i is None:
-            why["freeze"] = "없음"
-        else:
-            y = pos.get(S[i][0] - timedelta(days=1))
+        for i in fut:
+            dt = S[i][0]
+            if not below(S[i][1]) or dt.hour < FREEZE_FROM:
+                continue
+            if any(below(h) for d2, h in S if d2.date() == dt.date() and d2 < dt):
+                continue                       # 그날 이미 영하였음
+            y = pos.get(dt - timedelta(days=1))
             if y is None or below(S[y][1]):
-                why["freeze"] = "어제 그 시각도 영하"
-            else:
-                end = datetime.combine(S[i][0].date() + timedelta(days=1 if S[i][0].hour >= 9 else 0),
-                                       datetime.min.time(), KST) + timedelta(hours=9)
-                low = min(h["temp"] for dt, h in S if S[i][0] <= dt <= end)
-                add("freeze", "곧 영하", f"{hh(i)}쯤 영하로 · 밤사이 {r0(low)}°까지 · 따뜻하게 입으세요", ["thermometer"], [i])
+                continue                       # 어제 그 시각도 영하
+            end = datetime.combine(dt.date() + timedelta(days=1), datetime.min.time(), KST) + timedelta(hours=9)
+            low = min(h["temp"] for d2, h in S if dt <= d2 <= end)
+            add("freeze", i, lambda ref, i=i, low=low: (
+                "곧 영하", f"{hh(i, ref)}쯤 영하로 · 밤사이 {r0(low)}°까지 · 따뜻하게 입으세요", ["thermometer"]), [i])
+            break                              # 하루 한 번
+        none_why("freeze", "", f"없음 ({FREEZE_FROM}시 이후 그날 처음 영하인 때)")
 
     if "clear" in kinds:
         dry = lambda h: not is_wet(h)          # noqa: E731
-        i = next((j for j in fut if holds(j, dry, CLEAR_HOURS + 1)), None)
-        if not is_wet(cur):
-            why["clear"] = "지금 안 옴"
-        elif i is None:
-            why["clear"] = "안 그침"
-        else:
-            run = run_from(i, dry, 12)
-            kind = "눈" if is_snow(cur["code"]) else "비"
-            nxt = run[-1] + 1
-            tail = ("그 뒤 한동안 안 옴" if len(run) >= 12 or nxt >= len(S) or not is_wet(S[nxt][1])
-                    else f"{hh(nxt)}쯤 다시 올 수 있음")
-            add("clear", f"곧 {kind} 그침", f"{hh(i)}쯤 {kind} 그침 · {tail}", ["rainbow"], [i])
+        for i in fut:
+            p = prev_of(i)
+            if p is not None and is_wet(S[p][1]) and holds(i, dry, CLEAR_HOURS + 1):
+                run = run_from(i, dry, 12)
+                kind = "눈" if is_snow(S[p][1]["code"]) else "비"
+                nxt = run[-1] + 1
+                add("clear", i, lambda ref, i=i, run=run, kind=kind, nxt=nxt: (
+                    f"곧 {kind} 그침", f"{hh(i, ref)}쯤 {kind} 그침 · " + (
+                        "그 뒤 한동안 안 옴" if len(run) >= 12 or nxt >= len(S) or not is_wet(S[nxt][1])
+                        else f"{hh(nxt, ref)}쯤 다시 올 수 있음"), ["rainbow"]), [i])
+        none_why("clear", "", "그치는 때 없음" if is_wet(cur) else "지금 안 옴")
     return events, why
 
 
 def told_by(kind_s, at_, body, ev):
-    """요약(kind_s, 보낸 때, 본문)이 그 일(ev)을 이미 말했는가. 비·눈·천둥번개·강풍·먼지만 봄"""
+    """요약(kind_s, 도착 시각, 본문)이 그 일(ev)을 이미 말했는가. 비·눈·천둥번개·강풍·먼지만 봄"""
     day = at_.date() + timedelta(days=1 if kind_s == "evening" else 0)    # 저녁 요약은 내일 이야기
     hrs = [h for d, h in ev["hours"] if d == day]
     if not hrs:
@@ -667,18 +735,26 @@ def in_window(now, w):
     return w[0] <= now.hour * 60 + now.minute < w[1]
 
 
-def window_start(now, w):
-    return now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(minutes=w[0])
+def day_at(day, minutes):
+    """그날 0시 + minutes 분"""
+    return day.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(minutes=minutes)
 
 
 def fmt_window(w):
     return f"{w[0] // 60:02d}:{w[0] % 60:02d}~{w[1] // 60:02d}:{w[1] % 60:02d}"
 
 
+def target_min(kind, w):
+    """요약 예약 시각(그날 0시부터 분). 창 밖이면 창 시작"""
+    raw = TARGET.get(kind)
+    t = int(raw[:2]) * 60 + int(raw[3:]) if raw else w[0]
+    return t if w[0] <= t < w[1] else w[0]
+
+
 def now_kst():
     raw = os.environ.get("NOW", "").strip()          # 시험용: 한국 시각 'YYYY-MM-DDTHH:MM'
     if not raw:
-        return datetime.now(KST)
+        return datetime.now(KST).replace(microsecond=0)
     t = datetime.fromisoformat(raw)
     return t.replace(tzinfo=KST) if t.tzinfo is None else t.astimezone(KST)
 
@@ -701,7 +777,7 @@ def hide(e, topic):
 
 
 def parse_history(text):
-    """ntfy 응답(한 줄에 JSON 하나) 또는 시험용 JSON 목록 → event 가 message 인 것만"""
+    """ntfy 응답(한 줄에 JSON 하나) 또는 시험용 JSON 목록 → event 가 message 인 것만(지움 표시 message_delete 등은 뺌)"""
     text = text.strip()
     if not text:
         return []
@@ -710,7 +786,8 @@ def parse_history(text):
 
 
 def read_history(topic, now, hours, counts, dry):
-    """ntfy 보관 메시지 중 최근 hours 시간 것. 세 번 다 못 읽으면 None"""
+    """ntfy 보관 메시지 중 최근 hours 시간 것 + 아직 안 나간 예약 전부. 세 번 다 못 읽으면 None"""
+    since = int(now.timestamp()) - hours * 3600
     src = os.environ.get("NTFY_HISTORY", "").strip()
     if src == "fail":                                   # 시험용: 읽기 실패
         for attempt in range(3):
@@ -719,16 +796,15 @@ def read_history(topic, now, hours, counts, dry):
         return None
     if src:
         counts["ntfy 읽기"] += 1
-        return parse_history(open(src, encoding="utf-8").read())
+        return [m for m in parse_history(open(src, encoding="utf-8").read()) if m.get("time", 0) >= since]
     if not topic:
         if dry:
             print("DRY_RUN: 채널이 없어 보관 메시지를 없는 것으로 봄")
             return []
         sys.exit("NTFY_TOPIC 이 설정되지 않았습니다 (저장소 Settings > Secrets and variables > Actions)")
-    since = int(now.timestamp()) - hours * 3600
-    # 응답 형식(docs.ntfy.sh/subscribe/api): poll=1 이면 보관된 것을 한 줄에 JSON 하나로 주고 끝남.
-    # 줄마다 id·time(유닉스 초)·event(message 만 씀)·title·message·tags …
-    url = f"https://ntfy.sh/{urllib.parse.quote(topic, safe='')}/json?poll=1&since={since}"
+    # 응답 형식(docs.ntfy.sh/subscribe/api): poll=1 이면 보관된 것을 한 줄에 JSON 하나로 주고 끝남. sched=1 이면 아직 안 나간 예약도
+    # (time = 도착 시각). 줄마다 id·time(유닉스 초)·event(message 만 씀)·title·message·tags·sequence_id …
+    url = f"{NTFY}{urllib.parse.quote(topic, safe='')}/json?poll=1&sched=1&since={since}"
     for attempt in range(3):
         counts["ntfy 읽기"] += 1
         try:
@@ -756,22 +832,45 @@ def classify(m):
     return None, set(), 0
 
 
-def send(msg, topic, dry, counts):
-    """보내기. 로그에는 채널 이름 없이 찍음"""
-    print(f"[보냄] {msg['title']}" + (" (DRY_RUN: 실제로는 안 보냄)" if dry else ""))
-    print(json.dumps(msg, ensure_ascii=False, indent=1))
-    counts["보내기"] += 1
+def send(msg, topic, dry, counts, at_=None, sid=None):
+    """보내기(at_ 이 있으면 그 시각에 도착하게 예약). 로그에는 채널 이름 없이 찍음.
+    같은 sequence_id 로 다시 올리면 ntfy 가 아직 안 나간 앞의 예약을 지우고 이것으로 바꿈"""
+    body = dict(msg)
+    if at_ is not None:
+        body["delay"] = str(int(at_.timestamp()))   # 유닉스 초 (docs.ntfy.sh/publish 'Scheduled delivery')
+    if sid:
+        body["sequence_id"] = sid
+    label = "[보냄]" if at_ is None else f"[예약 {at_:%m-%d %H:%M}]"
+    print(f"{label} {msg['title']}" + (" (DRY_RUN: 실제로는 안 보냄)" if dry else ""))
+    print(json.dumps(body, ensure_ascii=False, indent=1))
+    counts["보내기" if at_ is None else "예약"] += 1
     if dry:
         return
     if not topic:
         sys.exit("NTFY_TOPIC 이 설정되지 않았습니다 (저장소 Settings > Secrets and variables > Actions)")
-    req = urllib.request.Request("https://ntfy.sh/", data=json.dumps({"topic": topic, **msg}).encode("utf-8"),
+    req = urllib.request.Request(NTFY, data=json.dumps({"topic": topic, **body}).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             print("sent:", r.status)
     except Exception as e:                           # noqa: BLE001
         sys.exit(f"보내기 실패: {type(e).__name__} {hide(e, topic)}")
+
+
+def unschedule(sid, title, at_, topic, dry, counts):
+    """아직 안 나간 예약 지우기 (DELETE /<채널>/<sequence_id>). 되면 True"""
+    print(f"[지움] {sid} ({at_:%m-%d %H:%M} {title})" + (" (DRY_RUN: 실제로는 안 지움)" if dry else ""))
+    counts["지우기"] += 1
+    if dry:
+        return True
+    req = urllib.request.Request(f"{NTFY}{urllib.parse.quote(topic, safe='')}/{urllib.parse.quote(sid, safe='')}", method="DELETE")
+    try:
+        with urllib.request.urlopen(req, timeout=20) as r:
+            print("deleted:", r.status)
+            return True
+    except Exception as e:                           # noqa: BLE001 - 못 지우면 그대로 두고 그것을 이미 걸린 것으로 봄
+        print(f"예약 지우기 실패: {type(e).__name__} {hide(e, topic)}", file=sys.stderr)
+        return False
 
 
 def main():
@@ -781,15 +880,16 @@ def main():
     now = now_kst()
     dry = os.environ.get("DRY_RUN", "") == "1"
     scheduled = os.environ.get("GITHUB_EVENT_NAME", "") == "schedule"
-    counts = {"예보": 0, "대기질": 0, "ntfy 읽기": 0, "보내기": 0}
+    counts = {"예보": 0, "대기질": 0, "ntfy 읽기": 0, "보내기": 0, "예약": 0, "지우기": 0}
 
-    def hour_env(name, default, lo, hi):
+    def num_env(name, default, lo, hi):
         try:
             return min(hi, max(lo, int(os.environ.get(name, "") or default)))
         except ValueError:
             return default
-    cfg = {"am_h": hour_env("COMMUTE_AM", 8, 5, 11), "pm_h": hour_env("COMMUTE_PM", 18, 15, 22),
-           "ahead": hour_env("SOON_AHEAD", 3, 1, 6), "gap": hour_env("SOON_GAP", 6, 1, 11)}
+    cfg = {"am_h": num_env("COMMUTE_AM", 8, 5, 11), "pm_h": num_env("COMMUTE_PM", 18, 15, 22),
+           "ahead": num_env("SOON_AHEAD", 12, 1, 24), "lead": num_env("SOON_LEAD", 60, 0, 180),
+           "gap": num_env("SOON_GAP", 6, 1, 11), "sched": num_env("SCHED_AHEAD", 24, 0, 48)}
 
     def forecast():
         counts["예보"] += 1
@@ -816,16 +916,25 @@ def main():
 
 
 def run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality):
-    """수동 실행: 창·중복 판정 없이 바로. 태그 '수동' → 예약 실행의 '이미 보냄' 판정에서 빠짐"""
+    """수동 실행: 창·중복 판정 없이 바로(AT 분 뒤 예약도 됨). 태그 '수동' → 예약 실행의 판정에서 빠짐"""
     mode = os.environ.get("MODE", "auto").strip()
     kind = os.environ.get("KIND", "").strip()
     always = os.environ.get("ALWAYS", "") == "1"
+    try:
+        delay = int(os.environ.get("AT", "").strip() or 0)
+    except ValueError:
+        sys.exit(f"AT 는 분(1~180): {os.environ.get('AT')!r}")
+    if not 0 <= delay <= 180:
+        sys.exit(f"AT 는 분(1~180): {delay}")
+    at_ = now + timedelta(minutes=delay) if delay else None
+    sid = f"wx-manual-{now:%Y%m%d%H%M%S}" if at_ else None
+    note = f"\n({now:%H:%M} 예약 · 수동)" if at_ else ""
     force = set()
     if kind in EVENTS:
         title, line = SAMPLES[kind]
-        msg = {"title": f"{place} {title}", "message": line + "\n(보기 글 · 실제 예보 아님)",
+        msg = {"title": f"{place} {title}", "message": line + "\n(보기 글 · 실제 예보 아님)" + note,
                "tags": [EVENT_TAG[kind], MANUAL_TAG], "click": APP_URL, "priority": 4 if kind in URGENT else 3}
-        send(msg, topic, dry, counts)
+        send(msg, topic, dry, counts, at_, sid)
         return
     if kind in SUMMARIES:
         mode = kind
@@ -837,20 +946,34 @@ def run_manual(topic, place, now, dry, counts, cfg, forecast, air_quality):
         mode = "morning" if now.hour < 12 else "evening"
     data = forecast()
     if mode == "events":
-        events, why = detect_events(series(data, air_quality()), now, place, cfg["am_h"], cfg["pm_h"], cfg["ahead"], EVENTS)
+        events, why = detect_events(series(data, air_quality()), now, place, cfg["am_h"], cfg["pm_h"], cfg["ahead"],
+                                    EVENTS, lambda s: (now, ""))
         msg = bundle(events) if events else None
         summary = ", ".join(f"{k} {v}" for k, v in why.items())
     else:
         msg, summary = summary_message(data, mode, place, now, air_quality(), cfg["am_h"], cfg["pm_h"], always, (), force)
     if msg:
         msg["tags"] = msg["tags"] + [MANUAL_TAG]
-        send(msg, topic, dry, counts)
+        msg["message"] += note
+        send(msg, topic, dry, counts, at_, sid)
     else:
         print(f"[판정] 수동 {mode}: 보낼 것 없음 ({summary})")
 
 
+def is_stale(m, now):
+    """걸어 둔 예약(m)을 새 예보로 바꿔 끼울 때인가: 예보가 3시간(도착까지 남은 시간의 1/3 이 더 길면 그만큼) 넘게 묵었거나,
+    도착 1시간 안인데 30분 넘게 묵었을 때. 도착 10분 안이거나 sequence_id 가 없으면 안 건드림"""
+    basis, lead = parse_basis(m["body"], m["t"]), m["t"] - now
+    if not m["sid"] or lead < GUARD:
+        return False
+    if basis is None:
+        return True
+    age = now - basis
+    return age >= max(REFRESH, lead / 3) or (lead <= REFRESH_NEAR[0] and age >= REFRESH_NEAR[1])
+
+
 def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
-    am_h, pm_h, gap = cfg["am_h"], cfg["pm_h"], cfg["gap"]
+    am_h, pm_h, gap = cfg["am_h"], cfg["pm_h"], timedelta(hours=cfg["gap"])
     off = notify_off()
     c0 = pm_h * 60 - 75
     wins = {"morning": window_env("AM_WINDOW", "06:15-09:00"),
@@ -858,63 +981,169 @@ def run_scheduled(topic, place, now, dry, counts, cfg, forecast, air_quality):
             "commute": window_env("COMMUTE_WINDOW", f"{c0 // 60:02d}:{c0 % 60:02d}-{pm_h:02d}:00")}
     soon_w = window_env("SOON_WINDOW", "06:30-22:30")
     stamp = now.strftime("%m-%d") + f"({WEEKDAYS[now.weekday()]}) " + now.strftime("%H:%M")
-    due = [k for k in SUMMARIES if k not in off and in_window(now, wins[k])]
-    ev_kinds = [k for k in EVENTS if k not in off] if in_window(now, soon_w) else []
-    if not due and not ev_kinds:
-        print(f"[판정] {stamp} 조용한 시간, 안 보냄 (요약 창 {' · '.join(fmt_window(w) for w in wins.values())}, "
-              f"그때그때 알림 {fmt_window(soon_w)} 밖, 예보 안 받음)" + (f" · 꺼 둔 것 {','.join(sorted(off))}" if off else ""))
-        return
+    ev_kinds = [k for k in EVENTS if k not in off]
+    soon_now = in_window(now, soon_w) and bool(ev_kinds)
 
-    history = read_history(topic, now, gap + 1, counts, dry)
-    if history is None:
-        print(f"[판정] {stamp} 보관 메시지를 못 읽어 이번엔 안 보냄 (15분 뒤 다음 실행이 다시 봄)")
+    def log(text):
+        print(f"[판정] {stamp} {text}")
+
+    # 요약 자리: 지금 창 안(now) 이거나 앞으로 SCHED_AHEAD 시간 안에 예약 시각이 오는(ahead) 창
+    slots = []
+    for k in SUMMARIES:
+        if k in off:
+            continue
+        w = wins[k]
+        for dd in range(3):
+            day = now + timedelta(days=dd)
+            ws, we, T = day_at(day, w[0]), day_at(day, w[1]), day_at(day, target_min(k, w))
+            if we <= now:
+                continue
+            if ws <= now:
+                slots.append((k, ws, we, T, "now"))
+            elif T - now <= timedelta(hours=cfg["sched"]):
+                slots.append((k, ws, we, T, "ahead"))
+
+    if not slots and not soon_now:
+        log("조용한 시간, 걸 요약도 없음 → 안 봄 (예보·보관 메시지 안 받음)")
         return
-    mine = []                       # (요약 종류 | 'event', 보낸 때, 본문, 알림 종류들, 먼지 등급)
+    history = read_history(topic, now, cfg["gap"] + 1, counts, dry)
+    if history is None:
+        log("보관 메시지를 못 읽어 이번엔 보내지도 걸지도 않음 (다음 실행이 다시 봄)")
+        return
+    mine = []
     for m in history:
         k, kinds, lvl = classify(m)
-        if k and "time" in m and datetime.fromtimestamp(m["time"], KST) <= now:
-            mine.append((k, datetime.fromtimestamp(m["time"], KST), m.get("message") or "", kinds, lvl))
+        if k and "time" in m:
+            t = datetime.fromtimestamp(m["time"], KST)
+            mine.append({"k": k, "t": t, "body": m.get("message") or "", "title": m.get("title") or "", "kinds": kinds,
+                         "lvl": lvl, "sid": m.get("sequence_id") or "", "pending": t > now})
 
-    for k in list(due):
-        prev = [t for kk, t, *_ in mine if kk == k and t >= window_start(now, wins[k])]
-        if prev:
-            print(f"[판정] {stamp} {NAMES[k]} 이미 보냄({max(prev):%H:%M}) → 안 보냄")
-            due.remove(k)
-    recent = [(t, kinds, lvl) for kk, t, _, kinds, lvl in mine if kk == "event" and now - t < timedelta(hours=gap)]
-    dust_sent = max((lvl for _, kinds, lvl in recent if "dust" in kinds), default=0)
-    for k in list(ev_kinds):
-        prev = [t for t, kinds, _ in recent if k in kinds]
-        if prev and (k != "dust" or dust_sent >= 2):
-            print(f"[판정] {stamp} {NAMES[k]} {gap}시간 안에 이미 보냄({max(prev):%H:%M}) → 안 봄")
-            ev_kinds.remove(k)
-    if not due and not ev_kinds:
+    # ----- 요약: 바로 보냄 · 예약 · 바꿔 끼움 · 그대로 -----
+    todo = []                       # (할 일, 종류, 도착 시각, sequence_id, 앞의 예약)
+    for k, ws, we, T, mode in slots:
+        name = f"{NAMES[k]}({ws:%m-%d})"
+        cover = [m for m in mine if m["k"] == k and ws <= m["t"] < we]
+        done = [m for m in cover if not m["pending"]]
+        pend = sorted((m for m in cover if m["pending"]), key=lambda m: m["t"])
+        if done:
+            if mode == "now":
+                log(f"{name} 이미 보냄({max(m['t'] for m in done):%H:%M}) → 안 보냄")
+            continue
+        if pend:
+            p = pend[0]
+            basis = parse_basis(p["body"], p["t"])
+            if is_stale(p, now):
+                todo.append(("refresh", k, p["t"], p["sid"], p))
+            else:
+                log(f"{name} 이미 예약({p['t']:%H:%M} 도착" + (f", {basis:%H:%M} 예보" if basis else "") + ") → 그대로")
+            continue
+        if mode == "now" or T - now <= NOW_SLACK:      # ntfy 예약은 10초 이상 뒤여야 함
+            todo.append(("send", k, now, None, None))
+        else:
+            todo.append(("schedule", k, T, f"wx-{k}-{T:%Y%m%d}", None))
+
+    if not todo and not soon_now:
+        log("걸 것 없음, 예보 안 받음 (요약은 다 보냈거나 걸려 있음" + (
+            f", 그때그때 알림 {fmt_window(soon_w)} 밖" if ev_kinds else "") + ")"
+            + (f" · 꺼 둔 것 {','.join(sorted(off))}" if off else ""))
         return
 
     data = forecast()
-    air = air_quality() if due or "dust" in ev_kinds or "dustclear" in ev_kinds else None
-    for k in due:
-        msg, _ = summary_message(data, k, place, now, air, am_h, pm_h, True, off)
-        print(f"[판정] {stamp} {NAMES[k]} 창 안 첫 실행 → 보냄")
-        send(msg, topic, dry, counts)
-        mine.append((k, now, msg["message"], set(), 0))
+    air = air_quality() if todo or "dust" in ev_kinds or "dustclear" in ev_kinds else None
+    for act, k, at_, sid, old in todo:
+        msg, _ = summary_message(data, k, place, at_, air, am_h, pm_h, True, off)
+        if act == "send":
+            log(f"{NAMES[k]} 창 안 첫 실행 → 보냄")
+            send(msg, topic, dry, counts)
+            mine.append({"k": k, "t": now, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": "", "pending": False})
+            continue
+        msg["message"] += "\n" + basis_note(at_, now)
+        if act == "refresh":
+            ob = parse_basis(old["body"], old["t"])
+            log(f"{NAMES[k]} {at_:%m-%d %H:%M} 예약을 새 예보로 바꿔 끼움 (앞의 것 {ob:%H:%M} 예보)" if ob else
+                f"{NAMES[k]} {at_:%m-%d %H:%M} 예약을 새 예보로 바꿔 끼움")
+            mine.remove(old)
+        else:
+            log(f"{NAMES[k]} {at_:%m-%d %H:%M} 도착으로 예약")
+        send(msg, topic, dry, counts, at_, sid)
+        mine.append({"k": k, "t": at_, "body": msg["message"], "kinds": set(), "lvl": 0, "sid": sid, "pending": True})
+
     if not ev_kinds:
         return
-    events, why = detect_events(series(data, air), now, place, am_h, pm_h, cfg["ahead"], ev_kinds)
+
+    # ----- 그때그때 알림: 찾기 → 걸어 둔 것과 맞춰 보기 → 6시간·요약 거르기 → 묶어서 보냄/예약 -----
+    def when(start):
+        """시작 시각 → 도착 시각: 시작 lead 분 전(지났으면 지금), 알림 시간 앞이면 그 시작으로, 뒤면 안 보냄"""
+        at_ = max(now, start - timedelta(minutes=cfg["lead"]))
+        s, e = day_at(at_, soon_w[0]), day_at(at_, soon_w[1])
+        if at_ < s:
+            if s >= start:
+                return None, f"{start:%d일 %H}시 시작 · {fmt_window(soon_w)} 밖"
+            at_ = s
+        if at_ >= e:
+            return None, f"{start:%d일 %H}시 시작 · {fmt_window(soon_w)} 밖"
+        return at_, ""
+
+    events, why = detect_events(series(data, air), now, place, am_h, pm_h, cfg["ahead"], ev_kinds, when)
+    evm = [m for m in mine if m["k"] == "event"]
+    fixed = [m for m in evm if not m["pending"] or m["t"] - now < GUARD or not m["sid"]]
+    for p in sorted((m for m in evm if m not in fixed), key=lambda m: m["t"]):
+        same = [e for e in events if e["kind"] in p["kinds"] and abs(e["at"] - p["t"]) <= GROUP
+                and (e["kind"] != "dust" or e["level"] == p["lvl"])]
+        if {e["kind"] for e in same} == p["kinds"]:
+            events = [e for e in events if e not in same]
+            fixed.append(p)
+            if is_stale(p, now):
+                same = sorted(same, key=lambda e: EVENTS.index(e["kind"]))
+                same = [e for i, e in enumerate(same) if e["kind"] not in {x["kind"] for x in same[:i]}]
+                msg = bundle(same)
+                msg["message"] += "\n" + basis_note(p["t"], now)
+                log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보에도 있음 → 새 예보로 바꿔 끼움")
+                send(msg, topic, dry, counts, p["t"], p["sid"])
+            else:
+                log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보에도 있음 → 그대로")
+        else:
+            log(f"걸어 둔 {p['t']:%H:%M} '{p['title']}' 새 예보와 다름 → 지움")
+            if unschedule(p["sid"], p["title"], p["t"], topic, dry, counts):
+                mine.remove(p)
+            else:
+                fixed.append(p)
+
     keep = []
-    for ev in events:
-        if ev["kind"] == "dust" and ev["level"] <= dust_sent:
-            print(f"[판정] {stamp} 미세먼지 {'매우나쁨' if dust_sent == 2 else '나쁨'} {gap}시간 안에 이미 보냄 → 안 보냄")
+    for ev in sorted(events, key=lambda e: (e["at"], EVENTS.index(e["kind"]))):
+        nm = NAMES[ev["kind"]]
+        prev = [(m["t"], m["lvl"]) for m in fixed if ev["kind"] in m["kinds"] and abs(m["t"] - ev["at"]) < gap] \
+            + [(e["at"], e["level"]) for e in keep if e["kind"] == ev["kind"] and abs(e["at"] - ev["at"]) < gap]
+        if ev["kind"] == "dust":
+            prev = [x for x in prev if x[1] >= ev["level"]]      # 나쁨 뒤 매우나쁨은 한 번 더
+        if prev:
+            log(f"{nm} ({ev['start']:%H}시 시작) {cfg['gap']}시간 안에 이미 보냄·걸어 둠({min(prev)[0]:%H:%M}) → 안 보냄")
             continue
-        told = [t for kk, t, body, *_ in mine if kk in SUMMARIES and now - t <= timedelta(hours=1) and told_by(kk, t, body, ev)]
+        told = [m["t"] for m in mine if m["k"] in SUMMARIES and timedelta(0) <= ev["at"] - m["t"] <= timedelta(hours=1)
+                and told_by(m["k"], m["t"], m["body"], ev)]
         if told:
-            print(f"[판정] {stamp} {NAMES[ev['kind']]} → {max(told):%H:%M} 요약이 이미 말함, 안 보냄")
+            log(f"{nm} ({ev['start']:%H}시 시작) → {max(told):%H:%M} 요약이 이미 말함, 안 보냄")
             continue
         keep.append(ev)
     if why:
-        print(f"[판정] {stamp} 안 걸림: " + ", ".join(f"{NAMES[k]} {v}" for k, v in why.items()))
-    if keep:
-        print(f"[판정] {stamp} 그때그때 알림 → 보냄: " + ", ".join(NAMES[e["kind"]] for e in keep))
-        send(bundle(keep), topic, dry, counts)
+        log("안 걸림: " + ", ".join(f"{NAMES[k]} {v}" for k, v in why.items()))
+    groups = []
+    for ev in keep:
+        if groups and ev["at"] - groups[-1][0]["at"] <= GROUP:
+            groups[-1].append(ev)
+        else:
+            groups.append([ev])
+    for g in groups:
+        at_ = g[0]["at"]
+        msg = bundle(g)
+        names = ", ".join(NAMES[e["kind"]] for e in g)
+        if at_ - now <= NOW_SLACK:
+            log(f"그때그때 알림 → 보냄: {names}")
+            send(msg, topic, dry, counts)
+        else:
+            log(f"그때그때 알림 → {at_:%m-%d %H:%M} 도착으로 예약: {names}")
+            msg["message"] += "\n" + basis_note(at_, now)
+            send(msg, topic, dry, counts, at_, f"wx-ev-{at_:%Y%m%d%H%M}-" + "-".join(sorted(e["kind"] for e in g)))
 
 
 if __name__ == "__main__":

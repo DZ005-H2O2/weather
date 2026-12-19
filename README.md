@@ -8,8 +8,12 @@
 
 ## 날씨 알림 (ntfy)
 
-`.github/workflows/notify.yml` 이 매일 06:30·21:00(한국 시간)에 `notify/notify.py` 를 실행해
-비·눈 시간대, 한파, 출근길 기온 급변, 강풍이 있을 때만 [ntfy](https://ntfy.sh) 로 푸시합니다.
+`.github/workflows/notify.yml` 이 15분마다 `notify/notify.py` 를 실행해 [ntfy](https://ntfy.sh) 로 푸시합니다.
+GitHub 예약 실행은 몇 시간씩 늦을 수 있어, 돈 김에 다음 알림을 ntfy 의 예약 발송으로 걸어 둡니다.
+
+- 요약(매일): 아침 06:30(오늘) · 퇴근 전 16:45 · 저녁 21:00(내일, 금요일엔 주말·일요일엔 한 주)
+- 그때그때: 천둥번개·비/눈 시작·강풍·미세먼지·기온 급강하·영하·비 그침·먼지 걷힘 (시작 1시간 전, 06:30~22:30 에만)
+- 23:00~06:15 에는 아무것도 오지 않음. 미리 걸어 둔 요약은 끝줄에 '(03:30 예보 기준)'처럼 예보 시각이 적힘
 
 - 저장소 Settings › Secrets and variables › Actions 에 `NTFY_TOPIC` (구독할 채널 이름) 등록
 - 폰의 ntfy 앱에서 같은 채널 이름을 구독

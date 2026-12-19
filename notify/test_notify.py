@@ -1,8 +1,10 @@
 """notify.py 시험 (네트워크 없이: 손으로 만든 예보·먼지 파일 + 못 박은 시각 NOW + 보관 메시지 NTFY_HISTORY + DRY_RUN)
 
 python notify/test_notify.py            → 경우마다 기대·실제를 표로, 끝에 'N/N 통과'
-python notify/test_notify.py --day      → 하루 15분 예약을 흉내 내어 알림 수 어림(맑은 날·궂은 날)
+python notify/test_notify.py --day      → 예약 실행이 도는 모양별로 이틀을 흉내 내어 실제로 폰에 도착하는 알림을 적음
 Actions 에서는 돌리지 않음. 실제 Open-Meteo·ntfy 를 부르지 않음(FORECAST_JSON 이 있으면 대기질도 안 받음).
+흉내 낸 ntfy(Store): 바로 보낸 것은 그 시각에, 예약은 도착 시각에 나감. 같은 sequence_id 로 다시 올리면 안 나간 앞의 예약을 바꾸고,
+[지움] 은 안 나간 예약을 지움. 보관은 12시간(docs.ntfy.sh 기본값).
 """
 import json, math, os, subprocess, sys, tempfile
 from datetime import datetime, timedelta, timezone
@@ -11,7 +13,7 @@ KST = timezone(timedelta(hours=9))
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "notify.py")
 TMP = tempfile.mkdtemp(prefix="notify_test_")
-THU, FRI, SAT, SUN = "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"   # 목·금·토·일
+WED, THU, FRI, SAT, SUN = "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20"   # 수·목·금·토·일
 
 
 # ---------- 손으로 만든 예보 ----------
@@ -47,11 +49,11 @@ def forecast(day0, rows=None, base=6.0, amp=4.0, uv_peak=2.0):
     return {"hourly": H, "daily": D}
 
 
-def air(day0, fn=None):
+def air(day0, fn=None, days=4):
     """먼지: 기본 PM2.5 15 · PM10 30. fn(t) → (pm25, pm10)"""
     start = datetime.fromisoformat(day0) - timedelta(days=1)
     A = {"time": [], "pm2_5": [], "pm10": []}
-    for k in range(24 * 4):
+    for k in range(24 * days):
         t = start + timedelta(hours=k)
         p25, p10 = fn(t) if fn else (15, 30)
         A["time"].append(t.strftime("%Y-%m-%dT%H:00"))
@@ -78,18 +80,26 @@ def combine(*fs):
     return f
 
 
-def msg(when, title, body="", tags=None):
-    """보관 메시지 한 건 (ntfy 응답 형식: id·time(유닉스 초)·event·title·message·tags)"""
-    t = datetime.fromisoformat(when).replace(tzinfo=KST)
-    return {"id": "t" + str(int(t.timestamp())), "time": int(t.timestamp()), "event": "message", "topic": "x",
-            "title": title, "message": body, "tags": tags or []}
+def kst(when):
+    return datetime.fromisoformat(when).replace(tzinfo=KST)
+
+
+def msg(when, title, body="", tags=None, sid=None):
+    """보관 메시지 한 건 (ntfy 응답 형식: id·time(유닉스 초, 예약이면 도착 시각)·event·title·message·tags·sequence_id)"""
+    t = kst(when)
+    m = {"id": "t" + str(int(t.timestamp())), "time": int(t.timestamp()), "event": "message", "topic": "x",
+         "title": title, "message": body, "tags": tags or []}
+    if sid:
+        m["sequence_id"] = sid
+    return m
 
 
 # ---------- 돌리기 ----------
-def run(now, fc, aq=None, hist=None, env=None, event="schedule"):
+def run(now, fc, aq=None, hist=None, env=None, event="schedule", sched=0):
+    """sched = SCHED_AHEAD (요약을 몇 시간 앞까지 걸지). 예전 경우들은 0(창 안에서만 보냄)으로 그 기능만 봄"""
     n = len(os.listdir(TMP))
-    e = {k: v for k, v in os.environ.items() if k not in ("NTFY_TOPIC", "NOTIFY_OFF", "MODE", "KIND", "ALWAYS")}
-    e.update({"PYTHONUTF8": "1", "DRY_RUN": "1", "NOW": now, "GITHUB_EVENT_NAME": event})
+    e = {k: v for k, v in os.environ.items() if k not in ("NTFY_TOPIC", "NOTIFY_OFF", "MODE", "KIND", "ALWAYS", "AT")}
+    e.update({"PYTHONUTF8": "1", "DRY_RUN": "1", "NOW": now, "GITHUB_EVENT_NAME": event, "SCHED_AHEAD": str(sched)})
     fpath = os.path.join(TMP, f"f{n}.json")
     json.dump(fc, open(fpath, "w", encoding="utf-8"))
     e["FORECAST_JSON"] = fpath
@@ -106,37 +116,56 @@ def run(now, fc, aq=None, hist=None, env=None, event="schedule"):
     e.update(env or {})
     p = subprocess.run([sys.executable, SCRIPT], env=e, capture_output=True, text=True, encoding="utf-8")
     out = p.stdout
-    sent, dec, i = [], json.JSONDecoder(), 0
-    while True:
-        i = out.find("[보냄]", i)
-        if i < 0:
-            break
-        j = out.find("\n", i) + 1
-        m, end = dec.raw_decode(out[j:])
-        m["_now"] = now
-        sent.append(m)
-        i = j + end
+    sent, dels, dec = [], [], json.JSONDecoder()
+    lines = out.splitlines(keepends=True)
+    pos = 0
+    for ln in lines:
+        if ln.startswith("[보냄]") or ln.startswith("[예약 "):
+            j = pos + len(ln)
+            m, _ = dec.raw_decode(out[j:])
+            m["_now"] = now
+            m["_at"] = kst(now) if ln.startswith("[보냄]") else datetime.fromtimestamp(int(m["delay"]), KST)
+            m["_sched"] = not ln.startswith("[보냄]")
+            sent.append(m)
+        elif ln.startswith("[지움] "):
+            dels.append(ln.split()[1])
+        pos += len(ln)
     counts = out[out.rfind("요청 수:"):].strip() if "요청 수:" in out else ""
-    return {"rc": p.returncode, "out": out, "err": p.stderr, "sent": sent, "counts": counts,
+    return {"rc": p.returncode, "out": out, "err": p.stderr, "sent": sent, "dels": dels, "counts": counts,
             "judge": [x for x in out.splitlines() if x.startswith("[판정]")]}
 
 
 def as_hist(res):
-    """한 실행에서 보낸 것 → 다음 실행의 보관 메시지"""
-    return [msg(m["_now"], m["title"], m["message"], m["tags"]) for m in res["sent"]]
+    """한 실행에서 보낸 것 → 다음 실행의 보관 메시지 (예약은 도착 시각으로)"""
+    return [msg(m["_at"].strftime("%Y-%m-%dT%H:%M"), m["title"], m["message"], m["tags"], m.get("sequence_id")) for m in res["sent"]]
 
 
 def titles(res):
     return [m["title"] for m in res["sent"]]
 
 
+def now_titles(res):
+    return [m["title"] for m in res["sent"] if not m["_sched"]]
+
+
+def sched_of(res, title):
+    return [m for m in res["sent"] if m["_sched"] and m["title"] == title]
+
+
+def first(res, title):
+    return next((m for m in res["sent"] if m["title"] == title), None)
+
+
 def show(res):
     if res["rc"] != 0:
         return f"종료 코드 {res['rc']}: {res['err'].strip().splitlines()[-1] if res['err'].strip() else ''}"
-    if not res["sent"]:
+    parts = [f"[지움] {d}" for d in res["dels"]]
+    parts += [(f"@{m['_at']:%H:%M} " if m["_sched"] else "") + f"{m['title']} (p{m['priority']}): "
+              + m["message"].replace("\n", " ⏎ ")[:110] for m in res["sent"]]
+    if not parts:
         last = res["judge"][-1] if res["judge"] else "판정 줄 없음"
-        return "안 보냄 · " + last.split("] ", 1)[-1][:70]
-    return " / ".join(f"{m['title']} (p{m['priority']}): " + m["message"].replace("\n", " ⏎ ")[:110] for m in res["sent"])
+        return "안 보냄 · " + last.split("] ", 1)[-1][:90]
+    return " / ".join(parts)
 
 
 CASES = []
@@ -151,7 +180,7 @@ def case(name, expect):
 
 calm = forecast(THU)
 
-# ----- SPEC.md -----
+# ----- SPEC.md (창 안에서 바로 보내기: 예약 없이 SCHED_AHEAD=0 으로) -----
 @case("1 목 06:20 첫 실행", "아침 요약 보냄")
 def _():
     r = run(f"{THU}T06:20", calm)
@@ -170,7 +199,7 @@ def _():
     return r, not r["sent"] and r["rc"] == 0
 
 
-@case("4 목 02:41", "아무것도 안 함, 예보 요청 0")
+@case("4 목 02:41 (예약 끔)", "아무것도 안 함, 예보·ntfy 요청 0")
 def _():
     r = run(f"{THU}T02:41", calm)
     return r, not r["sent"] and "조용한 시간" in r["out"] and "예보 0" in r["counts"] and "ntfy 읽기 0" in r["counts"]
@@ -188,7 +217,7 @@ def _():
     return r, titles(r) == ["동탄 내일 날씨"] and "이번 주:" in r["sent"][0]["message"]
 
 
-@case("7 목 23:10", "안 보냄 (조용한 시간)")
+@case("7 목 23:10 (예약 끔)", "안 보냄 (조용한 시간)")
 def _():
     r = run(f"{THU}T23:10", calm)
     return r, not r["sent"] and "조용한 시간" in r["out"] and "예보 0" in r["counts"]
@@ -197,34 +226,52 @@ def _():
 rain16 = forecast(THU, wet(THU, [16, 17, 18], mm=1.0))
 
 
-@case("8 목 14:00, 16시부터 비", "곧 비")
+@case("8 목 14:00, 16시부터 비", "곧 비 15:00 도착 예약")
 def _():
     r = run(f"{THU}T14:00", rain16)
-    return r, titles(r) == ["동탄 곧 비"] and r["sent"][0]["message"].startswith("16시쯤부터 비 · 19시까지 (3mm) · 퇴근길 우산")
+    m = first(r, "동탄 곧 비")
+    return r, m and m["_sched"] and m["_at"] == kst(f"{THU}T15:00") \
+        and m["message"].startswith("16시쯤부터 비 · 19시까지 (3mm) · 퇴근길 우산") and m["message"].endswith("(14:00 예보 기준)")
 
 
-@case("9 목 14:15 (14:00 에 곧 비 보냄)", "안 보냄")
+@case("9 목 14:15 (14:00 에 곧 비 보냄)", "곧 비 안 보냄")
 def _():
     r = run(f"{THU}T14:15", rain16, hist=[msg(f"{THU}T14:00", "동탄 곧 비", "16시쯤부터 비", ["umbrella"])])
-    return r, not r["sent"] and any("이미 보냄" in j for j in r["judge"])
+    return r, "동탄 곧 비" not in titles(r) and any("이미 보냄" in j for j in r["judge"])
 
 
-@case("10 목 14:00 이미 내리는 중", "안 보냄")
+@case("9b 목 14:15 (15:00 곧 비가 걸려 있음)", "다시 안 걺, 지우지도 않음")
+def _():
+    r = run(f"{THU}T14:15", rain16, hist=[msg(f"{THU}T15:00", "동탄 곧 비", "16시쯤부터 비\n(14:00 예보 기준)", ["umbrella"], "wx-ev-x-rain")])
+    return r, "동탄 곧 비" not in titles(r) and not r["dels"] and any("그대로" in j for j in r["judge"])
+
+
+@case("9c 목 14:45 (15:00 곧 비, 14:00 예보)", "같은 sequence_id 로 새 예보로 바꿔 끼움, 지움 없음")
+def _():
+    r = run(f"{THU}T14:45", rain16, hist=[msg(f"{THU}T15:00", "동탄 곧 비", "16시쯤부터 비\n(14:00 예보 기준)", ["umbrella"], "wx-ev-x-rain")])
+    m = first(r, "동탄 곧 비")
+    return r, not r["dels"] and m and m["sequence_id"] == "wx-ev-x-rain" and m["_at"] == kst(f"{THU}T15:00") \
+        and m["message"].endswith("(14:45 예보 기준)")
+
+
+@case("10 목 14:00 이미 내리는 중(13~18시)", "곧 비 안 보냄 (그침 알림만 예약)")
 def _():
     r = run(f"{THU}T14:00", forecast(THU, wet(THU, range(13, 19))))
-    return r, not r["sent"] and any("이미 비·눈" in j for j in r["judge"])
+    return r, "동탄 곧 비" not in titles(r) and any("이미 비·눈" in j for j in r["judge"]) \
+        and [m["_at"] for m in sched_of(r, "동탄 곧 비 그침")] == [kst(f"{THU}T18:00")]
 
 
-@case("11 목 14:00, 19시부터 비(3시간 밖)", "안 보냄")
+@case("11 목 14:00, 19시부터 비(5시간 뒤)", "곧 비 18:00 도착 예약")
 def _():
     r = run(f"{THU}T14:00", forecast(THU, wet(THU, [19, 20])))
-    return r, not r["sent"]
+    return r, [m["_at"] for m in sched_of(r, "동탄 곧 비")] == [kst(f"{THU}T18:00")]
 
 
 @case("12 목 14:00, 16시부터 눈", "곧 눈")
 def _():
     r = run(f"{THU}T14:00", forecast(THU, wet(THU, [16, 17], code=73)))
-    return r, titles(r) == ["동탄 곧 눈"] and "snowflake" in r["sent"][0]["tags"]
+    m = first(r, "동탄 곧 눈")
+    return r, m and "snowflake" in m["tags"]
 
 
 @case("13 목 06:40 요약이 8시 비를 말한 뒤 06:55", "06:40 요약만, 06:55 곧 비 안 보냄")
@@ -232,8 +279,8 @@ def _():
     fc = forecast(THU, wet(THU, [8, 9]))
     a = run(f"{THU}T06:40", fc)
     b = run(f"{THU}T06:55", fc, hist=as_hist(a))
-    ok = titles(a) == ["동탄 오늘 날씨"] and a["sent"][0]["message"].startswith("비 8~10시") and not b["sent"] \
-        and any("요약이 이미 말함" in j for j in b["judge"])
+    ok = now_titles(a) == ["동탄 오늘 날씨"] and a["sent"][0]["message"].startswith("비 8~10시") \
+        and "동탄 곧 비" not in titles(a) + titles(b) and any("요약이 이미 말함" in j for j in b["judge"])
     return {**b, "sent": a["sent"] + b["sent"], "judge": a["judge"] + b["judge"]}, ok
 
 
@@ -271,13 +318,13 @@ fc_commute = forecast(THU, wet(THU, [18, 19]))
 @case("18 목 16:50 퇴근 전 첫 실행", "퇴근 전 요약 보냄")
 def _():
     r = run(f"{THU}T16:50", fc_commute)
-    return r, titles(r) == ["동탄 퇴근길"] and r["sent"][0]["message"].startswith("비 18~20시 (2mm) · 퇴근길 우산")
+    return r, now_titles(r) == ["동탄 퇴근길"] and r["sent"][0]["message"].startswith("비 18~20시 (2mm) · 퇴근길 우산")
 
 
 @case("19 목 17:05 (16:50 에 퇴근 전 보냄)", "퇴근 전 안 보냄")
 def _():
     r = run(f"{THU}T17:05", fc_commute, hist=[msg(f"{THU}T16:50", "동탄 퇴근길", "비 18~20시 · 퇴근길 우산\n퇴근 18시 4°")])
-    return r, "동탄 퇴근길" not in titles(r) and any("퇴근 전 요약 이미 보냄" in j for j in r["judge"])
+    return r, "동탄 퇴근길" not in titles(r) and any("퇴근 전 요약(12-17) 이미 보냄" in j for j in r["judge"])
 
 
 @case("20 목 18:10", "퇴근 전 건너뜀")
@@ -289,7 +336,7 @@ def _():
 @case("21 목 17:05 퇴근 전 보낸 뒤 18시 비", "곧 비 안 보냄 (요약이 말함)")
 def _():
     r = run(f"{THU}T17:05", fc_commute, hist=[msg(f"{THU}T16:50", "동탄 퇴근길", "비 18~20시 · 퇴근길 우산\n퇴근 18시 4°", ["umbrella"])])
-    return r, not r["sent"] and any("요약이 이미 말함" in j for j in r["judge"])
+    return r, "동탄 곧 비" not in titles(r) and any("요약이 이미 말함" in j for j in r["judge"])
 
 
 summer = forecast("2027-07-15", base=29, amp=4, uv_peak=9.4,
@@ -304,7 +351,7 @@ def _():
 
 
 winter = forecast(THU, combine(lambda t, r: r.update(temp=round(r["temp"] - 6, 1), app=round(r["temp"] - 9, 1)),
-                               wet("2026-12-16", [22, 23], code=73),
+                               wet(WED, [22, 23], code=73),
                                lambda t, r: r.update(code=45) if at_(THU, [7, 8])(t) else None))
 
 
@@ -318,51 +365,55 @@ def _():
 @case("24 목 06:20, 8~9시 천둥번개 비", "아침 요약 비 줄에 천둥번개, 곧 천둥번개는 따로 안 보냄")
 def _():
     r = run(f"{THU}T06:20", forecast(THU, lambda t, r: r.update(code=95, pop=80, mm=2.0) if at_(THU, [8, 9])(t) else None))
-    return r, titles(r) == ["동탄 오늘 날씨"] and r["sent"][0]["message"].startswith("비 8~10시 (4mm, 천둥번개) · 출근길 우산")
+    return r, now_titles(r) == ["동탄 오늘 날씨"] and r["sent"][0]["message"].startswith("비 8~10시 (4mm, 천둥번개) · 출근길 우산") \
+        and "동탄 곧 천둥번개" not in titles(r)
 
 
 # ----- SPEC_more.md: 그때그때 알림 (종류마다 보냄·6시간·경계) -----
-def ev_case(n, kind, title, fc, aq=None, now=f"{THU}T14:00", hist_tags=None, extra_check=None):
-    @case(f"{n}a {kind} 보냄", f"{title}")
+def ev_case(n, kind, title, fc, aq=None, now=f"{THU}T14:00", hist_tags=None, extra_check=None, at=None):
+    @case(f"{n}a {kind} 보냄", f"{title}" + (f" {at} 도착" if at else " 바로"))
     def _a():
         r = run(now, fc, aq)
-        ok = titles(r) == [f"동탄 {title}"] and (extra_check is None or extra_check(r["sent"][0]))
+        m = r["sent"][0] if r["sent"] else None
+        want = kst(f"{now[:10]}T{at}") if at else kst(now)
+        ok = m and m["title"] == f"동탄 {title}" and m["_at"] == want and (extra_check is None or extra_check(m))
         return r, ok
 
-    @case(f"{n}b {kind} 6시간 안 이미 보냄", f"{kind} 안 보냄")
+    @case(f"{n}b {kind} 4시간 전 이미 보냄", f"{kind} 안 보냄")
     def _b():
-        t = (datetime.fromisoformat(now) - timedelta(hours=5, minutes=50)).strftime("%Y-%m-%dT%H:%M")
+        t = (kst(now) - timedelta(hours=4)).strftime("%Y-%m-%dT%H:%M")
         r = run(now, fc, aq, hist=[msg(t, f"동탄 {title}", "…", hist_tags)])
-        word = {"thunder": "천둥번개"}.get(kind)          # 천둥번개 컷은 비도 와서 '곧 비'는 따로 나감
-        return r, (not r["sent"]) if not word else all(word not in m["message"] for m in r["sent"])
+        return r, f"동탄 {title}" not in titles(r) and all(f"{kind}" not in m["title"] for m in r["sent"]) \
+            and any("이미 보냄" in j for j in r["judge"])
 
 
-def ev_edge(n, kind, desc, fc, aq=None, now=f"{THU}T14:00"):
-    @case(f"{n}c {kind} 경계: {desc}", "안 보냄")
+def ev_edge(n, kind, desc, fc, aq=None, now=f"{THU}T14:00", title=None, word=""):
+    @case(f"{n}c {kind} 경계: {desc}", "안 보냄" + (f" ('{word}' 든 것)" if word else ""))
     def _c():
         r = run(now, fc, aq)
-        return r, not r["sent"]
+        return r, all(m["title"] != f"동탄 {title}" or word not in m["message"] for m in r["sent"])
 
 
 def thunder_at(day, hours):
     return lambda t, r: r.update(code=95, pop=80, mm=2.0) if at_(day, hours)(t) else None
 
 
-ev_case(30, "thunder", "곧 천둥번개", forecast(THU, thunder_at(THU, [16])), hist_tags=["zap"],
+ev_case(30, "thunder", "곧 천둥번개", forecast(THU, thunder_at(THU, [16])), hist_tags=["zap"], at="15:00",
         extra_check=lambda m: m["message"].splitlines()[0].startswith("16시쯤부터 천둥번개"))
-ev_edge(30, "thunder", "18시 시작(4시간 뒤)", forecast(THU, thunder_at(THU, [18])))
+ev_edge(30, "thunder", "자정 시작(도착 23시 = 알림 시간 밖)", forecast(THU, thunder_at(FRI, [0])), title="곧 천둥번개")
 
-ev_case(31, "rain", "곧 비", rain16, hist_tags=["umbrella"])
-ev_edge(31, "rain", "16시 0.19mm·확률 49%", forecast(THU, lambda t, r: r.update(pop=49, mm=0.19) if at_(THU, 16)(t) else None))
+ev_case(31, "rain", "곧 비", rain16, hist_tags=["umbrella"], at="15:00")
+ev_edge(31, "rain", "16시 0.19mm·확률 49%", forecast(THU, lambda t, r: r.update(pop=49, mm=0.19) if at_(THU, 16)(t) else None),
+        title="곧 비")
 
 
 def windy(day, hours, ms):
     return lambda t, r: r.update(wind=ms) if at_(day, hours)(t) else None
 
 
-ev_case(32, "wind", "곧 강풍", forecast(THU, windy(THU, [16, 17], 9.0)), hist_tags=["dash"],
-        extra_check=lambda m: m["message"] == "16시쯤부터 강풍 최대 9m/s · 18시까지")
-ev_edge(32, "wind", "8.9m/s", forecast(THU, windy(THU, [16, 17], 8.9)))
+ev_case(32, "wind", "곧 강풍", forecast(THU, windy(THU, [16, 17], 9.0)), hist_tags=["dash"], at="15:00",
+        extra_check=lambda m: m["message"].startswith("16시쯤부터 강풍 최대 9m/s · 18시까지\n"))
+ev_edge(32, "wind", "8.9m/s", forecast(THU, windy(THU, [16, 17], 8.9)), title="곧 강풍")
 
 
 @case("32d wind 14.2m/s", "매우 강한 바람")
@@ -375,66 +426,70 @@ def dusty(day, hours, p25):
     return lambda t: (p25, 30) if at_(day, hours)(t) else (15, 30)
 
 
-ev_case(33, "dust", "초미세먼지 나쁨", calm, air(THU, dusty(THU, range(16, 22), 36)), hist_tags=["mask"],
-        extra_check=lambda m: m["message"] == "16시쯤부터 초미세먼지 나쁨 (PM2.5 36) · 마스크 챙기세요")
-ev_edge(33, "dust", "PM2.5 35", calm, air(THU, dusty(THU, range(16, 22), 35)))
+ev_case(33, "dust", "초미세먼지 나쁨", calm, air(THU, dusty(THU, range(16, 22), 36)), hist_tags=["mask"], at="15:00",
+        extra_check=lambda m: m["message"].startswith("16시쯤부터 초미세먼지 나쁨 (PM2.5 36) · 마스크 챙기세요\n"))
+ev_edge(33, "dust", "PM2.5 35", calm, air(THU, dusty(THU, range(16, 22), 35)), title="초미세먼지 나쁨")
 
 
 @case("33d dust 나쁨 보낸 뒤 매우나쁨", "한 번 더 (매우나쁨)")
 def _():
     aq = air(THU, lambda t: (50, 30) if at_(THU, range(12, 16))(t) else (80, 30) if at_(THU, range(16, 22))(t) else (15, 30))
     r = run(f"{THU}T14:00", calm, aq, hist=[msg(f"{THU}T11:00", "동탄 초미세먼지 나쁨", "…", ["mask"])])
-    return r, titles(r) == ["동탄 초미세먼지 매우나쁨"] and "warning" in r["sent"][0]["tags"]
+    return r, titles(r)[:1] == ["동탄 초미세먼지 매우나쁨"] and "warning" in r["sent"][0]["tags"] \
+        and "동탄 초미세먼지 나쁨" not in titles(r)
 
 
 ev_case(34, "dustclear", "먼지 걷힘", calm, air(THU, lambda t: (20, 30) if t >= datetime(2026, 12, 17, 16) else (50, 30)),
-        hist_tags=["sparkles"], extra_check=lambda m: m["priority"] == 3)
+        hist_tags=["sparkles"], at="15:00", extra_check=lambda m: m["priority"] == 3)
 ev_edge(34, "dustclear", "깨끗함이 3시간만(16~18시)", calm,
-        air(THU, lambda t: (20, 30) if at_(THU, [16, 17, 18])(t) else (50, 30)))
+        air(THU, lambda t: (20, 30) if at_(THU, [16, 17, 18])(t) else (50, 30)), title="먼지 걷힘")
 
 drop_fc = forecast(THU, lambda t, r: r.update(temp=4.0) if at_(THU, [17])(t) else
-                   r.update(temp=8.0) if at_("2026-12-16", 17)(t) else r.update(temp=10.0) if at_(THU, 14)(t) else None)
+                   r.update(temp=8.0) if at_(WED, 17)(t) else r.update(temp=10.0) if at_(THU, 14)(t) else None)
 ev_case(35, "drop", "기온 뚝", drop_fc, hist_tags=["chart_with_downwards_trend"],
         extra_check=lambda m: m["message"].startswith("17시까지 6° 떨어져 4° · 어제 이맘때보다 4° 낮음"))
 ev_edge(35, "drop", "어제보다 3.9° 낮음", forecast(THU, lambda t, r: r.update(temp=4.0) if at_(THU, [17])(t) else
-                                                 r.update(temp=7.9) if at_("2026-12-16", 17)(t) else r.update(temp=10.0) if at_(THU, 14)(t) else None))
+                                                 r.update(temp=7.9) if at_(WED, 17)(t) else r.update(temp=10.0) if at_(THU, 14)(t) else None),
+        title="기온 뚝")
 
 
 def freeze_fc(val):
     return forecast(THU, lambda t, r: r.update(temp=val) if at_(THU, [17, 18])(t) else
-                    r.update(temp=1.0) if at_("2026-12-16", [17, 18])(t) else None, base=5, amp=4)
+                    r.update(temp=1.0) if at_(WED, [17, 18])(t) else None, base=5, amp=4)
 
 
-ev_case(36, "freeze", "곧 영하", freeze_fc(-1.0), now=f"{THU}T15:00", hist_tags=["thermometer"],
+ev_case(36, "freeze", "곧 영하", freeze_fc(-1.0), now=f"{THU}T15:00", hist_tags=["thermometer"], at="16:00",
         extra_check=lambda m: m["message"].startswith("17시쯤 영하로"))
-ev_edge(36, "freeze", "-0.4°(보이는 숫자 0°)", freeze_fc(-0.4), now=f"{THU}T15:00")
+ev_edge(36, "freeze", "-0.4°(보이는 숫자 0°)", freeze_fc(-0.4), now=f"{THU}T15:00", title="곧 영하")
 
 
-@case("36d freeze 오전 11시", "안 보냄 (오후·저녁만)")
+@case("36d freeze 오전부터 영하(10~13시)", "곧 영하 안 보냄 (13시 이후 시작만)")
 def _():
-    fc = forecast(THU, lambda t, r: r.update(temp=-1.0) if at_(THU, [13])(t) else None, base=5, amp=4)
-    r = run(f"{THU}T11:00", fc)
-    return r, "동탄 곧 영하" not in titles(r)            # (기온 뚝은 따로 걸릴 수 있음)
+    fc = forecast(THU, lambda t, r: r.update(temp=-1.0) if at_(THU, range(10, 14))(t) else None, base=5, amp=4)
+    r = run(f"{THU}T08:00", fc)
+    return r, "동탄 곧 영하" not in titles(r)
 
 
 clear_fc = forecast(THU, wet(THU, range(10, 15)))
 ev_case(37, "clear", "곧 비 그침", clear_fc, hist_tags=["rainbow"],
         extra_check=lambda m: m["message"] == "15시쯤 비 그침 · 그 뒤 한동안 안 옴" and m["priority"] == 3)
-ev_edge(37, "clear", "그친 뒤 3시간만(15~17시)", forecast(THU, combine(wet(THU, range(10, 15)), wet(THU, [18, 19]))))
+ev_edge(37, "clear", "그친 뒤 3시간만(15~17시)", forecast(THU, combine(wet(THU, range(10, 15)), wet(THU, [18, 19]))),
+        title="곧 비 그침", word="15시쯤")
 
 
-@case("40 묶음: 16시 비 시작 + 강풍", "알림 하나, 제목 '곧 비'")
+@case("40 묶음: 16시 비 시작 + 강풍", "알림 하나(15:00), 제목 '곧 비'")
 def _():
     r = run(f"{THU}T14:00", forecast(THU, combine(wet(THU, [16, 17, 18]), windy(THU, [16, 17], 10.0))))
-    return r, titles(r) == ["동탄 곧 비"] and len(r["sent"][0]["message"].splitlines()) == 2 \
-        and r["sent"][0]["tags"] == ["umbrella", "dash"]
+    m = r["sent"][0] if r["sent"] else {}
+    return r, m.get("title") == "동탄 곧 비" and len(m["message"].splitlines()) == 3 and m["tags"] == ["umbrella", "dash"] \
+        and m["sequence_id"] == "wx-ev-202612171500-rain-wind"
 
 
-@case("41 NOTIFY_OFF=rain,commute, 16:50 (18시 비·강풍)", "강풍만 보냄")
+@case("41 NOTIFY_OFF=rain,commute, 16:50 (18시 비·17시 강풍)", "강풍만 바로 보냄")
 def _():
     fc = forecast(THU, combine(wet(THU, [18, 19]), windy(THU, [17, 18], 10.0)))
     r = run(f"{THU}T16:50", fc, env={"NOTIFY_OFF": "rain,commute"})
-    return r, titles(r) == ["동탄 곧 강풍"]
+    return r, now_titles(r) == ["동탄 곧 강풍"] and "동탄 곧 비" not in titles(r)
 
 
 @case("42 수동 kind=rain", "보기 글 '곧 비' + 수동 태그")
@@ -443,41 +498,240 @@ def _():
     return r, titles(r) == ["동탄 곧 비"] and "수동" in r["sent"][0]["tags"] and "보기 글" in r["sent"][0]["message"]
 
 
-@case("43 수동 곧 비 뒤 14:15 예약", "곧 비 보냄 (수동은 안 셈)")
+@case("43 수동 곧 비 뒤 14:15 예약", "곧 비 예약 (수동은 안 셈)")
 def _():
     r = run(f"{THU}T14:15", rain16, hist=[msg(f"{THU}T14:00", "동탄 곧 비", "…", ["umbrella", "수동"])])
-    return r, titles(r) == ["동탄 곧 비"]
+    return r, titles(r)[:1] == ["동탄 곧 비"]
 
 
 @case("44 로그에 채널 이름 없음", "NTFY_TOPIC 값이 출력에 없음")
 def _():
-    r = run(f"{THU}T06:20", calm, env={"NTFY_TOPIC": "secret-topic-for-test"})
+    r = run(f"{THU}T06:20", calm, env={"NTFY_TOPIC": "secret-topic-for-test"}, sched=24)
     return r, "secret-topic-for-test" not in r["out"] + r["err"] and r["sent"]
 
 
-# ---------- 하루 흉내 ----------
-def simulate(day, fc, aq=None, env=None):
-    t = datetime.fromisoformat(day).replace(hour=6, minute=7)
-    end = t.replace(hour=23, minute=52)
-    hist, log = [], []
-    while t <= end:
-        r = run(t.strftime("%Y-%m-%dT%H:%M"), fc, aq, hist=list(hist), env=env)
-        for m in r["sent"]:
-            log.append(f"{t:%H:%M} {m['title']} (p{m['priority']}): " + m["message"].replace("\n", " ⏎ "))
-        hist += as_hist(r)
+# ----- 지시서 3: 예약 발송 -----
+@case("50 목 03:28 아무것도 안 걸림", "아침 06:30·퇴근 전 16:45·저녁 21:00 예약, 끝줄 '(03:28 예보 기준)'")
+def _():
+    r = run(f"{THU}T03:28", calm, sched=24)
+    got = [(m["title"], m["_at"], m["sequence_id"]) for m in r["sent"]]
+    want = [("동탄 오늘 날씨", kst(f"{THU}T06:30"), "wx-morning-20261217"), ("동탄 퇴근길", kst(f"{THU}T16:45"), "wx-commute-20261217"),
+            ("동탄 내일 날씨", kst(f"{THU}T21:00"), "wx-evening-20261217")]
+    return r, sorted(got, key=lambda x: x[1]) == want and all(m["message"].endswith("\n(03:28 예보 기준)") for m in r["sent"]) \
+        and all(m["_sched"] for m in r["sent"])
+
+
+def pending(when, kind, basis, day=THU):
+    title = {"morning": "동탄 오늘 날씨", "evening": "동탄 내일 날씨", "commute": "동탄 퇴근길"}[kind]
+    return msg(when, title, f"오늘 2° / 10°\n({basis} 예보 기준)", ["partly_sunny"], f"wx-{kind}-{day.replace('-', '')}")
+
+
+three = lambda basis: [pending(f"{THU}T06:30", "morning", basis), pending(f"{THU}T16:45", "commute", basis),   # noqa: E731
+                       pending(f"{THU}T21:00", "evening", basis)]
+
+
+@case("51 목 03:43 (03:28 에 셋 다 걸어 둠)", "다시 안 걺, 예보 요청 0")
+def _():
+    r = run(f"{THU}T03:43", calm, hist=three("03:28"), sched=24)
+    return r, not r["sent"] and "예보 0" in r["counts"] and "ntfy 읽기 1" in r["counts"] and \
+        sum("이미 예약" in j for j in r["judge"]) == 3
+
+
+@case("52 목 03:43 예약 읽기 실패", "안 보냄·안 걺, 예보 요청 0")
+def _():
+    r = run(f"{THU}T03:43", calm, hist="fail", sched=24)
+    return r, not r["sent"] and r["rc"] == 0 and "예보 0" in r["counts"] and "ntfy 읽기 3" in r["counts"]
+
+
+@case("53 목 06:07 (아침 예약이 전날 21:10 예보)", "아침만 같은 sequence_id 로 바꿔 끼움(06:30), 나머지 그대로")
+def _():
+    h = [pending(f"{THU}T06:30", "morning", "전날 21:10"), pending(f"{THU}T16:45", "commute", "05:10"),
+         pending(f"{THU}T21:00", "evening", "05:10")]
+    r = run(f"{THU}T06:07", calm, hist=h, sched=24)
+    return r, [(m["title"], m["_at"], m.get("sequence_id")) for m in r["sent"]] == \
+        [("동탄 오늘 날씨", kst(f"{THU}T06:30"), "wx-morning-20261217")] and r["sent"][0]["message"].endswith("(06:07 예보 기준)")
+
+
+@case("54 목 06:22 창 안, 06:30 아침 예약 있음", "바로 보내지 않음(도착 10분 안이라 바꾸지도 않음)")
+def _():
+    r = run(f"{THU}T06:22", calm, hist=three("03:28"), sched=24)
+    return r, "동탄 오늘 날씨" not in titles(r) and any("아침 요약(12-17) 이미 예약" in j for j in r["judge"])
+
+
+@case("55 목 03:28, 7시 비 시작", "곧 비는 06:30 으로 당겨지나 06:30 아침 요약이 말해 안 보냄")
+def _():
+    r = run(f"{THU}T03:28", forecast(THU, wet(THU, [7, 8])), sched=24)
+    m = first(r, "동탄 오늘 날씨")
+    return r, m and m["message"].startswith("비 7~9시") and "동탄 곧 비" not in titles(r) \
+        and any("요약이 이미 말함" in j for j in r["judge"])
+
+
+@case("56 목 03:28, 11시 비 시작", "곧 비 10:00 도착 예약")
+def _():
+    r = run(f"{THU}T03:28", forecast(THU, wet(THU, [11, 12])), sched=24)
+    return r, [m["_at"] for m in sched_of(r, "동탄 곧 비")] == [kst(f"{THU}T10:00")]
+
+
+@case("57 목 09:10, 걸어 둔 10:00 곧 비 · 새 예보엔 비 없음", "그 예약을 지움")
+def _():
+    h = [msg(f"{THU}T10:00", "동탄 곧 비", "11시쯤부터 비\n(03:28 예보 기준)", ["umbrella"], "wx-ev-202612171000-rain")]
+    r = run(f"{THU}T09:10", calm, hist=h, sched=24)
+    return r, r["dels"] == ["wx-ev-202612171000-rain"] and "동탄 곧 비" not in titles(r)
+
+
+@case("58 목 09:10, 걸어 둔 10:00 곧 비 · 새 예보엔 13시 비", "지우고 12:00 으로 다시 걺")
+def _():
+    h = [msg(f"{THU}T10:00", "동탄 곧 비", "11시쯤부터 비\n(03:28 예보 기준)", ["umbrella"], "wx-ev-202612171000-rain")]
+    r = run(f"{THU}T09:10", forecast(THU, wet(THU, [13, 14])), hist=h, sched=24)
+    return r, r["dels"] == ["wx-ev-202612171000-rain"] and [m["_at"] for m in sched_of(r, "동탄 곧 비")] == [kst(f"{THU}T12:00")]
+
+
+@case("59 목 22:00, 0시 비 시작", "곧 비 안 보냄 (도착 23시 = 22:30 넘음)")
+def _():
+    r = run(f"{THU}T22:00", forecast(THU, wet(FRI, [0, 1])), sched=24)
+    return r, "동탄 곧 비" not in titles(r)
+
+
+@case("60 수동 AT=3", "3분 뒤 도착 예약 한 건, 수동 태그")
+def _():
+    r = run(f"{THU}T21:30", calm, event="workflow_dispatch", env={"MODE": "evening", "ALWAYS": "1", "AT": "3"})
+    m = r["sent"][0] if r["sent"] else {}
+    return r, len(r["sent"]) == 1 and m["_at"] == kst(f"{THU}T21:33") and "수동" in m["tags"] \
+        and m["sequence_id"] == "wx-manual-20261217213000" and m["message"].endswith("(21:30 예약 · 수동)")
+
+
+@case("61 목 03:28 예약 끔(NOTIFY_OFF=morning,commute,evening)", "예보·ntfy 요청 0")
+def _():
+    r = run(f"{THU}T03:28", calm, env={"NOTIFY_OFF": "morning,commute,evening"}, sched=24)
+    return r, not r["sent"] and "예보 0" in r["counts"] and "ntfy 읽기 0" in r["counts"]
+
+
+# ---------- 여러 실행 흉내 (ntfy 를 흉내 낸 Store) ----------
+class Store:
+    """ntfy 흉내: 보관 12시간, 예약은 도착 시각에 나감, 같은 sequence_id 로 다시 올리면 안 나간 예약을 바꿈, 지우기"""
+    def __init__(self):
+        self.msgs = []          # {time, title, message, tags, sid, posted}
+
+    def view(self, now):
+        keep = [m for m in self.msgs if m["time"] > now - timedelta(hours=12)]
+        return [msg(m["time"].strftime("%Y-%m-%dT%H:%M"), m["title"], m["message"], m["tags"], m["sid"]) for m in keep]
+
+    def apply(self, res, now):
+        for sid in res["dels"]:
+            self.msgs = [m for m in self.msgs if not (m["sid"] == sid and m["time"] > now)]
+        for s in res["sent"]:
+            sid = s.get("sequence_id")
+            if sid:
+                self.msgs = [m for m in self.msgs if not (m["sid"] == sid and m["time"] > now)]
+            self.msgs.append({"time": s["_at"], "title": s["title"], "message": s["message"], "tags": s["tags"], "sid": sid,
+                              "posted": now})
+
+    def arrived(self, until):
+        return sorted((m for m in self.msgs if m["time"] <= until), key=lambda m: m["time"])
+
+
+def simulate(times, fc, aq=None, env=None):
+    import re
+    st = Store()
+    st.stats = {"예보": 0, "조용한 시간 예보": 0, "보내기": 0, "예약": 0, "지우기": 0}
+    for t in times:
+        r = run(t.strftime("%Y-%m-%dT%H:%M"), fc, aq, hist=st.view(t), env=env, sched=24)
+        if r["rc"] != 0:
+            raise RuntimeError(r["err"])
+        st.apply(r, t)
+        c = {k: int(v) for k, v in re.findall(r"(예보|보내기|예약|지우기) (\d+)", r["counts"])}
+        for k in ("예보", "보내기", "예약", "지우기"):
+            st.stats[k] += c.get(k, 0)
+        if not (6 * 60 + 30 <= t.hour * 60 + t.minute < 22 * 60 + 30):
+            st.stats["조용한 시간 예보"] += c.get("예보", 0)
+    return st
+
+
+def quiet(t):
+    m = t.hour * 60 + t.minute
+    return m >= 23 * 60 or m < 6 * 60 + 15
+
+
+def slot_of(m):
+    return {"동탄 오늘 날씨": "morning", "동탄 내일 날씨": "evening", "동탄 퇴근길": "commute"}.get(m["title"])
+
+
+def check_days(st, days, until):
+    """요약은 날마다 아침·퇴근 전·저녁 한 번씩 제시간에, 조용한 시간 도착 0, 그때그때 알림은 종류마다 6시간에 한 번"""
+    arr = st.arrived(until)
+    probs = []
+    for d in days:
+        for k, hhmm in (("morning", "06:30"), ("commute", "16:45"), ("evening", "21:00")):
+            got = [m["time"] for m in arr if slot_of(m) == k and m["time"].date() == kst(d + "T00:00").date()]
+            if len(got) != 1:
+                probs.append(f"{d} {k} {len(got)}번")
+            elif got[0] > kst(f"{d}T{hhmm}") + timedelta(minutes=30):
+                probs.append(f"{d} {k} 늦음 {got[0]:%H:%M}")
+    probs += [f"조용한 시간 도착 {m['time']:%m-%d %H:%M} {m['title']}" for m in arr if quiet(m["time"])]
+    from collections import defaultdict
+    last = defaultdict(list)
+    for m in arr:
+        if slot_of(m):
+            continue
+        for tg in m["tags"]:
+            last[tg].append(m["time"])
+    for tg, ts in last.items():
+        for a, b in zip(ts, ts[1:]):
+            if b - a < timedelta(hours=6) and tg not in ("warning",):
+                probs.append(f"{tg} 6시간 안 두 번 ({a:%H:%M}, {b:%H:%M})")
+    return arr, probs
+
+
+def every15(day0, days):
+    t = kst(f"{day0}T00:07")
+    out = []
+    while t < kst(f"{day0}T00:00") + timedelta(days=days):
+        out.append(t)
         t += timedelta(minutes=15)
-    return log
+    return out
 
 
+stormy = forecast(THU, combine(wet(THU, [7, 8, 9]), wet(THU, range(15, 21)), thunder_at(THU, [16]),
+                               windy(THU, range(16, 20), 11.0), wet(FRI, [11, 12])))
+stormy_air = air(THU, lambda t: (45, 60) if at_(THU, range(10, 14))(t) else (15, 30))
+TWO = [kst(f"{d}T{hm}") for d in (THU, FRI) for hm in ("03:28", "18:00")]
+
+
+@case("70 흉내①: 하루 03:28·18:00 두 번만 도는 이틀(궂은 날)", "아침·퇴근 전·저녁 요약이 날마다 한 번씩 제시간에, 조용한 시간 도착 0")
+def _():
+    st = simulate(TWO, stormy, stormy_air)
+    arr, probs = check_days(st, [THU, FRI], kst(f"{FRI}T23:59"))
+    r = {"rc": 0, "err": "", "dels": [], "judge": [], "sent": [], "out": ""}
+    r["sent"] = [{"title": m["title"], "message": m["message"], "priority": 0, "_sched": True, "_at": m["time"]} for m in arr]
+    return r, not probs if not probs else (print(probs, file=sys.stderr) or False)
+
+
+@case("71 흉내②: 15분마다 잘 도는 이틀(궂은 날)", "요약 중복 0, 같은 종류 6시간 안 두 번 0, 조용한 시간 도착 0")
+def _():
+    st = simulate(every15(THU, 2), stormy, stormy_air)
+    arr, probs = check_days(st, [THU, FRI], kst(f"{FRI}T23:59"))
+    r = {"rc": 0, "err": "", "dels": [], "judge": [], "out": "",
+         "sent": [{"title": m["title"], "message": m["message"], "priority": 0, "_sched": True, "_at": m["time"]} for m in arr]}
+    return r, not probs if not probs else (print(probs, file=sys.stderr) or False)
+
+
+# ---------- 하루 흉내 보고 ----------
 def day_report():
-    stormy = forecast(THU, combine(wet(THU, [7, 8, 9]), wet(THU, range(15, 21)), thunder_at(THU, [16]),
-                                   windy(THU, range(16, 20), 11.0)))
-    stormy_air = air(THU, lambda t: (45, 60) if at_(THU, range(10, 14))(t) else (15, 30))
-    for name, fc, aq in (("맑고 평범한 날(목)", calm, air(THU)), ("궂은 날(목: 아침 비, 10~13시 먼지, 오후 비·천둥·강풍)", stormy, stormy_air)):
-        log = simulate(THU, fc, aq)
-        print(f"\n### {name}: {len(log)}번")
-        for x in log:
-            print("- " + x)
+    plans = (("15분마다 잘 도는 날", every15(THU, 2)),
+             ("03:28·18:00 두 번만 도는 날", TWO),
+             ("3~9시간씩 늦는 날(전날 22:50 · 07:40·13:10·22:50 · 04:30·15:20)",
+              [kst(f"{WED}T22:50"), kst(f"{THU}T07:40"), kst(f"{THU}T13:10"), kst(f"{THU}T22:50"), kst(f"{FRI}T04:30"),
+               kst(f"{FRI}T15:20")]))
+    for fname, fc, aq in (("맑고 평범한 날", calm, air(THU)), ("궂은 날(목: 아침 비, 10~13시 먼지, 오후 비·천둥·강풍 / 금: 11~12시 비)", stormy, stormy_air)):
+        for pname, times in plans:
+            st = simulate(times, fc, aq)
+            arr, probs = check_days(st, [THU, FRI], kst(f"{FRI}T23:59"))
+            print(f"\n### {fname} · {pname}: 실행 {len(times)}번 → 도착 {len(arr)}건 (목 {sum(m['time'].date().day == 17 for m in arr)} · "
+                  f"금 {sum(m['time'].date().day == 18 for m in arr)})" + (f" · 문제: {', '.join(probs)}" if probs else " · 문제 없음"))
+            print("이틀 요청 수: " + " · ".join(f"{k} {v}" for k, v in st.stats.items()) + " (조용한 시간 = 06:30~22:30 밖에 돈 실행)")
+            for m in arr:
+                note = "" if m["posted"] == m["time"] else f" ← {m['posted']:%m-%d %H:%M} 실행이 예약"
+                print(f"- {m['time']:%m-%d %H:%M} {m['title']}: " + m["message"].replace("\n", " ⏎ ") + note)
 
 
 def main():
@@ -489,7 +743,7 @@ def main():
     for name, expect, fn in CASES:
         res, ok = fn()
         ok_n += bool(ok)
-        print(f"| {name} | {expect} | {show(res).replace('|', '/')} | {'통과' if ok else '**실패**'} |")
+        print(f"| {name} | {expect} | {show(res).replace('|', '/')[:400]} | {'통과' if ok else '**실패**'} |")
         if not ok and "-v" in sys.argv:
             print(res["out"], res["err"], file=sys.stderr)
     print(f"\n{ok_n}/{len(CASES)} 통과")
