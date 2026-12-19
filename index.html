@@ -1859,7 +1859,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.05';
+      const APP_VERSION = 'v4.06';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -1934,13 +1934,21 @@
         try {
           const raw = localStorage.getItem(STATE_KEY);
           if (!raw) throw new Error('empty');
-          const p = JSON.parse(raw), settings = { ...DEFAULT_SETTINGS, ...(p.settings || {}) };
+          const p = JSON.parse(raw), plain = (o) => !!o && typeof o === 'object' && !Array.isArray(o);
+          if (!plain(p)) throw new Error('bad');
+          const settings = { ...DEFAULT_SETTINGS, ...(plain(p.settings) ? p.settings : {}) };
+          // 깨진 저장본(문법은 맞지만 [null]·좌표 없는 도시 등)이 첫 화면을 멈추지 않게 도시마다 거르고, 다 빠지면 기본 도시로 (v4.06)
+          const fin = (x) => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x));
+          const okCity = (c) => plain(c) && typeof c.id === 'string' && !!c.id && typeof c.name === 'string' && fin(c.lat) && fin(c.lon);
+          const favorites = Array.isArray(p.favorites) ? p.favorites.filter(okCity) : [];
+          const favs = favorites.length ? favorites : [...DEFAULT_FAVORITES];
+          const known = (id) => typeof id === 'string' && (favs.some(c => c.id === id) || PRESET_CITIES.some(c => c.id === id));
           // 예전 저장본의 'scene' 은 고른 값이 아니라 그때의 기본값 → 한 번만 새 기본값으로. 그 뒤 무엇이든 저장하면 판 번호가 남아 고른 값이 유지됨
           if (!(Number(localStorage.getItem(REV_KEY)) >= 1)) settings.moodStyle = DEFAULT_SETTINGS.moodStyle;
           return {
-            favorites: Array.isArray(p.favorites) && p.favorites.length ? p.favorites : [...DEFAULT_FAVORITES],
-            activeCityId: p.activeCityId || DEFAULT_FAVORITES[0].id,
-            compareCityId: p.compareCityId || null,
+            favorites: favs,
+            activeCityId: known(p.activeCityId) ? p.activeCityId : favs[0].id,
+            compareCityId: known(p.compareCityId) ? p.compareCityId : null,
             settings
           };
         } catch {
@@ -2056,31 +2064,34 @@
         return '보송';
       }
 
+      /** 오늘이 든 자료인지: 오늘의 자리 k 와 보여 줄 날들. 안 되면 null (rebuildView 와 새로 받은 답 거르기가 같이 씀, v4.06) */
+      function viewSpan(p) {
+        if (!p || !Array.isArray(p.days) || !p.days.length) return null;
+        const k = p.days.findIndex(d => d && d.date === cityTodayStr(p.utcOffsetSec));
+        if (k < 0) return null;
+        const start = Math.max(0, k - 1), days = p.days.slice(start, k + 1 + futureDays());
+        return days.length >= 2 ? { k, start, days } : null;
+      }
+      const viewable = (p) => !!viewSpan(p);
       /** 원본 응답을 "오늘" 기준으로 재정렬하고 날짜별 파생값 계산 */
       function rebuildView() {
         const p = state.payload, was = state.view && state.view.days[state.view.todayIdx].date;
         let view = null;
-        if (p && Array.isArray(p.days) && p.days.length) {
-          const today = cityTodayStr(p.utcOffsetSec);
-          const k = p.days.findIndex(d => d.date === today);
-          if (k >= 0) {
-            const start = Math.max(0, k - 1);
-            const days = p.days.slice(start, k + 1 + futureDays());
-            if (days.length >= 2) {
-              const cmp = state.comparePayload && state.comparePayload.days;
-              let cmpDays = cmp ? days.map(d => cmp.find(x => x.date === d.date) || null) : null;
-              if (cmpDays && cmpDays.filter(Boolean).length < 2) cmpDays = null;
-              const ext = days.map(d => {
-                const hours = (p.hourlyByDate && p.hourlyByDate[d.date]) || [];
-                const tAvg = hours.length ? mean(hours.map(h => h.temp)) : (d.max + d.min) / 2;
-                const inHum = hours.length ? Math.round(mean(hours.map(h => indoorRH(h.dew)))) : indoorRH(d.dew);
-                return { hours, tAvg, inHum };
-              });
-              const todayIdx = k - start;
-              view = { days, ext, todayIdx, shifted: k !== 1, cmpDays, heating: ext[todayIdx].tAvg < HEATING_BELOW,
-                short: p.days.length - (k + 1) < futureDays(), dense: days.length > 9 };
-            }
-          }
+        const span = viewSpan(p);
+        if (span) {
+          const { k, start, days } = span;
+          const cmp = state.comparePayload && state.comparePayload.days;
+          let cmpDays = cmp ? days.map(d => cmp.find(x => x.date === d.date) || null) : null;
+          if (cmpDays && cmpDays.filter(Boolean).length < 2) cmpDays = null;
+          const ext = days.map(d => {
+            const hours = (p.hourlyByDate && p.hourlyByDate[d.date]) || [];
+            const tAvg = hours.length ? mean(hours.map(h => h.temp)) : (d.max + d.min) / 2;
+            const inHum = hours.length ? Math.round(mean(hours.map(h => indoorRH(h.dew)))) : indoorRH(d.dew);
+            return { hours, tAvg, inHum };
+          });
+          const todayIdx = k - start;
+          view = { days, ext, todayIdx, shifted: k !== 1, cmpDays, heating: ext[todayIdx].tAvg < HEATING_BELOW,
+            short: p.days.length - (k + 1) < futureDays(), dense: days.length > 9 };
         }
         state.view = view;
         if (view) {
@@ -2930,8 +2941,9 @@
         };
       })();
 
-      /** Open-Meteo 한 번 부름: 10초 안에, outer 가 취소되면 같이 취소 */
-      async function askMeteo(api, url, outer) {
+      /** Open-Meteo 한 번 부름: 10초 안에, outer 가 취소되면 같이 취소.
+       *  valid(본문) 가 아니면 던짐 → 빈 {} 같은 답으로는 하루 한도를 풀지 않음 (v4.06) */
+      async function askMeteo(api, url, outer, valid = () => true) {
         const controller = new AbortController(), onAbort = () => controller.abort();
         if (outer) { if (outer.aborted) controller.abort(); else outer.addEventListener('abort', onAbort); }
         const timer = setTimeout(onAbort, 10000);
@@ -2943,6 +2955,7 @@
           }
           if (!res.ok) throw new Error(`${api} HTTP ${res.status}`);
           const data = await res.json();
+          if (!data || typeof data !== 'object' || !valid(data)) throw new Error(`${api} bad body`);
           Quota.ok(api);
           if (api === 'forecast') Radar.lift();      // 본예보가 되면 하루 한도는 풀린 것 → 일기도도 바로 이어 감
           return data;
@@ -2952,12 +2965,15 @@
         }
       }
 
+      /** 먼지 답이 쓸 만한지: 시각이 있고 먼지 값이 하나라도 있음. 빈 답을 '먼지 없음'으로 받아 6시간 안의 먼지를 지우지 않게 (v4.06) */
+      const airBody = (a) => { const H = a.hourly; return !!H && Array.isArray(H.time) && H.time.length > 0 && ['pm2_5', 'pm10'].some(k => Array.isArray(H[k]) && H[k].some(x => x != null)); };
+      /** 본예보 답이 쓸 만한지: 날짜가 둘 이상 */
+      const baseBody = (f) => !!f.daily && Array.isArray(f.daily.time) && f.daily.time.length >= 2;
       /** 시각별 미세먼지 {'2026-12-13T08:00': {pm25, pm10}}. 못 받으면 null (던지지 않음) */
       async function fetchAir(city, signal) {
         try {
           const a = await askMeteo('air', `https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${city.lat}&longitude=${city.lon}` +
-            `&hourly=pm10,pm2_5&timezone=auto&past_days=1&forecast_days=5`, signal), H = a && a.hourly;
-          if (!H || !H.time) return null;
+            `&hourly=pm10,pm2_5&timezone=auto&past_days=1&forecast_days=5`, signal, airBody), H = a.hourly;
           const at = (k, i) => (H[k] && H[k][i] != null ? Math.round(H[k][i]) : null);
           return Object.fromEntries(H.time.map((t, i) => [t, { pm25: at('pm2_5', i), pm10: at('pm10', i) }]));
         } catch { return null; }
@@ -2990,10 +3006,11 @@
           `&minutely_15=precipitation,weather_code&forecast_minutely_15=16` +
           `&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,precipitation,wind_speed_10m,wind_direction_10m,wind_gusts_10m` +
           `&wind_speed_unit=ms&timezone=auto&past_days=1&forecast_days=${clamp(futureDays() + 1, 2, 16)}`;
-        const fData = await askMeteo('forecast', forecastUrl, signal);
+        const fData = await askMeteo('forecast', forecastUrl, signal, baseBody);
 
         const H = fData.hourly || {};
         const at = (key, i, fb) => num(H[key] && H[key][i], fb);
+        const has = (key, i) => !!H[key] && H[key][i] != null;      // 빠진 값은 0 으로 채우되 원래 있었는지 남김 (예전 저장본엔 이 칸이 없음 = 있었던 것으로 봄)
         const hourlyByDate = {};
         (H.time || []).forEach((iso, i) => {
           if (!H.temperature_2m || H.temperature_2m[i] == null) return;
@@ -3003,16 +3020,19 @@
             hour: Number(iso.slice(11, 13)),
             temp: t,
             app: at('apparent_temperature', i, t),
-            appOk: !!H.apparent_temperature && H.apparent_temperature[i] != null,      // 체감이 빠진 시각은 기온으로 채워지므로 원래 있었는지 남김 (예전 저장본엔 이 칸이 없음 = 있었던 것으로 봄)
+            appOk: has('apparent_temperature', i),      // 체감이 빠진 시각은 기온으로 채움
             hum: at('relative_humidity_2m', i, 50),
             dew: at('dew_point_2m', i, t - 5),
             pop: Math.round(at('precipitation_probability', i, 0)),
+            popOk: has('precipitation_probability', i),
             precip: r1(at('precipitation', i, 0)),
+            precipOk: has('precipitation', i),
             wind: r1(at('wind_speed_10m', i, 0)),
-            windOk: !!H.wind_speed_10m && H.wind_speed_10m[i] != null,      // 0m/s 와 자료 없음을 가름
+            windOk: has('wind_speed_10m', i),      // 0m/s 와 자료 없음을 가름
             wdir: H.wind_direction_10m && H.wind_direction_10m[i] != null ? Number(H.wind_direction_10m[i]) : null,
             gust: H.wind_gusts_10m && H.wind_gusts_10m[i] != null ? r1(Number(H.wind_gusts_10m[i])) : null,
             code: at('weather_code', i, 0),
+            codeOk: has('weather_code', i),      // 날씨 코드가 빠지면 0(맑음)이 되므로
             uv: H.uv_index && H.uv_index[i] != null ? r1(Number(H.uv_index[i])) : null,
             pres: H.pressure_msl && H.pressure_msl[i] != null ? r1(Number(H.pressure_msl[i])) : null,
             pm25: null, pm10: null      // 먼지는 withAir 가 나중에 채움
@@ -3023,6 +3043,7 @@
         const dTimes = D.time || [];
         if (dTimes.length < 2) throw new Error('Insufficient daily data');
         const dat = (key, i, fb) => num(D[key] && D[key][i], fb);
+        const dhas = (key, i) => !!D[key] && D[key][i] != null;
 
         const days = dTimes.map((dateStr, idx) => {
           const hrs = hourlyByDate[dateStr] || [];
@@ -3035,12 +3056,12 @@
             appMax: dat('apparent_temperature_max', idx, tMax),
             appMin: dat('apparent_temperature_min', idx, tMin),
             dew: hrs.length ? r1(mean(hrs.map(h => h.dew))) : 0,
-            code: dat('weather_code', idx, 0),
-            pop: Math.round(dat('precipitation_probability_max', idx, 0)),
-            precip: r1(dat('precipitation_sum', idx, 0)),
-            wind: r1(dat('wind_speed_10m_max', idx, 0)),
+            code: dat('weather_code', idx, 0), codeOk: dhas('weather_code', idx),
+            pop: Math.round(dat('precipitation_probability_max', idx, 0)), popOk: dhas('precipitation_probability_max', idx),
+            precip: r1(dat('precipitation_sum', idx, 0)), precipOk: dhas('precipitation_sum', idx),
+            wind: r1(dat('wind_speed_10m_max', idx, 0)), windOk: dhas('wind_speed_10m_max', idx),
             wdir: D.wind_direction_10m_dominant && D.wind_direction_10m_dominant[idx] != null ? Number(D.wind_direction_10m_dominant[idx]) : null,
-            uv: r1(dat('uv_index_max', idx, 0)),
+            uv: dhas('uv_index_max', idx) ? r1(Number(D.uv_index_max[idx])) : null,      // 빠지면 '0.0 낮음'이 아니라 '--'
             humAvg,
             humMin: hums.length ? Math.round(Math.min(...hums)) : Math.max(20, humAvg - 15),
             humMax: hums.length ? Math.round(Math.max(...hums)) : Math.min(100, humAvg + 15),
@@ -3054,12 +3075,12 @@
         const current = C && C.time && C.temperature_2m != null ? {
           time: C.time,
           temp: num(C.temperature_2m), app: num(C.apparent_temperature, num(C.temperature_2m)), appOk: C.apparent_temperature != null,      // 체감이 빠지면 기온으로 채우므로 원래 있었는지 남김 (v4.05, 공유 첫 줄)
-          hum: num(C.relative_humidity_2m, 50), code: num(C.weather_code, 0),
+          hum: num(C.relative_humidity_2m, 50), code: num(C.weather_code, 0), codeOk: C.weather_code != null,
           wind: r1(num(C.wind_speed_10m, 0)),
           windOk: C.wind_speed_10m != null,
           wdir: C.wind_direction_10m != null ? Number(C.wind_direction_10m) : null,
           gust: C.wind_gusts_10m != null ? r1(Number(C.wind_gusts_10m)) : null,
-          precip: num(C.precipitation, 0)
+          precip: num(C.precipitation, 0), precipOk: C.precipitation != null
         } : null;
         const M = fData.minutely_15;
         const minutely = M && M.time && M.precipitation ? M.time.map((t, i) => ({
@@ -3071,7 +3092,9 @@
       function setSync(mode) {
         els.syncDot.className = mode === 'syncing' ? 'sync-dot syncing' : mode === 'offline' ? 'sync-dot offline' : 'sync-dot';
       }
-      const isFresh = (p) => !!p && p.aqi !== 'wait' && Date.now() - p.fetchedAt < FRESH_MS;      // 먼지를 못 받은 채 다른 도시로 넘어간 자료는 다시 받음
+      const isFresh = (p) => !!p && p.aqi !== 'wait' && !p.airMiss && Date.now() - p.fetchedAt < FRESH_MS;      // 먼지를 못 받은 채 다른 도시로 넘어간 자료는 다시 받음
+      /** 받아 둔 자료의 '확인 중'(wait)은 그 자료를 받던 요청이 끝났으면 물린 데가 없음 → 이어 쓴 먼지가 있으면 ok, 없으면 none. 다시 받을 대상(airMiss)으로 남김 (v4.06) */
+      const settleAir = (p) => (p && p.aqi === 'wait' ? { ...p, aqi: (p.days || []).some(d => d.pm25 != null || d.pm10 != null) ? 'ok' : 'none', airMiss: true } : p);
 
       /** 비교 도시 자료가 지금 보는 마지막 날까지 있는지 (시간대가 다르면 하루 차이는 괜찮음) */
       function cmpLongEnough() {
@@ -3121,7 +3144,7 @@
       function useStored({ city, cmpCity }) {
         const current = state.payload && state.payload.cityId === city.id ? state.payload : null;
         if (!current) { state.prevTempGeom = null; state.prevHumGeom = null; if (state.hasDrawnOnce) state.drawInNext = true; }
-        const old = state.payload = current || getCache(city.id) || null;
+        const old = state.payload = settleAir(current || getCache(city.id) || null);      // 앞 요청은 openLoad 가 그만두었으므로 그 '확인 중'은 이제 안 풀림
         state.comparePayload = cmpCity ? (getCache(cmpCity.id) || null) : null;
         state.loadError = false;
         rebuildView();
@@ -3161,6 +3184,7 @@
           const got = sendLoad(job, auto || !forceNetwork, limited), base = await got.base;
           await Promise.race([Promise.all([got.airP, got.cmpP]), new Promise(r => setTimeout(r, AIR_GRACE_MS))]);
           if (!holds(city)) return;
+          if (!viewable(base)) throw new Error('date-mismatch');      // 오늘이 없는 답: 화면·저장본·옷을 건드리기 전에 거름 → 보던 자료 그대로 (v4.06)
 
           const takeBase = () => { state.payload = withAir(base, got.air, old); setCache(city.id, state.payload); };
           const takeCmp = () => { if (!got.cmp || !holds(cmpCity) || state.compareCityId !== cmpCity.id) return false; setCache(cmpCity.id, got.cmp); state.comparePayload = got.cmp; return true; };
@@ -3169,7 +3193,6 @@
           takeBase();
           takeCmp();
           rebuildView();
-          if (!state.view) throw new Error('date-mismatch');
           loadNews.arrived(city, announce);
 
           if (lateAir) got.airP.then(() => {
@@ -3292,7 +3315,7 @@
         els.kpiMax.textContent = `${Math.round(v.max)}°`;
         els.kpiMin.textContent = `${Math.round(v.min)}°`;
         els.kpiMorning.textContent = Number.isFinite(v.morning) ? `${Math.round(v.morning)}°` : '--°';
-        els.heroTemp.textContent = `${Math.round(v.hero)}°`;
+        els.heroTemp.textContent = Number.isFinite(v.hero) ? `${Math.round(v.hero)}°` : '--°';      // 기록이 없는 시각 (v4.06)
       }
       /** 굴러가던 숫자를 그 자리에서 멈춤 */
       function stopRoll() { if (rollRaf) { cancelAnimationFrame(rollRaf); rollRaf = null; } }
@@ -3350,12 +3373,14 @@
         const am0 = cAm() - 1, am1 = cAm() + 1, pm1 = cPm() + 2;       // 출근 전후 1시간 · 퇴근 1시간 전~2시간 뒤
         // 옷차림: 저녁 6시가 지나면 이미 지난 오늘 아침 대신 내일 아침 (옆에 보이는 '내일 출근길' 기온과 같은 날)
         const oNext = idx === v.todayIdx && Math.floor(nowMinutes() / 60) >= 18 && !!v.ext[idx + 1], oi = oNext ? idx + 1 : idx;
-        const morning = v.ext[oi].hours.filter(h => h.hour >= am0 && h.hour <= am1);
-        const feel = Math.round(morning.length ? Math.min(...morning.map(h => h.app)) : v.days[oi].appMin);      // 칩에 보이는 정수 그대로 (옷장 '체감 1~7°' 경계와 같게)
-        const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, day: oi, why: `${oNext ? '내일 ' : ''}출근 ${am0}~${am1 + 1}시 체감 ${Math.round(feel)}° 기준` };
+        const morning = v.ext[oi].hours.filter(h => h.hour >= am0 && h.hour <= am1), mApp = morning.filter(h => h.appOk !== false);
+        // 체감이 빠진 시각(기온으로 채운 값)만 있으면 기온으로 고르고 그렇게 밝힘 (v4.06)
+        const byTemp = morning.length > 0 && !mApp.length;
+        const feel = Math.round(mApp.length ? Math.min(...mApp.map(h => h.app)) : byTemp ? Math.min(...morning.map(h => h.temp)) : v.days[oi].appMin);      // 칩에 보이는 정수 그대로 (옷장 '체감 1~7°' 경계와 같게)
+        const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, day: oi, why: `${oNext ? '내일 ' : ''}출근 ${am0}~${am1 + 1}시 ${byTemp ? `기온 ${feel}° 기준(체감 자료 없음)` : `체감 ${feel}° 기준`}` };
         // 날짜를 눌러 보는 다른 날: 퇴근길 최저도 나란히, 옷 구간이 다를 때만 한마디
-        const eve = idx !== v.todayIdx ? hrs.filter(h => h.hour >= cPm() - 1 && h.hour <= pm1) : [];
-        if (eve.length) {
+        const eve = idx !== v.todayIdx ? hrs.filter(h => h.hour >= cPm() - 1 && h.hour <= pm1 && h.appOk !== false) : [];
+        if (eve.length && !byTemp) {
           const pf = Math.round(Math.min(...eve.map(h => h.app)));
           outfit.why = `출근 ${am0}~${am1 + 1}시 최저 체감 ${feel}° · 퇴근 ${cPm() - 1}~${pm1 + 1}시 최저 체감 ${pf}°`
             + (bucketOf(pf) === bucketOf(feel) ? '' : pf < feel ? ' · 퇴근 때 겉옷 챙기기' : ' · 퇴근 때 겉옷은 가볍게');
@@ -3368,6 +3393,9 @@
           return `${pop}%${mm >= 0.1 ? ` ${fmtMm(mm)}mm` : ''}${hs.some(h => isSnowCode(h.code) && (h.pop >= 30 || h.precip > 0)) ? ' 눈' : ''}`; };
         const snowy = hs => hs.some(h => wetH(h) && isSnowCode(h.code));
         const rangeTxt = hs => { const w = hs.filter(wetH); return w.length ? `${w[0].hour}~${w[w.length - 1].hour + 1}시` : ''; };
+        // 비 자료(확률·양)가 하나도 없는 시간대면 '필요 없음'이라 단정하지 않고 '미정' (v4.06). 일부만 빠졌으면 있는 자료로
+        const blind = hs => hs.length > 0 && !hs.some(wetKnown);
+        const unsure = (what) => ({ when: '', k: '우산', name: '우산', label: '미정', level: 'info', why: `${what} 강수 자료 없음` });
         // when: 우산이 필요한 때 — now 지금 · today 오늘 남은 시간 · dawn 자정 넘어 내일 새벽 · tomorrow 내일 낮 · day 다른 날 · '' 필요 없음. 말풍선·칩이 글자가 아니라 이 값으로 갈림. from = 그 비가 시작하는 시(모르면 없음). name = 누르면 나오는 이름
         let commute;
         if (idx === v.todayIdx) {
@@ -3384,10 +3412,12 @@
           else if (nc && !rest.some(wetH)) commute = { when: 'today', k: '오늘', name: '오늘 우산', label: '챙기기', level: 'bad', snow: nc.snow, why: nowcastText(nc) };
           else if (rest.some(wetH)) commute = { when: 'today', k: '오늘', name: '오늘 우산', label: '챙기기', level: 'bad', snow: snowy(rest), from: rest.find(wetH).hour, why: `${nc ? `${nowcastText(nc)} · ` : ''}오늘 ${rangeTxt(rest)} · ${tag(rest.filter(wetH))}` };
           else if (tm.some(wetH)) commute = { when: 'tomorrow', k: '내일', name: '내일 우산', label: '챙기기', level: 'mid', snow: snowy(tm), from: tm.find(wetH).hour, why: `오늘은 비 없음 · 내일 ${rangeTxt(tm)} · ${tag(tm.filter(wetH))}` };
+          else if (blind(rest)) commute = unsure(`오늘 남은 시간`);
           else commute = { when: '', k: '우산', name: '우산', label: '필요 없음', level: 'good', why: `오늘 남은 시간 ${tag(rest)} · 내일 ${am0}~${pm1 + 1}시 ${tag(tm)}` };
         } else {
           const out = hrs.filter(h => h.hour >= am0 && h.hour <= pm1);
           if (out.some(wetH)) commute = { when: 'day', k: '우산', name: '우산', label: '챙기기', level: 'bad', snow: snowy(out), why: `그날 ${rangeTxt(out)} · ${tag(out.filter(wetH))}` };
+          else if (blind(out)) commute = unsure(`그날 ${am0}~${pm1 + 1}시`);
           else commute = { when: '', k: '우산', name: '우산', label: '필요 없음', level: 'good', why: `그날 ${am0}~${pm1 + 1}시 ${tag(out)}` };
         }
 
@@ -3407,6 +3437,7 @@
         } else if (aqi && aqi.level >= 3) wash = { label: '보통', level: 'info', why: `미세먼지 ${aqi.label}` };
         else if (day.min <= -5) wash = { label: '보통', level: 'info', why: '영하권이라 물기 얼 수 있음' };
         else if (!full) wash = { label: '미정', level: 'info', why: end ? `예보 범위 내 비 없음 · ${dateOf(end.i)} ${end.hour}시까지만 나와 있어요` : '예보 자료 없음' };
+        else if (ahead.some(h => !wetKnown(h))) wash = { label: '미정', level: 'info', why: `강수 자료 없는 시각 ${ahead.filter(h => !wetKnown(h)).length}시간 · 나머지는 비 없음` };      // 빠진 시각을 '비 없음'으로 치지 않음 (v4.06)
         else wash = { label: '좋음', level: 'good', why: '이틀간 비 소식 없음' };
 
         // 캐릭터 옷에 반영할 날씨 (급한 순서): 비·눈 > 미세먼지 > 강풍. 저녁 6시 뒤에는 셋 다 옷차림과 같은 '내일' 기준
@@ -3452,6 +3483,15 @@
         for (const r of ext.hours) if (Math.abs(r.hour - h) < Math.abs(best.hour - h)) best = r;
         return best;
       }
+      /** 그 시각과 꼭 맞는 기록 하나. 없으면 null (옆 시각을 빌리지 않음, v4.06) */
+      const hourAt = (ext, h) => ext.hours.find(r => r.hour === h) || null;
+      /** 기록이 없는 시각의 빈 칸: 값마다 '자료 없음'으로 보임 */
+      const noHour = (h) => ({ hour: h, none: true, temp: NaN, app: NaN, appOk: false, hum: null, dew: null, pop: 0, popOk: false, precip: 0, precipOk: false,
+        wind: 0, windOk: false, wdir: null, gust: null, code: 0, codeOk: false, uv: null, pres: null, pm25: null, pm10: null });
+      /** 날씨 이름. 코드가 빠졌으면 '맑음'(0)이라 하지 않음 */
+      const wxLabel = (r) => (r.codeOk === false ? '날씨 자료 없음' : getWeatherInfo(r.code).label);
+      /** 비 자료(확률·양)가 하나라도 있는 시각인지 */
+      const wetKnown = (h) => h.popOk !== false || h.precipOk !== false;
 
       /** '오늘 하루'에서 짚은 시각의 옷·우산·먼지·바람 한 벌 (읽기만 함: 옷장·쇼케이스·본 차례를 건드리지 않음).
        *  그 시각과 꼭 맞는 자료 한 줄만 쓰고, 없으면 옆 시각을 빌리지 않고 '자료 없음'. 지난 시각은 확률 대신 실제로 온 양으로, 말도 지난 일로 */
@@ -3465,7 +3505,10 @@
         const wet = isWetHour(hr, past), snow = isSnowCode(hr.code), dust = getAqiGrade(hr.pm25, hr.pm10), windy = (hr.windOk !== false && hr.wind >= 8) || (hr.gust || 0) >= 12;
         const rain = snow ? '눈' : '비', mm = hr.precip >= 0.1 ? ` ${fmtMm(hr.precip)}mm` : '', says = [];
         says.push(appOk ? `체감 ${feel}°${past ? '였어요' : ''}` : `기온 ${feel}° 기준(체감 자료 없음)`);
-        says.push(past ? (wet ? `${rain}${mm} 왔어요` : '비 없었어요') : wet ? `${rain} ${hr.pop}%${mm}` : `비 ${hr.pop}%`);
+        if (!wetKnown(hr) || (past && hr.precipOk === false)) says.push('비 자료 없음');      // 빠진 확률·양을 0% 로 말하지 않음 (v4.06)
+        else if (past) says.push(wet ? `${rain}${mm} 왔어요` : '비 없었어요');
+        else if (hr.popOk === false) says.push(wet || mm ? `${rain}${mm}` : '비 없음');
+        else says.push(wet ? `${rain} ${hr.pop}%${mm}` : `비 ${hr.pop}%`);
         if (state.settings.showAqiUv) says.push(dust ? `${dust.kind}먼지 ${dust.label}` : airWait() ? '먼지 확인 중' : '먼지 자료 없음');      // 먼지 표시를 꺼 두었으면 여기서도 꺼내지 않음
         if (windy) says.push(past ? '바람 강했어요' : '바람 강함');
         // 칩·캐릭터의 옷은 출근 앞뒤 세 시간 중 가장 추운 때로 고르므로, 짚은 시각과 얼마나 다른지 밝힘
@@ -3504,7 +3547,7 @@
         const c = currentRec(), d = MOOD_DEMO.wind;
         const wind = d && d.ms != null ? d.ms : c && c.windOk !== false ? c.wind : null;
         MeshArt.wind(wind, d && d.deg != null ? d.deg : c ? c.wdir : null);
-        const fx = Pager.cur === 1 && kpiFx ? kpiFx : { code: c ? c.code : v.days[v.todayIdx].code, wind };
+        const fx = Pager.cur === 1 && kpiFx ? kpiFx : { code: c && c.codeOk !== false ? c.code : v.days[v.todayIdx].code, wind };
         particleEngine.configure(fx.code, fx.wind);
       }
 
@@ -3587,13 +3630,13 @@
       // =========================================================================
       /** '흐리고 쌀쌀한 저녁' 같은 한 줄: 하늘 + 체감 + 시간대 */
       function moodLine(type, feel, nowMin) {
-        const sky = { clear: '맑고', mostlyClear: '대체로 맑고', partlyCloudy: '구름 낀', cloudy: '흐리고', fog: '안개 낀', rain: '비 오는', snow: '눈 오는', thunder: '천둥 치는' }[type] || '맑고';
+        const sky = type ? { clear: '맑고', mostlyClear: '대체로 맑고', partlyCloudy: '구름 낀', cloudy: '흐리고', fog: '안개 낀', rain: '비 오는', snow: '눈 오는', thunder: '천둥 치는' }[type] || '맑고' : '';      // type 이 비었으면(날씨 코드 자료 없음) 하늘 말은 빼고
         const T = [[-8, '매서운'], [0, '차가운'], [7, '쌀쌀한'], [14, '선선한'], [21, '포근한'], [27, '따뜻한'], [31, '더운']];
         let feelWord = '무더운';
         for (const [lim, w] of T) if (feel <= lim) { feelWord = w; break; }
         const h = nowMin / 60;
         const part = h < 5 ? '새벽' : h < 11 ? '아침' : h < 14 ? '한낮' : h < 17 ? '오후' : h < 21 ? '저녁' : '밤';
-        return `${sky} ${feelWord} ${part}`;
+        return `${sky ? `${sky} ` : ''}${feelWord} ${part}`;
       }
 
       // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,closed][,smile] · ?season=spring|autumn (벚꽃·낙엽)
@@ -4345,7 +4388,7 @@ void main() {
        *  옷장에서 고른 옷(pick)과 다른 구간 입어보기(trial)도 열어 둔 동안만. 저장하는 것은 구간마다 보여 준 옷의 기록뿐(last = 마지막 한 벌, seen = 최근에 본 차례) → 다음에 열 때 그 옷들은 뒤로 */
       const Closet = (() => {
         const LAST_KEY = 'kr_weather_buddy_last', SEEN_KEY = 'kr_weather_buddy_seen', HINT_KEY = 'kr_weather_buddy_hint';
-        const read = (k) => { try { return JSON.parse(localStorage.getItem(k)) || {}; } catch { return {}; } };
+        const read = (k) => { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch { return {}; } };      // 문자열·배열로 깨진 기록은 빈 기록으로 (v4.06)
         const write = (k, v) => { try { if (v) localStorage.setItem(k, JSON.stringify(v)); else localStorage.removeItem(k); } catch { /* ignore */ } };
         const IDS = Object.keys(CHARS.looks), SIG = `옷장|${IDS.join()}`;      // 새 코디가 들어오면 바뀜 → 안내를 다시 보여 줌
         const drawn = new Map(), last = read(LAST_KEY), seen = read(SEEN_KEY);      // drawn: 열어 둔 동안 조건마다 뽑아 둔 차례 {order, pos} (비가 그치거나 도시를 되돌리면 아까 그 옷)
@@ -4355,7 +4398,7 @@ void main() {
         write('kr_weather_buddy_pick', null);      // v3.71 까지 고른 옷을 저장하던 자리
         const when = () => `${next ? '내일' : '오늘'} 코디`;
         /** 이 구간에서 보여 준 차례. 마지막 옷과 안 맞으면(예전 판이 last 만 고쳐 씀·깨진 값) 마지막 옷만 믿음 */
-        const seenOf = (b) => { const s = seen[b]; return Array.isArray(s) && s.length && s[s.length - 1] === last[b] ? s : last[b] ? [last[b]] : []; };
+        const seenOf = (b) => { const s = Array.isArray(seen[b]) ? seen[b].filter(x => typeof x === 'string') : [], l = typeof last[b] === 'string' ? last[b] : ''; return s.length && s[s.length - 1] === l ? s : l ? [l] : []; };
         function remember(b, id) {
           if (last[b] === id && Array.isArray(seen[b]) && seen[b][seen[b].length - 1] === id) return;
           seen[b] = [...seenOf(b).filter(x => x !== id), id]; last[b] = id;
@@ -5179,15 +5222,16 @@ void main() {
         moodKey = key;
         els.pageMood.dataset.style = style;
         const cur = liveNow() || hourRec(ext, Math.floor(nowMin / 60)) || { temp: day.max, app: day.max, code: day.code };
-        const info = getWeatherInfo(cur.code), parts = parseDateParts(day.date);
+        const info = getWeatherInfo(cur.code), parts = parseDateParts(day.date), codeOk = cur.codeOk !== false, appOk = cur.appOk !== false;
         els.moodDate.textContent = `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`;
-        els.moodLine.textContent = moodLine(info.type, cur.app, nowMin);
+        els.moodLine.textContent = moodLine(codeOk ? info.type : '', appOk ? cur.app : cur.temp, nowMin);
         cancelAnimationFrame(moodRollRaf);      // 굴러가던 이전 도시 숫자가 덮어쓰지 않게
         moodTempNow = Math.round(cur.temp);
         els.moodTemp.textContent = `${moodTempNow}°`;
-        els.moodIcon.innerHTML = createWeatherSVG(cur.code, 64, isNightAt(nowMin, st));
+        els.moodIcon.innerHTML = codeOk ? createWeatherSVG(cur.code, 64, isNightAt(nowMin, st)) : '';      // 날씨 코드가 빠졌으면 해 그림을 그리지 않음 (v4.06)
         els.moodIcon.dataset.blank = /cloudy/i.test(info.type) ? 3 : 1.5;      // 그림 아래의 빈 칸(24칸 중): 구름은 높이 떠 있고, 햇살·비·눈은 거의 바닥까지
-        els.moodCond.innerHTML = `${esc(info.label)} · 체감 <b>${Math.round(cur.app)}°</b>`;
+        // 체감이 빠졌으면 기온을 체감이라 하지 않고 그 토막을 뺌 (공유 첫 줄과 같게, v4.06)
+        els.moodCond.innerHTML = `${esc(wxLabel(cur))}${appOk ? ` · 체감 <b>${Math.round(cur.app)}°</b>` : ''}`;
         // 다음 해 뜨고 지는 때까지 (누르면 해·지구·달)
         const sc = sunCycle(Date.now());
         if (sc) {
@@ -5200,7 +5244,7 @@ void main() {
         const AMH = cAm(), amNext = Math.floor(nowMin / 60) >= 18 && v.ext[t + 1];
         const am = hourRec(amNext ? v.ext[t + 1] : ext, AMH), amOk = !!am && am.hour === AMH;
         els.moodAmLabel.textContent = `${amNext ? '내일 ' : ''}출근길 ${AMH}시`;
-        els.moodAm.innerHTML = amOk ? `${Math.round(am.temp)}°<small>체감 ${Math.round(am.app)}°</small>` : '--';
+        els.moodAm.innerHTML = amOk ? `${Math.round(am.temp)}°${am.appOk === false ? '' : `<small>체감 ${Math.round(am.app)}°</small>`}` : '--';
         // 한마디: 요약 카드와 같은 브리핑을 줄을 나눠서
         const tips = buildSmartBriefing(day, t > 0 ? v.days[t - 1] : null, 0, ext, true);
         els.moodBrief.innerHTML = (Array.isArray(tips) ? tips : [tips]).map(x => `<span>${esc(x)}</span>`).join('');
@@ -5215,7 +5259,7 @@ void main() {
         const old = isOld();
         els.moodStamp.textContent = ageText(old);
         els.moodStamp.classList.toggle('stale', !!old);
-        renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin, isCold(cur.temp, cur.app));
+        renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin, isCold(cur.temp, appOk ? cur.app : cur.temp));
         renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
       }
 
@@ -5294,7 +5338,7 @@ void main() {
       function kpiSpot() {
         const v = state.view, idx = kpiIdx(), day = v.days[idx], ext = v.ext[idx], off = idx - v.todayIdx;
         const nowMin = nowMinutes(), hoursMode = state.mode === 'hours';
-        const hr = hoursMode ? hourRec(ext, state.selHour) : null;
+        const hr = hoursMode ? hourAt(ext, state.selHour) || noHour(state.selHour) : null;      // 고른 시각과 꼭 맞는 기록만. 없으면 빈 칸(옆 시각 값을 그 시각처럼 쓰지 않음, v4.06)
         const cur = !hoursMode && off === 0 ? (liveNow() || hourRec(ext, Math.floor(nowMin / 60))) : null;
         return { v, idx, day, ext, off, prev: idx > 0 ? v.days[idx - 1] : null, parts: parseDateParts(day.date), nowMin, hoursMode, hr, cur, past: off < 0, src: hr || day };
       }
@@ -5311,7 +5355,7 @@ void main() {
         kpiLife(at);
 
         const fx = cur || src;
-        kpiFx = { code: fx.code, wind: fx.windOk === false ? null : fx.wind };
+        kpiFx = { code: fx.codeOk === false ? day.code : fx.code, wind: fx.windOk === false ? null : fx.wind };
         syncCurrentWeather();
         if (!repaint.picking()) { renderMood(); nameSummaryBtn(); }
       }
@@ -5326,21 +5370,21 @@ void main() {
       /** 아이콘·날짜·상태 → 큰 숫자에 넣을 기온 */
       function kpiHead({ day, ext, off, nowMin, hr, cur, past }) {
         const st = sunTimesOf(day);
-        if (hr) els.kpiIconBox.innerHTML = createWeatherSVG(hr.code, 42, isNightAt(hr.hour * 60 + 30, st));
-        else els.kpiIconBox.innerHTML = createWeatherSVG(cur ? cur.code : day.code, 42, !!cur && isNightAt(nowMin, st));
+        const rec = hr || cur || day;
+        els.kpiIconBox.innerHTML = rec.codeOk === false ? '' : hr ? createWeatherSVG(hr.code, 42, isNightAt(hr.hour * 60 + 30, st)) : createWeatherSVG(rec.code, 42, !!cur && isNightAt(nowMin, st));
         els.kpiBadge.textContent = badgeLabel(off);
         els.kpiBadge.className = off === 0 ? 'rel-pill today' : 'rel-pill';
 
         let heroVal, heroCap;
         if (hr) {
           heroVal = hr.temp; heroCap = `${pad2(hr.hour)}시 예보`;
-          els.kpiCond.textContent = `${getWeatherInfo(hr.code).label} · 체감 ${hr.appOk === false ? '자료 없음' : `${Math.round(hr.app)}°`}`;
+          els.kpiCond.textContent = hr.none ? '예보 자료 없음' : `${wxLabel(hr)} · 체감 ${hr.appOk === false ? '자료 없음' : `${Math.round(hr.app)}°`}`;
         } else if (cur) {
           heroVal = cur.temp; heroCap = '지금';
-          els.kpiCond.textContent = `${getWeatherInfo(cur.code).label} · 체감 ${Math.round(cur.app)}°`;
+          els.kpiCond.textContent = `${wxLabel(cur)} · 체감 ${cur.appOk === false ? '자료 없음' : `${Math.round(cur.app)}°`}`;      // 실황 체감이 빠졌으면 기온을 체감이라 하지 않음 (v4.06)
         } else {
           heroVal = ext.tAvg; heroCap = '하루 평균';
-          els.kpiCond.textContent = `${getWeatherInfo(day.code).label}${past ? ' · 지난 기록' : ''}`;
+          els.kpiCond.textContent = `${wxLabel(day)}${past ? ' · 지난 기록' : ''}`;
         }
         els.heroCap.textContent = heroCap;
         return heroVal;
@@ -5378,13 +5422,14 @@ void main() {
         if (els.metricTemp.dataset.why !== why) { closeWhy(els.metricTemp); els.metricTemp.dataset.why = why; }
         const pam = amNext ? hourRec(ext, AMH) : (idx > 0 ? hourRec(v.ext[idx - 1], AMH) : null);
         if (amOk && pam && pam.hour === AMH) els.kpiMorningSub.textContent = cmpTxt(am.temp - pam.temp, amNext ? '오늘' : baseWord);
-        else els.kpiMorningSub.textContent = amOk ? `체감 ${Math.round(am.app)}°` : '자료 없음';
+        else els.kpiMorningSub.textContent = amOk ? (am.appOk === false ? '체감 자료 없음' : `체감 ${Math.round(am.app)}°`) : '자료 없음';
       }
       /** 습도: 바깥 상대습도 + (난방철) 실내 환산 / (그 외) 이슬점 체감 */
       function kpiHumidity({ day, ext, hr }) {
         const humVal = hr ? Math.round(hr.hum) : day.humAvg;
         const dew = hr ? hr.dew : day.dew;
         els.kpiHumLabel.textContent = hr ? `${pad2(hr.hour)}시 습도` : '평균 습도';
+        if (hr && hr.none) { els.kpiHum.textContent = '--%'; els.kpiHumSub.textContent = '자료 없음'; return; }      // 기록이 없는 시각
         els.kpiHum.textContent = `${humVal}%`;
         els.kpiHumSub.textContent = showIndoor()
           ? `실내환산 ${hr ? indoorRH(hr.dew) : ext.inHum}%`
@@ -5403,17 +5448,22 @@ void main() {
       }
       function chipWet({ day, ext, off, nowMin, hr, cur, past, src }) {
         // 강수 칩: 시간대·합계는 차트와 브리핑에 있으니 여기선 '양 · 최대 세기' 또는 '확률'만, 숫자는 안 잘리게
-        if (past) fitText(els.chipPrecip, [src.precip >= 0.1 ? `${fmtMm(src.precip)}mm` : '없음']);
-        else if (hr) fitText(els.chipPrecip, src.precip >= 0.1 ? [`${fmtMm(src.precip)}mm · 확률 ${src.pop}%`, `${fmtMm(src.precip)}mm`] : [`확률 ${src.pop}%`]);
+        // 빠진 확률·양은 0% 로 적지 않음: 둘 다 없으면 '자료 없음', 확률만 없으면 양만 (v4.06)
+        const NA = '자료 없음';
+        if (past) fitText(els.chipPrecip, [src.precipOk === false ? NA : src.precip >= 0.1 ? `${fmtMm(src.precip)}mm` : '없음']);
+        else if (hr) fitText(els.chipPrecip, !wetKnown(src) ? [NA] : src.precip >= 0.1 ? (src.popOk === false ? [`${fmtMm(src.precip)}mm`] : [`${fmtMm(src.precip)}mm · 확률 ${src.pop}%`, `${fmtMm(src.precip)}mm`])
+          : src.popOk === false ? [src.precipOk === false ? NA : '없음'] : [`확률 ${src.pop}%`]);
         else {
           const fromH = off === 0 ? Math.floor(nowMin / 60) : 0;
-          const rest = ext.hours.filter(h => h.hour >= fromH);
+          const rest = ext.hours.filter(h => h.hour >= fromH), popH = rest.filter(h => h.popOk !== false);
           const mm = rest.reduce((a, h) => a + (h.precip || 0), 0), peak = rest.reduce((m, h) => Math.max(m, h.precip || 0), 0);
-          const pop = rest.length ? Math.max(...rest.map(h => h.pop)) : day.pop;
+          const pop = popH.length ? Math.max(...popH.map(h => h.pop)) : rest.length || day.popOk === false ? null : day.pop;
+          const blind = rest.length ? !rest.some(wetKnown) : day.popOk === false && day.precipOk === false;
           // 한 시간에만 오는 비는 합계와 시간 최대가 같은 숫자 → '최대'를 또 적지 않고 확률로 대신
           const samePeak = fmtMm(mm) === fmtMm(peak) || mm - peak < 0.05;
-          fitText(els.chipPrecip, mm < 0.1 ? [`확률 ${pop}%`]
-            : samePeak ? [`${fmtMm(mm)}mm · 확률 ${pop}%`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]
+          const pp = pop == null ? '' : ` · 확률 ${pop}%`;
+          fitText(els.chipPrecip, blind ? [NA] : mm < 0.1 ? [pop == null ? '없음' : `확률 ${pop}%`] : pop == null ? [`${fmtMm(mm)}mm`]
+            : samePeak ? [`${fmtMm(mm)}mm${pp}`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]
             : [`${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}mm/h`, `${fmtMm(mm)}mm · 최대 ${fmtMm(peak)}`, `${fmtMm(mm)}mm · ${pop}%`, `${fmtMm(mm)}mm`]);
         }
         // 강조: 비·눈이 오고 있거나 남은 시간에 올 때
@@ -5429,9 +5479,15 @@ void main() {
       /** 바람: 오늘은 지금 풍속·풍향 + 하루 최대, 24시간은 그 시각, 다른 날은 최대 풍속·주풍향 */
       function chipWindNow({ day, hr, cur }) {
         const windNow = hr || cur;
+        if (windNow ? windNow.windOk === false : day.windOk === false) {      // 풍속이 빠졌으면 0.0m/s 가 아니라 '--', 나침반도 비움 (v4.06)
+          fitWind([[hr || cur ? '풍속' : '최대 풍속', '--', ''], ['', '--', '']]);
+          setWindCompass(null, 0);
+          els.chipWindWrap.classList.remove('hot');
+          return;
+        }
         if (windNow) {
           const dn = dirKo(windNow.wdir);
-          const showMax = !hr && day.wind - windNow.wind >= 1.0;      // 지금과 비슷하면 같은 숫자를 두 번 적지 않음
+          const showMax = !hr && day.windOk !== false && day.wind - windNow.wind >= 1.0;      // 지금과 비슷하면 같은 숫자를 두 번 적지 않음
           const now = windNow.wind.toFixed(1), mx = day.wind.toFixed(1), full = dn ? `${dn}풍` : "풍속", brief = dn || "풍속";
           // 들어가는 첫 형식을 고름 (말줄임표가 뜨지 않게, 숫자는 끝까지 보이게)
           //  · 최대가 붙을 때는 반쪽 칩에 여유가 있도록 처음부터 단위 없이 시작
@@ -5439,7 +5495,7 @@ void main() {
             ? [[full, now, ` · 최대 ${mx}`], [brief, now, ` · 최대 ${mx}`], [brief, now, `/${mx}`], [brief, now, ""], ["", now, ""]]
             : [[full, `${now}m/s`, ""], [full, now, ""], [brief, now, ""], ["", now, ""]]);
           setWindCompass(windNow.wdir, windNow.wind);
-          els.chipWindWrap.classList.toggle('hot', windNow.wind >= 7 || (!hr && day.wind >= 9));
+          els.chipWindWrap.classList.toggle('hot', windNow.wind >= 7 || (!hr && day.windOk !== false && day.wind >= 9));
         } else {
           const dn = dirKo(day.wdir), mx = day.wind.toFixed(1);
           fitWind([[dn ? `${dn}풍 최대` : '최대 풍속', `${mx}m/s`, ''], [dn ? `${dn}풍 최대` : '최대 풍속', mx, ''], [dn ? `${dn} 최대` : '최대', mx, ''], ['', mx, '']]);
@@ -5532,7 +5588,7 @@ void main() {
         });
         els.weekTabBtn.textContent = `${v ? v.days.length : 8}일 추이`;
         if (state.mode === 'week') {
-          const items = state.settings.weekChart === 'flow' ? [
+          const items = flowOn() ? [
             `<span class="legend-item"><span class="legend-line"></span>기온</span>`,
             `<span class="legend-item"><span class="legend-dot" style="background:var(--accent)"></span>지금</span>`
           ] : [
@@ -5558,7 +5614,7 @@ void main() {
       const spills = () => { const c = els.tabsRight.firstElementChild; return !!c && c.getBoundingClientRect().left < els.tabsRight.getBoundingClientRect().left - 1; };
       /** 외출하기 좋은 연속 3시간(없으면 2시간): 6~21시, 비·눈/강풍/미세먼지 나쁨/혹한·폭염 시간은 제외. 없으면 null */
       function bestOutWindow(hours, fromHour = 6) {
-        const ok = (h) => h && h.hour >= Math.max(6, fromHour) && h.hour <= 21 && !(h.pop >= 40 || h.precip >= 0.2) && h.wind < 8
+        const ok = (h) => h && h.hour >= Math.max(6, fromHour) && h.hour <= 21 && h.popOk !== false && h.precipOk !== false && h.windOk !== false && !(h.pop >= 40 || h.precip >= 0.2) && h.wind < 8      // 자료가 빠진 시각은 추천하지 않음 (v4.06)
           && !(h.pm25 != null && h.pm25 >= 36) && !(h.pm10 != null && h.pm10 >= 81) && h.app > -8 && h.app < 33;
         const score = (h) => 100 - Math.abs(h.app - 20) * 2.5 - h.wind * 3 - (h.pm25 || 0) * 0.4 - h.pop * 0.2 - Math.max(0, (h.uv || 0) - 6) * 6;
         const by = {}; hours.forEach(h => { by[h.hour] = h; });
@@ -5593,9 +5649,9 @@ void main() {
             const aqi = state.settings.showAqiUv ? getAqiGrade(day.pm25, day.pm10) : null;
             const cls = ['day-col', off < 0 ? 'is-past' : '', off === 0 ? 'is-today' : '', off >= 4 ? 'is-far' : '', idx === state.selectedIndex ? 'is-selected' : ''].filter(Boolean).join(' ');
             return `
-              <div class="${cls}${!pick && off ? ' info' : ''}" data-idx="${idx}" ${pick ? `role="tab" aria-selected="${idx === state.selectedIndex}" tabindex="${idx === state.selectedIndex ? 0 : -1}"` : off ? 'role="img"' : 'role="button" tabindex="0"'} aria-label="${[relLabel(off, ''), `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`, getWeatherInfo(day.code).label, aqi ? `미세먼지 ${aqi.label}` : ''].filter(Boolean).join(' ')}${!pick && !off ? ' · 오늘 하루 열기' : ''}">
+              <div class="${cls}${!pick && off ? ' info' : ''}" data-idx="${idx}" ${pick ? `role="tab" aria-selected="${idx === state.selectedIndex}" tabindex="${idx === state.selectedIndex ? 0 : -1}"` : off ? 'role="img"' : 'role="button" tabindex="0"'} aria-label="${[relLabel(off, ''), `${parts.m}월 ${parts.d}일 ${parts.weekday}요일`, wxLabel(day), aqi ? `미세먼지 ${aqi.label}` : ''].filter(Boolean).join(' ')}${!pick && !off ? ' · 오늘 하루 열기' : ''}">
                 <span class="day-rel">${relLabel(off, parts.weekday)}</span>
-                <div class="day-mini-icon">${createWeatherSVG(day.code, 20, false)}</div>
+                <div class="day-mini-icon">${day.codeOk === false ? '' : createWeatherSVG(day.code, 20, false)}</div>
                 <div class="day-bottom-meta">
                   ${aqi ? `<span class="day-aqi lv${aqi.level}" title="미세먼지 ${aqi.label}">${aqi.label}</span>` : (state.settings.showAqiUv ? `<span class="day-aqi none" title="미세먼지 ${airWait() ? '확인 중">…' : '예보 없음">-'}</span>` : '')}
                 </div>
@@ -5613,7 +5669,7 @@ void main() {
       }
       /** 띠에서 고를 수 있는지: 하루 화면의 시각, 또는 '날짜 누르면 요약도 전환'을 켠 주간. 아니면 다른 날은 정보일 뿐이고 오늘만 단추 */
       const stripPicks = () => state.mode === 'hours' || state.settings.followSelection;
-      const stripHourName = (ext, h) => { const r = ext.hours.find(x => x.hour === h); return r ? `${h}시 ${Math.round(r.temp)}도 ${getWeatherInfo(r.code).label}` : `${h}시 자료 없음`; };
+      const stripHourName = (ext, h) => { const r = ext.hours.find(x => x.hour === h); return r ? `${h}시 ${Math.round(r.temp)}도 ${wxLabel(r)}` : `${h}시 자료 없음`; };
       const focusStrip = () => { const c = els.xAxisStrip.querySelector('[tabindex="0"]'); if (c) c.focus({ preventScroll: true }); };
       let sayTimer = null;
       /** 화살표로 고르는 동안은 조용히, 멈추면 한 번만 읽어 줌 */
@@ -5636,9 +5692,8 @@ void main() {
         if (stripPicks()) { pickDay(clamp(state.selectedIndex + step, 0, state.view.days.length - 1)); focusStrip(); saySelection(); }
       });
 
-      /** 하루 화면에서 고른 시각의 실제 자료 (그 시각이 비었으면 가장 가까운 시) */
-      const selRec = () => hourRec(state.view.ext[hIdx()], state.selHour);
-      const selHourNow = () => { const r = selRec(); return r ? r.hour : state.selHour; };
+      /** 하루 화면에서 고른 시각. 그 시각 기록이 비었어도 옆 시각으로 옮기지 않음 → 띠·카드·옷이 같은 시각을 말함 (v4.06) */
+      const selHourNow = () => state.selHour;
       const stripHourCol = () => clamp(Math.round(selHourNow() / 3), 0, 7);
       /** 띠의 i 번째 칸이 나타내는 시각: 0·3·…·21시, 고른 칸만 실제로 고른 시각(예: 마지막 칸이 23시) */
       const stripHour = (i) => (i === stripHourCol() ? selHourNow() : HOUR_COLS[i]);
@@ -5647,7 +5702,7 @@ void main() {
         const r = ext.hours.find(x => x.hour === h);
         return `
                 <span class="day-rel">${h}시</span>
-                <div class="day-mini-icon">${r ? createWeatherSVG(r.code, 20, isNightAt(h * 60 + 30, st)) : ''}</div>
+                <div class="day-mini-icon">${r && r.codeOk !== false ? createWeatherSVG(r.code, 20, isNightAt(h * 60 + 30, st)) : ''}</div>
                 <div class="day-bottom-meta"><span class="day-temp">${r ? `${Math.round(r.temp)}°` : '–'}</span></div>`;
       }
 
@@ -5668,11 +5723,12 @@ void main() {
       // =========================================================================
       // 10. 차트 그리기
       // =========================================================================
-      function buildSmoothPath(points, startIdx = 0, endIdx = points.length - 1) {
+      /** lo·hi = 곡선의 이웃 점을 빌려 올 수 있는 끝 (빠진 시각 너머의 점은 안 빌림) */
+      function buildSmoothPath(points, startIdx = 0, endIdx = points.length - 1, lo = 0, hi = points.length - 1) {
         if (endIdx <= startIdx) return '';
         let d = `M ${points[startIdx].x.toFixed(1)} ${points[startIdx].y.toFixed(1)}`;
         for (let i = startIdx; i < endIdx; i++) {
-          const p0 = points[Math.max(0, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(points.length - 1, i + 2)];
+          const p0 = points[Math.max(lo, i - 1)], p1 = points[i], p2 = points[i + 1], p3 = points[Math.min(hi, i + 2)];
           const c1x = p1.x + (p2.x - p0.x) / 6, c1y = p1.y + (p2.y - p0.y) / 6;
           const c2x = p2.x - (p3.x - p1.x) / 6, c2y = p2.y - (p3.y - p1.y) / 6;
           d += ` C ${c1x.toFixed(1)} ${c1y.toFixed(1)}, ${c2x.toFixed(1)} ${c2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
@@ -5680,7 +5736,17 @@ void main() {
         return d;
       }
       const ptsOf = (xs, ys) => xs.map((x, i) => (ys[i] == null ? null : { x, y: ys[i] })).filter(Boolean);
-      const fullPath = (pts) => buildSmoothPath(pts, 0, pts.length - 1);
+      /** 사이에 빠진 시각(t 가 1 넘게 벌어짐)에서 끊은 묶음 [[처음, 끝], …]. t 가 없는 점은 안 끊음 */
+      function gapRuns(pts) {
+        const out = []; let s = 0;
+        for (let i = 1; i <= pts.length; i++) if (i === pts.length || (pts[i].t != null && pts[i - 1].t != null && pts[i].t - pts[i - 1].t > 1)) { out.push([s, i - 1]); s = i; }
+        return out;
+      }
+      /** 빠진 시각에서 끊어 그린 곡선(a~b 만). 벌어진 간격 때문에 곡선이 뒤로 감기는 고리가 생기지 않게 (v4.06) */
+      const gapPath = (pts, a = 0, b = pts.length - 1) => gapRuns(pts).map(([s, e]) => buildSmoothPath(pts, Math.max(s, a), Math.min(e, b), s, e)).filter(Boolean).join(' ');
+      /** 같은 식으로 끊어 바닥(baseY)까지 채운 면 */
+      const gapArea = (pts, baseY) => gapRuns(pts).filter(([s, e]) => e > s).map(([s, e]) => `${buildSmoothPath(pts, s, e, s, e)} L ${pts[e].x.toFixed(1)} ${baseY} L ${pts[s].x.toFixed(1)} ${baseY} Z`).join(' ');
+      const fullPath = (pts) => gapPath(pts);
 
       function panelSize(panel, minH) {
         const r = panel.getBoundingClientRect();
@@ -5884,7 +5950,7 @@ void main() {
         let pastEnd = 0;
         v.ext.forEach((e, i) => e.hours.forEach(h => {
           const x = xAt(i, h.hour);
-          pts.push({ x, y: yOf(h.temp), ay: yOf(h.app), dy: yOf(h.dew) });
+          pts.push({ x, y: yOf(h.temp), ay: yOf(h.app), dy: yOf(h.dew), t: i * 24 + h.hour, aok: h.appOk !== false });
           if (i < v.todayIdx || (i === v.todayIdx && h.hour <= nowH)) pastEnd = pts.length - 1;
         }));
         let farStart = pts.length - 1;
@@ -5934,7 +6000,7 @@ void main() {
       function drawWeekFlow(g, guideX, prog = 1) {
         const { W, H, topPad, plotH, rainH, cw, pts, pastEnd, farStart, cmpPts, marks, zeroY, nowPt } = g;
         const v = state.view, days = v.days, n = days.length, t = v.todayIdx;
-        if (pts.length < 2) return;
+        if (pts.length < 2) { clearChart(els.tempSvg); return; }      // 앞 도시 곡선을 남기지 않음 (renderCharts 가 먼저 최고·최저 차트로 돌림, v4.06)
         const rainOf = () => {
           if (!rainH) return { under: '', over: '' };
           const nowH = nowMinutes() / 60;
@@ -5951,11 +6017,11 @@ void main() {
           const x = (X_PAD + cw * (i + 1)).toFixed(1);
           return `<line x1="${x}" y1="${topPad - 8}" x2="${x}" y2="${H - 4}" stroke="var(--card-border)" stroke-width="1"/>`;
         }).join('');
-        const area = () => `${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z`;
+        const area = () => gapArea(pts, H);
         const extras = () => {
         let aux = '';
-        if (state.settings.showApparentCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.ay })))}" fill="none" stroke="var(--apparent)" stroke-width="1.1" stroke-dasharray="2 3"/>`;
-        if (state.settings.showDewCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.dy })))}" fill="none" stroke="var(--dew)" stroke-width="1.1" stroke-dasharray="1 3" stroke-linecap="round"/>`;
+        if (state.settings.showApparentCurve) aux += `<path d="${fullPath(pts.filter(p => p.aok).map(p => ({ x: p.x, y: p.ay, t: p.t })))}" fill="none" stroke="var(--apparent)" stroke-width="1.1" stroke-dasharray="2 3"/>`;      // 체감이 빠진 시각(기온으로 채운 값)은 체감선에서 뺌
+        if (state.settings.showDewCurve) aux += `<path d="${fullPath(pts.map(p => ({ x: p.x, y: p.dy, t: p.t })))}" fill="none" stroke="var(--dew)" stroke-width="1.1" stroke-dasharray="1 3" stroke-linecap="round"/>`;
         if (cmpPts && cmpPts.length > 1) aux += `<path d="${fullPath(cmpPts)}" fill="none" stroke="var(--compare)" stroke-width="1.4" stroke-dasharray="5 3" opacity="0.75"/>`;
 
         return aux;
@@ -5983,7 +6049,7 @@ void main() {
         const dash = prog < 1 ? `stroke-dasharray="3000" stroke-dashoffset="${(3000 * (1 - prog)).toFixed(1)}"` : '';
         if (state.settings.showZeroLine && zeroY != null) wBoxes.push(inkAt(W, W, zeroY - 4, '0°', 9.5, 600).box);
         const nowH = nowMinutes() / 60;
-        const sky = skyLayer(v.ext.flatMap((e, i) => e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), key: `${i}:${h.hour}`, code: h.code, lv: aqiLv(h), past: i < t || (i === t && h.hour + 1 < nowH) }))),
+        const sky = skyLayer(v.ext.flatMap((e, i) => e.hours.map(h => ({ x: X_PAD + cw * (i + (h.hour + 0.5) / 24), key: `${i}:${h.hour}`, t: i * 24 + h.hour, code: h.code, lv: aqiLv(h), past: i < t || (i === t && h.hour + 1 < nowH) }))),
           { W, top: topPad - 14, bot: topPad + plotH, floor: rainH ? H - 3 - (rainH - 12) - 14 : H - 5, step: cw / 24, boxes: wBoxes, uid: 'w' });
         paint(els.tempSvg, 'flow', W, H, selColumn(W, H, state.selectedIndex, n) + sky, mk, () => { const rain = rainOf(); return [`
           <defs>
@@ -6006,9 +6072,9 @@ void main() {
           ${rain.under}
           <path d="${area()}" fill="url(#flowFill)" opacity="${prog.toFixed(2)}"/>
           ${extras()}
-          ${pastEnd > 0 ? `<path d="${buildSmoothPath(pts, 0, pastEnd)}" fill="none" stroke="url(#flowStroke)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.8"/>` : ''}
-          <path class="anim-line" d="${buildSmoothPath(pts, pastEnd, farStart)}" fill="none" stroke="url(#flowStroke)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" ${dash}/>
-          ${farStart < pts.length - 1 ? `<path d="${buildSmoothPath(pts, farStart, pts.length - 1)}" fill="none" stroke="url(#flowStroke)" stroke-width="2" stroke-linecap="round" opacity="${(0.5 * prog).toFixed(2)}"/>` : ''}
+          ${pastEnd > 0 ? `<path d="${gapPath(pts, 0, pastEnd)}" fill="none" stroke="url(#flowStroke)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.8"/>` : ''}
+          <path class="anim-line" d="${gapPath(pts, pastEnd, farStart)}" fill="none" stroke="url(#flowStroke)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" ${dash}/>
+          ${farStart < pts.length - 1 ? `<path d="${gapPath(pts, farStart, pts.length - 1)}" fill="none" stroke="url(#flowStroke)" stroke-width="2" stroke-linecap="round" opacity="${(0.5 * prog).toFixed(2)}"/>` : ''}
           `, `
           ${nowPt ? `<circle class="now-halo" cx="${nowPt.x.toFixed(1)}" cy="${nowPt.y.toFixed(1)}" r="8" fill="var(--accent)" opacity="0.22"/>
             <circle class="now-dot" cx="${nowPt.x.toFixed(1)}" cy="${nowPt.y.toFixed(1)}" r="3.8" fill="var(--accent)" stroke="var(--halo)" stroke-width="1.4"/>` : ''}
@@ -6023,10 +6089,12 @@ void main() {
       const DUST_H = [0, 0, 0, 7, 11], DUST_LANE = 13;
       const aqiLv = (h) => (getAqiGrade(h.pm25, h.pm10) || {}).level || 0;
       const isCloudyCode = (c) => getWeatherInfo(c).type === 'cloudy', isFogCode = (c) => getWeatherInfo(c).type === 'fog';
+      /** i 번째 점 바로 앞에 빠진 시각이 있는지 (그 사이를 한 띠로 이어 그리지 않음, v4.06) */
+      const gapAt = (pts, i) => i > 0 && pts[i].t != null && pts[i - 1].t != null && pts[i].t - pts[i - 1].t > 1;
       /** test 가 맞는 이어진 시각 묶음. 지난 시각과 앞으로의 시각은 따로 */
       function skyRuns(pts, test) {
         const out = []; let r = null;
-        pts.forEach((p, i) => { if (test(p)) { if (r && r.b === i - 1 && pts[r.a].past === p.past) r.b = i; else out.push(r = { a: i, b: i, past: p.past }); } else r = null; });
+        pts.forEach((p, i) => { if (test(p)) { if (r && r.b === i - 1 && pts[r.a].past === p.past && !gapAt(pts, i)) r.b = i; else out.push(r = { a: i, b: i, past: p.past }); } else r = null; });
         return out;
       }
       /** 먼지 띠가 차지할 상자들 [x0, y0, x1, y1] — 하루 차트는 글자를 놓기 전에 이것을 boxes 에 넣음 */
@@ -6068,7 +6136,7 @@ void main() {
       /** 먼지 띠 (v4.00 에서 옮김, 글자 자리 비우기는 뺌 — 글자가 띠를 비킴) */
       function dustBand(pts, { W, floor, step, uid }) {
         const runs = []; let r = null;
-        pts.forEach((p, i) => { if (p.lv >= 3) { if (r && r.b === i - 1) r.b = i; else runs.push(r = { a: i, b: i }); } else r = null; });
+        pts.forEach((p, i) => { if (p.lv >= 3) { if (r && r.b === i - 1 && !gapAt(pts, i)) r.b = i; else runs.push(r = { a: i, b: i }); } else r = null; });
         if (!runs.length) return '';
         const f = (v) => v.toFixed(1), top = floor - DUST_H[4] - 1.5, tall = floor - top;
         const xs = (r) => [Math.max(0, pts[r.a].x - step / 2), Math.min(W, pts[r.b].x + step / 2)];
@@ -6238,7 +6306,7 @@ void main() {
 
         const dash = prog < 1 ? `stroke-dasharray="900" stroke-dashoffset="${(900 * (1 - prog)).toFixed(1)}"` : '';
         const under = selColumn(W, H, state.selectedIndex, n, SEG_CLEAR)
-          + (state.settings.weekChart === 'flow' ? '' : `<line id="humGuide" x1="${guideX.toFixed(1)}" y1="26" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>`);
+          + (flowOn() ? '' : `<line id="humGuide" x1="${guideX.toFixed(1)}" y1="26" x2="${guideX.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>`);
         paint(els.humSvg, 'weekHum', W, H, under, inMarks + marks, () => [`
           <defs>
             <linearGradient id="humGrad" x1="0" y1="0" x2="0" y2="1">
@@ -6267,36 +6335,36 @@ void main() {
         const lane = state.settings.showDustHaze && hrs.some(h => aqiLv(h) >= 3) ? DUST_LANE : 0;
         const topPad = 26, botPad = 24 + rainH + lane;
         const plotH = Math.max(30, H - topPad - botPad);
-        const vals = hrs.flatMap(h => [h.temp, h.app]);
+        const vals = hrs.flatMap(h => (h.appOk === false ? [h.temp] : [h.temp, h.app]));
         const rawMax = Math.max(...vals), rawMin = Math.min(...vals);
         const span = Math.max(4, rawMax - rawMin);
         const yMax = rawMax + span * 0.06, yMin = rawMin - span * 0.06;
         const yOf = (val) => topPad + ((yMax - val) / (yMax - yMin)) * plotH;
         const xs = hrs.map(h => xOfHour(W, h.hour));
-        const tPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.temp) }));
-        const aPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.app) }));
-        const selI = hrs.indexOf(hourRec(ext, state.selHour));
+        const tPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.temp), t: h.hour }));
+        const aPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.app), t: h.hour, ok: h.appOk !== false }));      // 체감이 빠진 시각은 점선·글자에서 뺌 (기온을 체감이라 하지 않게, v4.06)
+        const selI = hrs.findIndex(h => h.hour === state.selHour);      // 고른 시각과 꼭 맞는 기록만. 없으면 -1 → 세로선만 (옆 시각 기온을 그 시각처럼 쓰지 않음)
         const off = idx - v.todayIdx;
         const nowH = nowMinutes() / 60;
         let hi = 0, lo = 0;
         hrs.forEach((h, i) => { if (h.temp > hrs[hi].temp) hi = i; if (h.temp < hrs[lo].temp) lo = i; });
         const zeroY = (0 >= yMin && 0 <= yMax) ? yOf(0) : null;
-        const lastX = xs[xs.length - 1], baseY = H - botPad + 8;
+        const baseY = H - botPad + 8;
 
         // 글자 자리는 중요한 것부터: 고른 시각 기온 → 체감 → 하루 최고·최저 → 지금 → 출근·퇴근 → 0° → 강수 합계. 뒤에 오는 글자가 겹치면 비켜나거나 생략
         // 하늘 표식(v4.02): 먼지 띠 상자를 먼저 넣어 글자가 띠를 비키게, 구름·안개는 글자를 다 놓은 뒤 글자를 비킴
         const hStep = xs.length > 1 ? (xs[xs.length - 1] - xs[0]) / (xs.length - 1) : 10;
-        const skyPts = hrs.map((h, i) => ({ x: xs[i], key: `${h.hour}`, code: h.code, lv: aqiLv(h), past: off < 0 || (off === 0 && h.hour + 1 < nowH) }));
+        const skyPts = hrs.map((h, i) => ({ x: xs[i], key: `${h.hour}`, t: h.hour, code: h.code, lv: aqiLv(h), past: off < 0 || (off === 0 && h.hour + 1 < nowH) }));
         const dustFloor = rainH ? H - 19 - (rainH - 11) - 14 : H - 21;
-        const boxes = dustBoxes(skyPts, { W, floor: dustFloor, step: hStep }), sp = tPts[selI], sa = aPts[selI];
+        const boxes = dustBoxes(skyPts, { W, floor: dustFloor, step: hStep }), sp = tPts[selI] || null, sa = sp && aPts[selI].ok ? aPts[selI] : null, gx = sp ? sp.x : xOfHour(W, state.selHour);
         const tempLabel = (i, sel) => {
           const p = tPts[i], low = i === lo && i !== hi, up = [p.x, p.y - 10], dn = [p.x, p.y + 18];
           return labelFree(boxes, W, sel || low ? (low ? [dn, up] : [up, dn]) : [up], `${Math.round(hrs[i].temp)}°`, sel ? 12.5 : 11, i === lo && !sel ? 'var(--min)' : 'var(--max)', sel ? 700 : 600, { must: sel });
         };
-        const selTxt = tempLabel(selI, true);
+        const selTxt = sp ? tempLabel(selI, true) : '';
         // 체감 글자: 아래 자리가 띠·바닥에 막히면 기온 글자 위로. 차트 밖(바닥 아래)으로는 안 놓음 (v4.05, 360px 에서 4px 잘렸음)
-        const appSpots = (sa.y > sp.y ? [[sa.x, sa.y + 15], [sa.x, sa.y + 30], [sa.x, sp.y - 25]] : [[sa.x, sa.y - 8], [sa.x, sa.y - 23], [sa.x, sp.y + 15]]).filter(([, y]) => y >= 10 && y <= H - 3);
-        const appTxt = labelFree(boxes, W, appSpots, `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600);
+        const appSpots = !sa ? [] : (sa.y > sp.y ? [[sa.x, sa.y + 15], [sa.x, sa.y + 30], [sa.x, sp.y - 25]] : [[sa.x, sa.y - 8], [sa.x, sa.y - 23], [sa.x, sp.y + 15]]).filter(([, y]) => y >= 10 && y <= H - 3);
+        const appTxt = sa ? labelFree(boxes, W, appSpots, `체감 ${Math.round(hrs[selI].app)}°`, 10, 'var(--text-2)', 600) : '';
         const peaks = [...new Set([hi, lo])].filter(i => i !== selI).map(i => tempLabel(i, false)).join('');
         const nowX = off === 0 ? nowLineX(W) : null;
         const nowTxt = nowX == null ? '' : labelFree(boxes, W, [[nowX, 12], [nowX - 18, 12], [nowX + 18, 12]], '지금', 9.5, 'var(--text-3)', 600, { extra: ' id="nowLineTxt"' });
@@ -6317,17 +6385,17 @@ void main() {
         }], { W, boxes: textOnly ? boxes : [], textOnly, base: H - 19, maxBar: rainH - 11, top: topPad, half: hStep / 2, bw: Math.max(2, hStep * 0.55) }) : { under: '', over: '' });
 
         const over = `
-          <line x1="${sp.x.toFixed(1)}" y1="2" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.5" fill="var(--halo)" stroke="var(--max)" stroke-width="2"/>
-          <circle cx="${sa.x.toFixed(1)}" cy="${sa.y.toFixed(1)}" r="2.6" fill="var(--apparent)"/>
+          <line x1="${gx.toFixed(1)}" y1="2" x2="${gx.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          ${sp ? `<circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="9" fill="var(--max)" opacity="0.16"/>
+          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.5" fill="var(--halo)" stroke="var(--max)" stroke-width="2"/>` : ''}
+          ${sa ? `<circle cx="${sa.x.toFixed(1)}" cy="${sa.y.toFixed(1)}" r="2.6" fill="var(--apparent)"/>` : ''}
           ${tripTxt}${nowTxt}${zeroTxt}${peaks}
           ${selTxt}
           ${appTxt}
           ${rainOf(true).over}`;
         const sky = skyLayer(skyPts, { W, top: topPad - 18, bot: topPad + plotH, floor: dustFloor, step: hStep, boxes, uid: 'h' });
         paint(els.tempSvg, 'hours', W, H, sky, over, () => {
-        const line = fullPath(tPts), area = `${line} L ${lastX.toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
+        const line = fullPath(tPts), area = gapArea(tPts, baseY);
         return [`
           <defs>
             <linearGradient id="hStroke" gradientUnits="userSpaceOnUse" x1="0" y1="${topPad}" x2="0" y2="${topPad + plotH}">
@@ -6343,7 +6411,7 @@ void main() {
           ${zeroRule(W, zeroY)}
           ${rainOf(false).under}
           <path d="${area}" fill="url(#hFill)"/>
-          <path d="${fullPath(aPts)}" fill="none" stroke="var(--apparent)" stroke-width="1.3" stroke-dasharray="2 3"/>
+          <path d="${fullPath(aPts.filter(p => p.ok))}" fill="none" stroke="var(--apparent)" stroke-width="1.3" stroke-dasharray="2 3"/>
           <path class="anim-line" d="${line}" fill="none" stroke="url(#hStroke)" stroke-width="2.5" stroke-linecap="round"/>
           `];
         });
@@ -6362,29 +6430,29 @@ void main() {
         const vals = hrs.map(h => h.hum).concat(indoor ? inVals.concat(compact ? [] : [40, 60]) : []);
         const { yOf } = humScale(vals, topPad, baseY - lane - (compact ? 4 : 8));
         const xs = hrs.map(h => xOfHour(W, h.hour));
-        const pts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.hum) }));
-        const inPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(inVals[i]) }));
-        const selI = hrs.indexOf(hourRec(ext, state.selHour));
+        const pts = hrs.map((h, i) => ({ x: xs[i], y: yOf(h.hum), t: h.hour }));
+        const inPts = hrs.map((h, i) => ({ x: xs[i], y: yOf(inVals[i]), t: h.hour }));
+        const selI = hrs.findIndex(h => h.hour === state.selHour);      // 꼭 맞는 시각만 (없으면 세로선만, v4.06)
 
         // 고른 값이 먼저, 안내 글(쾌적 40~60%)은 겹치면 생략
-        const boxes = [], sp = pts[selI];
-        const humTxt = labelFree(boxes, W, [[sp.x, sp.y - 7]], `${Math.round(hrs[selI].hum)}%`, 12, 'var(--hum)', 700, { must: true });
-        const inY = indoor ? indoorLabelY(inPts[selI].y, sp.y, baseY - lane) : null;
+        const boxes = [], sp = pts[selI] || null, gx = sp ? sp.x : xOfHour(W, state.selHour);
+        const humTxt = sp ? labelFree(boxes, W, [[sp.x, sp.y - 7]], `${Math.round(hrs[selI].hum)}%`, 12, 'var(--hum)', 700, { must: true }) : '';
+        const inY = indoor && sp ? indoorLabelY(inPts[selI].y, sp.y, baseY - lane) : null;
         const inTxt = inY == null ? '' : labelFree(boxes, W, [[inPts[selI].x, inY]], `실내 ${inVals[selI]}%`, 10.5, 'var(--indoor)', 700, { must: true });
         const wide = indoor && !compact, y60 = wide ? yOf(60) : 0, y40 = wide ? yOf(40) : 0;
         const bandTxt = wide && y40 - y60 >= 11 ? labelFree(boxes, W - X_PAD, [[W, y40 - 3]], '쾌적 40~60%', 8.5, 'var(--text-3)', 600, { opacity: 0.8 }) : '';
         const over = `
-          <line x1="${sp.x.toFixed(1)}" y1="26" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--hum)" stroke-width="2"/>
+          <line x1="${gx.toFixed(1)}" y1="26" x2="${gx.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          ${sp ? `<circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--hum)" stroke-width="2"/>` : ''}
           ${humTxt}
-          ${indoor ? `<circle cx="${inPts[selI].x.toFixed(1)}" cy="${inPts[selI].y.toFixed(1)}" r="3.2" fill="var(--indoor)"/>` : ''}
+          ${indoor && sp ? `<circle cx="${inPts[selI].x.toFixed(1)}" cy="${inPts[selI].y.toFixed(1)}" r="3.2" fill="var(--indoor)"/>` : ''}
           ${inTxt}${bandTxt}`;
         paint(els.humSvg, 'hoursHum', W, H, '', over, () => {
         const band = wide ? `<rect x="${X_PAD}" y="${y60.toFixed(1)}" width="${W - X_PAD * 2}" height="${(y40 - y60).toFixed(1)}" fill="var(--band)"/>
           <line x1="${X_PAD}" y1="${y60.toFixed(1)}" x2="${W - X_PAD}" y2="${y60.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>
           <line x1="${X_PAD}" y1="${y40.toFixed(1)}" x2="${W - X_PAD}" y2="${y40.toFixed(1)}" stroke="var(--band-line)" stroke-width="0.8" stroke-dasharray="2 3"/>` : '';
         const line = fullPath(pts);
-        const area = `${line} L ${xs[xs.length - 1].toFixed(1)} ${baseY} L ${xs[0].toFixed(1)} ${baseY} Z`;
+        const area = gapArea(pts, baseY);
         return [`
           <defs>
             <linearGradient id="humGradH" x1="0" y1="0" x2="0" y2="1">
@@ -6429,11 +6497,11 @@ void main() {
         const topPad = 46, baseY = H - 20, arrowY = H - 8;
         const cw = colWidth(W, n), nowH = nowMinutes() / 60;
         const src = [];
-        v.ext.forEach((e, i) => e.hours.forEach(h => src.push({ i, hour: h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: X_PAD + cw * (i + (h.hour + 0.5) / 24) })));
+        v.ext.forEach((e, i) => e.hours.forEach(h => { if (h.windOk !== false) src.push({ i, hour: h.hour, t: i * 24 + h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: X_PAD + cw * (i + (h.hour + 0.5) / 24) }); }));      // 풍속이 빠진 시각은 0m/s 로 그리지 않음 (v4.06)
         if (src.length < 6) { windEmpty(W, H); return; }
         const sc = windScale(src, topPad, baseY);
         const pts = src.map(p => ({ ...p, y: sc.yOf(p.v) }));
-        const gPts = src.filter(p => p.g != null).map(p => ({ x: p.x, y: sc.yOf(Math.max(p.g, p.v)) }));
+        const gPts = src.filter(p => p.g != null).map(p => ({ x: p.x, y: sc.yOf(Math.max(p.g, p.v)), t: p.t }));
         let nowK = -1;
         pts.forEach((p, k) => { if (p.i < t || (p.i === t && p.hour <= nowH)) nowK = k; });
         const hasToday = nowK >= 0 && pts[nowK].i === t;
@@ -6455,10 +6523,10 @@ void main() {
         paint(els.humSvg, 'weekWind', W, H, selColumn(W, H, state.selectedIndex, n, SEG_CLEAR), tags, () => [`
           <defs><linearGradient id="windGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.22"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>`, `
           ${windRule(sc, W)}${windRuleText(sc, W)}
-          ${gPts.length > 1 ? `<path d="${buildSmoothPath(gPts, 0, gPts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" opacity="0.6"/>` : ''}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGrad)"/>
-          ${nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--wind)" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : ''}
-          <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
+          ${gPts.length > 1 ? `<path d="${fullPath(gPts)}" fill="none" stroke="var(--wind)" stroke-width="1" stroke-dasharray="1.5 3" stroke-linecap="round" opacity="0.6"/>` : ''}
+          <path d="${gapArea(pts, baseY)}" fill="url(#windGrad)"/>
+          ${nowK > 0 ? `<path d="${gapPath(pts, 0, nowK)}" fill="none" stroke="var(--wind)" stroke-width="1.6" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : ''}
+          <path class="anim-line" d="${gapPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--wind)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/>
           `, `
           ${hasToday ? `<circle cx="${pts[nowK].x.toFixed(1)}" cy="${pts[nowK].y.toFixed(1)}" r="3.6" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>` : ''}
           ${arrows}`]);
@@ -6468,31 +6536,30 @@ void main() {
         const v = state.view, idx = hIdx(), ext = v.ext[idx];
         const { W, H } = panelSize(els.humPanel, 76);
         const topPad = 46, baseY = H - 20, arrowY = H - 8;
-        const hrs = ext.hours;
+        const hrs = ext.hours.filter(h => h.windOk !== false);      // 풍속이 빠진 시각은 0m/s 로 그리지 않음 (v4.06)
         if (hrs.length < 6) { windEmpty(W, H); return; }
-        const src = hrs.map(h => ({ hour: h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: xOfHour(W, h.hour) }));
+        const src = hrs.map(h => ({ hour: h.hour, t: h.hour, v: h.wind, g: h.gust, dir: h.wdir, x: xOfHour(W, h.hour) }));
         const sc = windScale(src, topPad, baseY);
         const pts = src.map(p => ({ ...p, y: sc.yOf(p.v) }));
-        let selI = 0;
-        pts.forEach((p, k) => { if (Math.abs(p.hour - state.selHour) < Math.abs(pts[selI].hour - state.selHour)) selI = k; });
-        const sp = pts[selI], step = pts.length > 1 ? pts[1].x - pts[0].x : 10, bw = Math.max(2, step * 0.5);
+        const selI = pts.findIndex(p => p.hour === state.selHour);      // 꼭 맞는 시각만 (없으면 세로선만)
+        const sp = pts[selI] || null, gx = sp ? sp.x : xOfHour(W, state.selHour), step = xOfHour(W, 1) - xOfHour(W, 0), bw = Math.max(2, step * 0.5);
         const gusts = () => pts.map(p => (p.g == null || p.g <= p.v ? '' :
           `<rect class="anim-bar" x="${(p.x - bw / 2).toFixed(1)}" y="${sc.yOf(p.g).toFixed(1)}" width="${bw.toFixed(1)}" height="${(baseY - sc.yOf(p.g)).toFixed(1)}" rx="${Math.min(2.5, bw / 2).toFixed(1)}" fill="var(--wind)" opacity="${p.g >= 9 ? 0.3 : 0.16}"/>`)).join('');
-        const arrows = pts.filter(p => p.hour % 3 === 0).map(p => windArrow(p.x, arrowY, p.dir, p.hour === sp.hour ? 1 : 0.7)).join('');
-        const dn = dirKo(sp.dir);
-        const txt = `${sp.v.toFixed(1)}m/s${sp.g != null ? ` · 돌풍 ${sp.g.toFixed(1)}` : ''}${dn ? ` · ${dn}풍` : ''}`;
-        const top = Math.min(sp.y, sp.g != null ? sc.yOf(sp.g) : sp.y);
-        const boxes = [], selTxt = labelFree(boxes, W, [[sp.x, top - 8]], txt, 11.5, 'var(--wind)', 700, { must: true });
+        const arrows = pts.filter(p => p.hour % 3 === 0).map(p => windArrow(p.x, arrowY, p.dir, p.hour === state.selHour ? 1 : 0.7)).join('');
+        const dn = sp ? dirKo(sp.dir) : '';
+        const txt = sp ? `${sp.v.toFixed(1)}m/s${sp.g != null ? ` · 돌풍 ${sp.g.toFixed(1)}` : ''}${dn ? ` · ${dn}풍` : ''}` : '';
+        const top = sp ? Math.min(sp.y, sp.g != null ? sc.yOf(sp.g) : sp.y) : 0;
+        const boxes = [], selTxt = sp ? labelFree(boxes, W, [[sp.x, top - 8]], txt, 11.5, 'var(--wind)', 700, { must: true }) : '';
         const over = `
-          <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${baseY}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>
+          <line x1="${gx.toFixed(1)}" y1="30" x2="${gx.toFixed(1)}" y2="${baseY}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          ${sp ? `<circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--wind)" stroke-width="2"/>` : ''}
           ${selTxt}${windRuleText(sc, W, boxes)}
           ${arrows}`;
         paint(els.humSvg, 'hoursWind', W, H, '', over, () => [`
           <defs><linearGradient id="windGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--wind)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--wind)" stop-opacity="0"/></linearGradient></defs>`, `
           ${windRule(sc, W)}
           ${gusts()}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${baseY} L ${pts[0].x.toFixed(1)} ${baseY} Z" fill="url(#windGradH)"/>
+          <path d="${gapArea(pts, baseY)}" fill="url(#windGradH)"/>
           <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--wind)" stroke-width="2.2" stroke-linecap="round"/>
           `]);
       }
@@ -6582,15 +6649,15 @@ void main() {
         };
         const nowSvg = hasToday ? nowTag() : '';
         const tagSvg = (hiK !== nowK ? tag(hiK, true) : '') + (loK !== nowK && loK !== hiK ? tag(loK, false) : '');
-        const line = () => nowK > 0 ? `<path d="${buildSmoothPath(pts, 0, nowK)}" fill="none" stroke="var(--pres)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : '';
+        const line = () => nowK > 0 ? `<path d="${gapPath(pts, 0, nowK)}" fill="none" stroke="var(--pres)" stroke-width="1.7" stroke-dasharray="3 3" stroke-linecap="round" opacity="0.75"/>` : '';
         const from = Math.max(0, nowK);
         paint(els.humSvg, 'weekPres', W, H, selColumn(W, H, state.selectedIndex, n, SEG_CLEAR), '', () => [`
           <defs><linearGradient id="presGrad" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>`, `
           ${presShade(g, 30, H - 2, cw / 48)}${shadeTxt}
           ${presRule(g, W)}${presRuleText(g, W)}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGrad)"/>
+          <path d="${gapArea(pts, H)}" fill="url(#presGrad)"/>
           ${line()}
-          <path class="anim-line" d="${buildSmoothPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--pres)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+          <path class="anim-line" d="${gapPath(pts, from, pts.length - 1)}" fill="none" stroke="var(--pres)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
           ${tagSvg}
           ${nowSvg}`]);
       }
@@ -6602,23 +6669,22 @@ void main() {
         const hrs = ext.hours.filter(h => h.pres != null);
         if (hrs.length < 6) { presEmpty(W, H); return; }
         const g = presGeom(hrs.map(h => ({ hour: h.hour, t: h.hour, v: h.pres, x: xOfHour(W, h.hour) })), topPad, baseY, 6), pts = g.pts;
-        let selI = 0;
-        pts.forEach((p, k) => { if (Math.abs(p.hour - state.selHour) < Math.abs(pts[selI].hour - state.selHour)) selI = k; });
-        const sp = pts[selI], tr = p3(pts, selI);
-        const step = pts.length > 1 ? pts[1].x - pts[0].x : 10;
-        const trTxt = tr == null ? (sp.hour >= 3 ? ' · 3시간 전 자료 없음' : '') : Math.abs(tr) < 0.5 ? ' · 3시간 변화 없음' : ` · 3시간 ${tr > 0 ? '+' : '−'}${Math.abs(tr).toFixed(1)}`;
+        const selI = pts.findIndex(p => p.hour === state.selHour);      // 꼭 맞는 시각만 (없으면 세로선만, v4.06)
+        const sp = pts[selI] || null, tr = sp ? p3(pts, selI) : null, gx = sp ? sp.x : xOfHour(W, state.selHour);
+        const step = xOfHour(W, 1) - xOfHour(W, 0);
+        const trTxt = !sp ? '' : tr == null ? (sp.hour >= 3 ? ' · 3시간 전 자료 없음' : '') : Math.abs(tr) < 0.5 ? ' · 3시간 변화 없음' : ` · 3시간 ${tr > 0 ? '+' : '−'}${Math.abs(tr).toFixed(1)}`;
         const boxes = [];      // 고른 값 → 급하강 → 1013 순으로
-        const selLabel = placeLabel(boxes, W, sp.x, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2);
+        const selLabel = sp ? placeLabel(boxes, W, sp.x, [sp.y - 8, sp.y + 18], `${Math.round(sp.v)}hPa${trTxt}`, 11.5, 'var(--pres)', true, 28, H - 2) : '';
         const shadeTxt = presShadeText(g, 30, step / 2, W, boxes), refTxt = presRuleText(g, W, boxes);
         const over = `${shadeTxt}${refTxt}
-          <line x1="${sp.x.toFixed(1)}" y1="30" x2="${sp.x.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
-          <circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>
+          <line x1="${gx.toFixed(1)}" y1="30" x2="${gx.toFixed(1)}" y2="${H}" stroke="var(--guide)" stroke-width="1" stroke-dasharray="2 3"/>
+          ${sp ? `<circle cx="${sp.x.toFixed(1)}" cy="${sp.y.toFixed(1)}" r="4.2" fill="var(--halo)" stroke="var(--pres)" stroke-width="2"/>` : ''}
           ${selLabel}`;
         paint(els.humSvg, 'hoursPres', W, H, '', over, () => [`
           <defs><linearGradient id="presGradH" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--pres)" stop-opacity="0.2"/><stop offset="100%" stop-color="var(--pres)" stop-opacity="0"/></linearGradient></defs>`, `
           ${presShade(g, 30, H - 2, step / 2)}
           ${presRule(g, W)}
-          <path d="${fullPath(pts)} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z" fill="url(#presGradH)"/>
+          <path d="${gapArea(pts, H)}" fill="url(#presGradH)"/>
           <path class="anim-line" d="${fullPath(pts)}" fill="none" stroke="var(--pres)" stroke-width="2.3" stroke-linecap="round"/>
           `]);
       }
@@ -6680,18 +6746,21 @@ void main() {
         drawIn(els.tempSvg); drawIn(els.humSvg);
       }
 
+      /** 흐름형 차트를 그릴 수 있는지: 설정 + 시간별 기온 점이 둘 이상. 모자라면 최고·최저 차트로 (도시를 바꾼 뒤 앞 도시 곡선이 남던 것, v4.06) */
+      const flowOn = () => state.settings.weekChart === 'flow' && !!state.view && state.view.ext.reduce((a, e) => a + e.hours.length, 0) >= 2;
+      const clearChart = (svg) => { svg.innerHTML = ''; delete svg.dataset.base; };
       function renderCharts(animateMorph = false) {
         if (!state.view) return;
         stopCharts();
         if (!repaint.picking()) renderHumHeader();
         if (state.mode === 'hours') {
-          if (!state.view.ext[hIdx()].hours.length) return;
+          if (!state.view.ext[hIdx()].hours.length) { clearChart(els.tempSvg); clearChart(els.humSvg); return; }
           drawHoursTemp();
           ({ pres: drawHoursPres, wind: drawHoursWind, hum: drawHoursHum })[bottomKind()]();
           maybeDrawIn();
           return;
         }
-        const flow = state.settings.weekChart === 'flow';
+        const flow = flowOn();
         const drawT = flow ? drawWeekFlow : drawWeekTemp;
         const bk = bottomKind();
         const drawB = bk === 'pres' ? () => drawWeekPres() : bk === 'wind' ? () => drawWeekWind() : drawWeekHum;
@@ -6768,7 +6837,7 @@ void main() {
           const by = x - Number(ln.getAttribute('x1'));
           ln.setAttribute('x1', x.toFixed(1)); ln.setAttribute('x2', x.toFixed(1));
           if (tx && tx.getAttribute('text-anchor') === 'middle') { const half = Ink.width('지금', 9.5, 600) / 2 + EDGE; tx.setAttribute('x', clamp(Number(tx.getAttribute('x')) + by, half, W - half).toFixed(1)); }
-        } else if (state.settings.weekChart === 'flow') {
+        } else if (flowOn()) {
           const p = computeFlowGeom().nowPt;
           if (p) els.tempSvg.querySelectorAll('.now-halo, .now-dot').forEach(c => { c.setAttribute('cx', p.x.toFixed(1)); c.setAttribute('cy', p.y.toFixed(1)); });
         }
@@ -9143,17 +9212,19 @@ void main() {
         const raining = (cur.precip || 0) >= 0.1;
         const next = hrs.find(h => h.hour > nowH && isWetHour(h, false));
         const wetWord = (code) => (isSnowCode(code) ? '눈' : '비');
-        const txt = raining ? `${wetWord(cur.code)} 오는 중` : next ? `${next.hour}시 ${wetWord(next.code)}` : getWeatherInfo(cur.code).label;
+        const txt = raining ? `${wetWord(cur.code)} 오는 중` : next ? `${next.hour}시 ${wetWord(next.code)}` : wxLabel(cur);
         const ageH = (Date.now() - (p.fetchedAt || 0)) / 3600000;
         return { icon: createWeatherSVG(cur.code, 15, night), text: `${Math.round(cur.temp)}° · ${txt}${ageH >= 3 ? ` · ${Math.round(ageH)}시간 전 예보` : ''}` };
       }
 
+      /** 보고 있는 자료가 지금 고른 도시 것인지 (도시를 바꾼 직후 새 예보가 오기 전이면 아님). 요약·공유 글은 이때만 만듦 (v4.06) */
+      const ownView = () => !!state.view && !!state.payload && state.payload.cityId === state.activeCityId;
       /** 시트에 펼쳐 둔 공유 링크·요약은 지금 보는 도시로 다시 씀. 그 도시 예보가 아직 없으면 요약은 접음 (v4.05, 전에는 앞 도시 것이 남았음) */
       function syncShareOut() {
         const out = $('shareSummary');
         if (els.shareUrl.style.display !== 'none') els.shareUrl.value = shareLink();
         if (out.hidden) return;
-        if (state.view && state.payload && state.payload.cityId === state.activeCityId) out.textContent = buildShareSummary();
+        if (ownView()) out.textContent = buildShareSummary();
         else { out.hidden = true; out.textContent = ''; }
       }
       function renderCitySheet() {
@@ -9277,13 +9348,13 @@ void main() {
       /** 공유 글 첫 줄: 지금 날씨(currentRec) + 캐릭터 말풍선의 첫 마디(keyLine)를 그대로. 예보가 없으면 '' (v3.99)
        *  예: '동탄 3° 눈 · 체감 1° · 지금 밖에 눈 와요. 우산 꼭 챙겨요!' */
       function shareNowLine() {
-        const v = state.view, c = v && currentRec();
+        const v = ownView() && state.view, c = v && currentRec();
         if (!c) return '';
         const t = v.todayIdx, AMH = cAm(), amNext = Math.floor(nowMinutes() / 60) >= 18 && !!v.ext[t + 1];
         const am = hourRec(amNext ? v.ext[t + 1] : v.ext[t], AMH), amOk = !!am && am.hour === AMH, li = lifeIndex(t);
         const name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
         const feel = c.appOk === false ? '' : ` · 체감 ${Math.round(c.app)}°`;      // 체감 자료가 없으면 기온을 체감이라 하지 않음(앞의 숫자가 이미 기온) (v4.05)
-        return `${name} ${Math.round(c.temp)}° ${getWeatherInfo(c.code).label}${feel} · ${keyLine(li, buddySignal(li), amNext, am, amOk)}`;
+        return `${name} ${Math.round(c.temp)}° ${wxLabel(c)}${feel} · ${keyLine(li, buddySignal(li), amNext, am, amOk)}`;
       }
       els.shareBtn.addEventListener('click', async () => {
         const url = shareLink();
@@ -9299,7 +9370,7 @@ void main() {
         triggerHaptic(6);
         if (location.protocol === 'file:') { showToast('파일로 열면 공유 링크가 동작하지 않아요 (웹 주소로 열어 주세요)'); return; }
         const url = shareLink(), name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
-        const now = shareNowLine(), text = state.view ? [now, buildShareSummary()].filter(Boolean).join('\n') : `${name} 날씨`;
+        const now = shareNowLine(), text = ownView() ? [now, buildShareSummary()].filter(Boolean).join('\n') : `${name} 날씨`;
         if (navigator.share) {
           try { await navigator.share({ title: `${name} 날씨 · 하늘옷장`, text, url }); return; }
           catch (e) { if (e && e.name === 'AbortError') return; }      // 사용자가 닫음
@@ -9315,7 +9386,7 @@ void main() {
       /** 메신저에 붙여 넣기 좋은 한 줄 요약 (저녁 6시 이후 오늘을 보고 있으면 내일 기준) */
       function buildShareSummary() {
         const v = state.view;
-        if (!v) return '';
+        if (!ownView()) return '';      // 앞 도시 예보에 새 도시 이름을 붙이지 않음
         const idx = shareIdx(), off = idx - v.todayIdx, day = v.days[idx], ext = v.ext[idx], dayWord = shareDay();
         const prevWord = off === 0 ? '어제' : off === 1 ? '오늘' : '전날';
         const name = String(getCityById(state.activeCityId).name).split('(')[0].trim();
