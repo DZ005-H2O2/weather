@@ -1527,7 +1527,7 @@
         <div class="mood-stats tnum">
           <div><span class="k">최고</span><span class="v c-max" id="moodMax">--°</span></div>
           <div><span class="k">최저</span><span class="v c-min" id="moodMin">--°</span></div>
-          <div><span class="k" id="moodAmLabel">출근길</span><span class="v" id="moodAm">--°</span></div>
+          <div><span class="k" id="moodAmLabel">아침</span><span class="v" id="moodAm">--°</span></div>
         </div>
         <p class="mood-brief" id="moodBrief"></p>
         <div class="mood-points tnum" id="moodPoints"></div>
@@ -2001,7 +2001,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.25';
+      const APP_VERSION = 'v4.26';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2256,6 +2256,10 @@
       /** 요약 카드가 보여줄 날: 24시간 화면은 항상 오늘, 8일 화면은 설정에 따라 오늘 또는 선택한 날 */
       const cAm = () => { const n = Math.round(Number(state.settings.commuteAm)); return Number.isFinite(n) ? clamp(n, 5, 11) : 8; };
       const cPm = () => { const n = Math.round(Number(state.settings.commutePm)); return Number.isFinite(n) ? clamp(n, 15, 22) : 18; };
+      /** 쉬는 날(토·일, 서울 시간대 도시는 한국 공휴일까지)인지. 설정 '주말·공휴일 색'과는 상관없음 */
+      const isRestDay = (iso) => '토일'.includes(parseDateParts(iso).weekday) || (state.payload.tz === 'Asia/Seoul' && !!HOLIDAYS[iso]);
+      /** 아침·저녁을 부르는 말은 모두 여기서: 그 글이 가리키는 날(iso)이 일하는 날이면 받은 말('출근길'·'퇴근 때' …) 그대로, 쉬는 날이면 '아침'/'저녁'(퇴근 시각이 17시 앞이면 '오후'). 시각·옷·우산 판단은 안 바꿈 */
+      const tripWord = (iso, work) => (!isRestDay(iso) ? work : work.startsWith('출근') ? '아침' : cPm() < 17 ? '오후' : '저녁');
       const kpiIdx = () => (state.mode === 'hours' || !state.settings.followSelection ? state.view.todayIdx : state.selectedIndex);
       const hIdx = () => state.view.todayIdx;   // 24시간 상세는 오늘만
 
@@ -3435,7 +3439,7 @@
           tips.push({ p: 95, t: `${ncTxt}${until}${mm ? ` (${mm.trim()})` : ''}${nc.raining ? '' : ' · 우산 챙기세요'}` });
         } else if (ranges.length) {
           const when = wetSummary(ranges, fromH);
-          const hint = overlaps(ranges, cAm() - 1, cAm() + 1) ? '출근길 우산' : overlaps(ranges, cPm() - 1, cPm() + 2) ? '퇴근길 우산' : '우산 챙기세요';
+          const hint = overlaps(ranges, cAm() - 1, cAm() + 1) ? `${tripWord(day.date, '출근길')} 우산` : overlaps(ranges, cPm() - 1, cPm() + 2) ? `${tripWord(day.date, '퇴근길')} 우산` : '우산 챙기세요';
           tips.push({ p: 90, t: `${wet} ${when}${mm ? ` (${mm.trim()})` : ''} · ${hint}` });
         } else if (day.pop >= 30 && !(off === 0 && wetRanges(ext.hours, 0).length)) {
           tips.push({ p: 60, t: `${wet} 가능성 ${day.pop}% · 접이식 우산` });
@@ -3529,13 +3533,13 @@
         // 체감이 빠진 시각(기온으로 채운 값)만 있으면 기온으로 고르고 그렇게 밝힘 (v4.06)
         const byTemp = morning.length > 0 && !mApp.length;
         const feel = Math.round(mApp.length ? Math.min(...mApp.map(h => h.app)) : byTemp ? Math.min(...morning.map(h => h.temp)) : v.days[oi].appMin);      // 칩에 보이는 정수 그대로 (옷장 '체감 1~7°' 경계와 같게)
-        const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, day: oi, why: `${oNext ? '내일 ' : ''}출근 ${am0}~${am1 + 1}시 ${byTemp ? `기온 ${feel}° 기준(체감 자료 없음)` : `체감 ${feel}° 기준`}` };
+        const outfit = { label: outfitFor(feel), level: 'info', feel, next: oNext, day: oi, why: `${oNext ? '내일 ' : ''}${tripWord(v.days[oi].date, '출근')} ${am0}~${am1 + 1}시 ${byTemp ? `기온 ${feel}° 기준(체감 자료 없음)` : `체감 ${feel}° 기준`}` };
         // 날짜를 눌러 보는 다른 날: 퇴근길 최저도 나란히, 옷 구간이 다를 때만 한마디
         const eve = idx !== v.todayIdx ? hrs.filter(h => h.hour >= cPm() - 1 && h.hour <= pm1 && h.appOk !== false) : [];
         if (eve.length && !byTemp) {
           const pf = Math.round(Math.min(...eve.map(h => h.app)));
-          outfit.why = `출근 ${am0}~${am1 + 1}시 최저 체감 ${feel}° · 퇴근 ${cPm() - 1}~${pm1 + 1}시 최저 체감 ${pf}°`
-            + (bucketOf(pf) === bucketOf(feel) ? '' : pf < feel ? ' · 퇴근 때 겉옷 챙기기' : ' · 퇴근 때 겉옷은 가볍게');
+          outfit.why = `${tripWord(day.date, '출근')} ${am0}~${am1 + 1}시 최저 체감 ${feel}° · ${tripWord(day.date, '퇴근')} ${cPm() - 1}~${pm1 + 1}시 최저 체감 ${pf}°`
+            + (bucketOf(pf) === bucketOf(feel) ? '' : ` · ${tripWord(day.date, '퇴근 때')} ${pf < feel ? '겉옷 챙기기' : '겉옷은 가볍게'}`);
         }
 
         // 우산: ① 지금 오는 중 → 지금 필요 ② 오늘 남은 시간에 비 → 오늘 챙기기
@@ -3667,7 +3671,7 @@
         const am = hours.filter(r => Math.abs(r.hour - cAm()) <= 1 && r.appOk !== false);
         if (am.length && appOk) {
           const low = Math.round(Math.min(...am.map(r => r.app))), d = feel - low;
-          says.push(`출근길 최저 ${low}°${d ? `보다 ${Math.abs(d)}° ${d > 0 ? '높음' : '낮음'}` : '와 같음'}`);
+          says.push(`${tripWord(v.days[hIdx()].date, '출근길')} 최저 ${low}°${d ? `보다 ${Math.abs(d)}° ${d > 0 ? '높음' : '낮음'}` : '와 같음'}`);
         }
         return { hour: h, past, ok: true, appOk, feel, outfit, bucket: bucketOf(feel), wet, snow, dust, windy, label: wet ? `${outfit}·우산` : outfit, why: `${h}시 ${outfit}${wet ? '·우산' : ''} · ${lead}${says.join(' · ')}` };
       }
@@ -5911,8 +5915,8 @@ void main() {
         const inPoly = (x, y, P) => { let on = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) if ((P[i][1] > y) !== (P[j][1] > y) && x < (P[j][0] - P[i][0]) * (y - P[i][1]) / (P[j][1] - P[i][1]) + P[i][0]) on = !on; return on; };
         const umbOf = (L) => (L.rig && L.rig.rot ? L.rig.rot.poly[0] : null);
         function umbrella(c) {
-          const w = c.snow ? '눈' : '비', near = (h, a, b) => c.from >= h - a && c.from <= h + b;
-          const at = c.from == null ? '' : near(cPm(), 1, 2) ? '퇴근 무렵' : near(cAm(), 1, 1) ? '출근 무렵' : `${c.from}시쯤`;
+          const w = c.snow ? '눈' : '비', near = (h, a, b) => c.from >= h - a && c.from <= h + b, v = state.view, iso = v.days[v.todayIdx + (c.when === 'tomorrow' ? 1 : 0)].date;
+          const at = c.from == null ? '' : near(cPm(), 1, 2) ? `${tripWord(iso, '퇴근')} 무렵` : near(cAm(), 1, 1) ? `${tripWord(iso, '출근')} 무렵` : `${c.from}시쯤`;
           if (c.when === 'now') return `지금 ${w} 와요, 우산 꼭 써요`;
           if (c.when === 'dawn') return `내일 새벽 ${w}, 나갈 땐 우산 챙겨요`;
           if (c.when === 'today') return `${at && c.from > hourNow() ? at : '곧'} ${w}, 우산 챙겨요`;
@@ -5936,7 +5940,7 @@ void main() {
             if (dust) return grade ? `${o.next ? '내일 ' : ''}${grade.kind}먼지 ${grade.label}, 마스크 꼭 써요` : '먼지가 많아요, 마스크 꼭 써요';      // 먼지 나쁜 날은 어디를 눌러도 마스크가 먼저
             if (part === 'umb') return umbOf(poseOf(id)) ? umbrella(li.commute) : '';
             if (part !== 'body' || o.feel > 0 || CHARS.looks[id].bucket !== bucketOf(o.feel)) return '';      // 입은 옷과 맞을 때만(0° 이하는 롱패딩·패딩뿐). 잠깐 입어보는 다른 구간 옷은 하던 차례
-            const lead = els.moodAm.textContent.includes(`체감 ${o.feel}°`) ? '출근 체감' : '출근길 최저 체감';      // 옷은 출근 시간대 최저로 고름 → 바로 아래 카드(출근길 8시 체감)와 숫자가 다르면 최저라고 밝힘
+            const iso = state.view.days[o.day].date, lead = els.moodAm.textContent.includes(`체감 ${o.feel}°`) ? `${tripWord(iso, '출근')} 체감` : `${tripWord(iso, '출근길')} 최저 체감`;      // 옷은 출근 시간대 최저로 고름 → 바로 아래 카드(출근길 8시 체감)와 숫자가 다르면 최저라고 밝힘
             return `${o.next ? '내일 ' : ''}${lead} ${o.feel}°, ${o.label}이에요`;
           },
           /** 바로 답함 → 할 말이 있었으면 true */
@@ -6000,7 +6004,7 @@ void main() {
       /** 말풍선의 핵심 한마디: 우산 → 옷차림 → 마스크 순으로 꼭 필요한 것만 */
       function keyLine(li, sig, amNext, am, amOk) {
         const umbWhen = li.commute.when, wear = `${li.outfit.label} 입어요`;
-        const when = amOk ? `${amNext ? '내일 ' : ''}출근길 ${Math.round(am.temp)}°, ` : '';
+        const when = amOk ? `${amNext ? '내일 ' : ''}${tripWord(state.view.days[state.view.todayIdx + (amNext ? 1 : 0)].date, '출근길')} ${Math.round(am.temp)}°, ` : '';
         let say;
         if (umbWhen === 'now') say = `지금 밖에 ${li.commute.snow ? '눈' : '비'} 와요. 우산 꼭 챙겨요!`;
         else if (umbWhen === 'dawn' && !sig.demo) say = `내일 새벽 ${li.commute.snow ? '눈' : '비'} 와요. 나갈 땐 우산, ${wear}!`;
@@ -6070,7 +6074,7 @@ void main() {
         // 출근길: 저녁 6시가 지나면 내일 아침
         const AMH = cAm(), amNext = Math.floor(nowMin / 60) >= 18 && v.ext[t + 1];
         const am = hourRec(amNext ? v.ext[t + 1] : ext, AMH), amOk = !!am && am.hour === AMH;
-        els.moodAmLabel.textContent = `${amNext ? '내일 ' : ''}출근길 ${AMH}시`;
+        els.moodAmLabel.textContent = `${amNext ? '내일 ' : ''}${tripWord(v.days[amNext ? t + 1 : t].date, '출근길')} ${AMH}시`;
         els.moodAm.innerHTML = amOk ? `${Math.round(am.temp)}°${am.appOk === false ? '' : `<small>체감 ${Math.round(am.app)}°</small>`}` : '--';
         // 한마디: 요약 카드와 같은 브리핑을 줄을 나눠서
         const tips = buildSmartBriefing(day, t > 0 ? v.days[t - 1] : null, 0, ext, true);
@@ -6249,7 +6253,7 @@ void main() {
         const AMH = cAm();
         const am = hourRec(amNext ? v.ext[idx + 1] : ext, AMH);
         const amOk = !!am && am.hour === AMH;
-        els.kpiMorningLabel.textContent = hoursMode ? `${amNext ? '내일 ' : ''}출근 기준` : amNext ? `내일 ${AMH}시` : `아침 ${AMH}시`;      // 하루 화면에서는 짚은 시각이 아니라 출근 시각의 값이라고 밝힘
+        els.kpiMorningLabel.textContent = hoursMode ? `${amNext ? '내일 ' : ''}${tripWord(v.days[amNext ? idx + 1 : idx].date, '출근')} 기준` : amNext ? `내일 ${AMH}시` : `아침 ${AMH}시`;      // 하루 화면에서는 짚은 시각이 아니라 출근 시각의 값이라고 밝힘
         const target = { max: day.max, min: day.min, morning: amOk ? am.temp : NaN, hero };
         if (shouldRoll) animateKPIValues(target);
         else { stopRoll(); state.kpiVals = target; setKPINumbers(target); }
@@ -6409,7 +6413,8 @@ void main() {
         els.outfitIco.innerHTML = outfitIcon(ad.ok ? ad.feel : 10);
         const lv = els.lifeOutfit.querySelector('.lv'), k = els.lifeOutfit.querySelector('.k');
         if (lv.scrollWidth > lv.clientWidth) k.hidden = ad.ok && ad.appOk;
-        jump(els.lifeCommute, '출근', cAm()); jump(els.lifeWash, '퇴근', cPm());
+        const iso = state.view.days[hIdx()].date;
+        jump(els.lifeCommute, tripWord(iso, '출근'), cAm()); jump(els.lifeWash, tripWord(iso, '퇴근'), cPm());
       }
 
       // =========================================================================
@@ -7238,7 +7243,7 @@ void main() {
         const nowX = off === 0 ? nowLineX(W) : null;
         const nowTxt = nowX == null ? '' : labelFree(boxes, W, [[nowX, 12], [nowX - 18, 12], [nowX + 18, 12]], '지금', 9.5, 'var(--text-3)', 600, { extra: ' id="nowLineTxt"' });
 
-        const trips = [[cAm(), '출근', cAm() - 1, cAm() + 1], [cPm(), '퇴근', cPm() - 1, cPm() + 2]];
+        const trips = [[cAm(), tripWord(v.days[idx].date, '출근'), cAm() - 1, cAm() + 1], [cPm(), tripWord(v.days[idx].date, '퇴근'), cPm() - 1, cPm() + 2]];
         const tripMarks = () => trips.map(([h, , a, b]) => {
           const x = xOfHour(W, h), x0 = xOfHour(W, Math.max(0, a)), x1 = xOfHour(W, Math.min(23, b));
           return `<rect x="${x0.toFixed(1)}" y="${topPad - 6}" width="${(x1 - x0).toFixed(1)}" height="${(H - 16 - topPad + 6).toFixed(1)}" rx="6" fill="var(--accent)" opacity="0.05"/>
@@ -9639,7 +9644,7 @@ void main() {
           tabs.querySelectorAll('[data-tab]').forEach(t => { const on = t.dataset.tab === tab; t.classList.toggle('active', on); t.setAttribute('aria-selected', on); });
           if (Closet.trying) back.innerHTML = `<span>${esc(CHARS.looks[Closet.cur].name)} 입어보는 중</span><b>${Closet.when}로 돌아가기</b>`;
           const X = Closet.xmas, own = Closet.list.filter(id => !X.includes(id));      // 크리스마스 옷은 기온 구간과 상관없으므로 따로 묶음
-          body.innerHTML = tab === 'today' ? (X.length ? head('xmas', X.length, `${CHARS.xmas[1].split('-').map(Number).join('월 ')}일까지`) + grid(Closet.list.filter(id => X.includes(id))) : '') + head(Closet.bucket, own.length, `${Closet.next ? '내일' : '오늘'} 출근길 ${range(Closet.bucket)}`) + grid(own)
+          body.innerHTML = tab === 'today' ? (X.length ? head('xmas', X.length, `${CHARS.xmas[1].split('-').map(Number).join('월 ')}일까지`) + grid(Closet.list.filter(id => X.includes(id))) : '') + head(Closet.bucket, own.length, `${Closet.next ? '내일' : '오늘'} ${tripWord(Closet.iso, '출근길')} ${range(Closet.bucket)}`) + grid(own)
             : CHARS.buckets.map(([b]) => `<section data-b="${b}">${head(b, of(b).length, range(b))}${grid(of(b))}</section>`).join('');
           body.scrollTop = y; mark(); watch();
         }
