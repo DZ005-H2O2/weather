@@ -35,14 +35,14 @@
   <meta name="twitter:image" content="https://dz005-h2o2.github.io/weather/share/card.c62ad57a.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.74da6209.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.915b2334.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.74da6209.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.915b2334.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -575,6 +575,22 @@
     .ptr-indicator.refreshing .spin { animation: spin 0.75s linear infinite; }
     .spin { display: inline-block; }
     @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* 캐릭터 뒤 배경 그림 (v4.21, src/backdrop.js): 앱 맨 뒤에 화면 가득. 그림 두 장이 겹쳐 바뀌고 그 위에 움직임 캔버스, 글자 칸만 덮는 옅은 색 */
+    .bg-layer { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; transition: opacity 0.34s ease, visibility 0.34s; }
+    .bg-layer[hidden] { display: none; }
+    .bg-layer.drag, [data-motion="off"] .bg-layer { transition: none; }
+    .bg-pics, .bg-pic, .bg-blur, .bg-gl, .bg-veil { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    .bg-pic { object-fit: cover; object-position: 50% 100%; }
+    .bg-blur { background: center bottom / cover no-repeat; filter: blur(14px); transform: scale(1.08); }
+    .bg-gl { opacity: 0; }
+    .bg-gl.on { opacity: 1; transition: opacity 0.4s ease; }
+    .bg-veil { -webkit-mask-image: linear-gradient(#000 36%, transparent 56%); mask-image: linear-gradient(#000 36%, transparent 56%); transition: background-color 0s ease; }
+    .app-shell[data-photo] .page-mood { --text-2: #d3dae6; }
+    .app-shell[data-photo="dusk"] .page-mood { --text-2: #efe3ea; }
+    .app-shell[data-photo="day"] .page-mood { --text-2: #2c3549; }
+    .app-shell[data-photo][data-page="0"] :is(.city-btn, .icon-btn) { background: var(--mood-glass); box-shadow: inset 0 0 0 1px var(--mood-glass-line); }
+    .app-shell[data-photo] .stars-layer { opacity: 0 !important; }
 
     /* 배경: 별 · 날씨 입자 (카드 사이 여백에서만 은은하게 보임) */
     .sky-ambient { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; }
@@ -1427,6 +1443,7 @@
       <span class="spin">↻</span><span id="ptrText">당겨서 새로고침</span>
     </div>
 
+    <div class="bg-layer" id="bgLayer" aria-hidden="true" hidden></div>
     <div class="sky-ambient" aria-hidden="true">
       <div class="stars-layer" id="starsLayer"></div>
       <canvas class="weather-canvas" id="weatherCanvas"></canvas>
@@ -1829,6 +1846,14 @@
               <button class="seg-btn" data-val="scene" type="button">하늘 풍경</button>
               <button class="seg-btn" data-val="buddy" type="button">날씨 캐릭터</button>
             </div>
+            <span class="sheet-sec-title" id="bgRow">캐릭터 뒤 배경</span>
+            <div class="seg-group" id="bgSegGroup">
+              <button class="seg-btn" data-val="auto" type="button">자동</button>
+              <button class="seg-btn" data-val="city" type="button">도시</button>
+              <button class="seg-btn" data-val="country" type="button">시골</button>
+              <button class="seg-btn" data-val="plain" type="button">단순</button>
+            </div>
+            <span class="note" id="bgNote">날마다 다른 곳이 나와요 · 빈 곳을 누르면 바람이 불어요</span>
           </div>
           <div class="sheet-section">
             <span class="sheet-sec-title">모션</span>
@@ -1975,7 +2000,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.20';
+      const APP_VERSION = 'v4.21';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2028,6 +2053,7 @@
         commutePm: 18,             // 퇴근 시각 (15~22시)
         startPage: 'mood',         // 앱을 열 때 첫 화면: 'mood'(감성 요약) | 'pro'(추이)
         moodStyle: 'buddy',        // 요약 화면 모습: 'buddy'(날씨 캐릭터) | 'scene'(하늘 풍경)
+        bgMode: 'auto',            // 캐릭터 뒤 배경: 'auto' | 'city'(도시만) | 'country'(시골만) | 'plain'(그림 없이 도형 풍경) (v4.21)
         iconStyle: 'outline',      // 날씨 아이콘: 'outline'(테두리형) | 'flat'(단색형)
         bottomPanel: 'hum',        // 아래 차트: 'hum'(습도) | 'pres'(기압) | 'wind'(바람) — 차트 위 탭으로 바꿈
         radarLayer: 'rain',        // 일기도에서 마지막으로 본 레이어: rain | wind | pressure | clouds
@@ -2240,7 +2266,7 @@
       const $ = (id) => document.getElementById(id);
       const els = {
         appShell: $('appShell'), moodCanvas: $('moodCanvas'), moodCanvasFront: $('moodCanvasFront'), ptrIndicator: $('ptrIndicator'), ptrText: $('ptrText'),
-        pageMood: $('pageMood'), moodScene: $('moodScene'), moodSun: $('moodSun'), moodBuddy: $('moodBuddy'), buddySay: $('buddySay'), buddyFig: $('buddyFig'), buddyCap: $('buddyCap'), moodStyleSegGroup: $('moodStyleSegGroup'), moodDate: $('moodDate'), moodLine: $('moodLine'), moodTemp: $('moodTemp'), moodIcon: $('moodIcon'),
+        pageMood: $('pageMood'), moodScene: $('moodScene'), moodSun: $('moodSun'), moodBuddy: $('moodBuddy'), buddySay: $('buddySay'), buddyFig: $('buddyFig'), buddyCap: $('buddyCap'), moodStyleSegGroup: $('moodStyleSegGroup'), bgSegGroup: $('bgSegGroup'), moodDate: $('moodDate'), moodLine: $('moodLine'), moodTemp: $('moodTemp'), moodIcon: $('moodIcon'),
         moodCond: $('moodCond'), moodMax: $('moodMax'), moodMin: $('moodMin'), moodAmLabel: $('moodAmLabel'), moodAm: $('moodAm'), moodBrief: $('moodBrief'), moodPoints: $('moodPoints'), moodStamp: $('moodStamp'),
         startSegGroup: $('startSegGroup'),
         starsLayer: $('starsLayer'), weatherCanvas: $('weatherCanvas'),
@@ -3006,6 +3032,11 @@
         sunset: { cloudy: '#2a2230', rain: '#262029', storm: '#221c25', fog: '#2c2630', snow: '#2c2836' },
         dawn: { cloudy: '#22202f', rain: '#1f1d2a', storm: '#1b1a25', fog: '#25232f', snow: '#262636' }
       };
+      /** 상태 표시줄 색: 요약 화면에 배경 그림이 있으면 그림의 맨 윗줄 색 (v4.21) */
+      function syncBar() {
+        const s = state.activeTheme, sky = document.documentElement.dataset.wx;
+        $('metaThemeColor').setAttribute('content', (Pager.cur === 0 && Backdrop.bar) || (BAR_COLOR[s] && BAR_COLOR[s][sky]) || THEME_META[s].color);
+      }
       function applyTheme() {
         const mode = state.settings.themeMode;
         const sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
@@ -3019,7 +3050,7 @@
         document.documentElement.dataset.icons = state.settings.iconStyle === 'flat' ? 'flat' : 'outline';
         const sky = skyKind(), skyChanged = document.documentElement.dataset.wx !== sky;
         document.documentElement.dataset.wx = sky;
-        $('metaThemeColor').setAttribute('content', (BAR_COLOR[stage] && BAR_COLOR[stage][sky]) || THEME_META[stage].color);
+        syncBar();
         const meta = THEME_META[stage];
         els.themeBadgeText.textContent = mode === 'auto' ? `· 지금 ${meta.label} (해 뜨고 지는 시각 기준)` : mode === 'system' ? `· 지금 ${meta.label} (폰 다크모드 따라감)` : `· ${meta.label} 고정`;
 
@@ -3758,9 +3789,10 @@
       }
 
       // 미리보기: ?wx=rain|snow|cloudy|fog|thunder|clear (풍경 날씨) · ?buddy=<코디 ID 또는 구간>[,umb][,mask][,shade][,closed][,smile] · ?season=spring|autumn (벚꽃·낙엽)
+      //   ?bg=<곳>[,<그림 글자 d k n g w s z>] 캐릭터 뒤 배경을 그 곳으로 고정 (기억하지 않음, v4.21)
       //   ?wind=<m/s>[,<풍향°>] 는 적은 칸만 지금 바람 대신 씀 (비었거나 숫자가 아니면 안 적은 것, 0 은 0. ?wind=,90 은 풍속은 지금 값·풍향만 90°)
       //   구간 long|puffer|coat|jacket|sleeve|tee 는 그 구간에서 뽑은 코디, coat-1 처럼 ID 를 적으면 그 코디로 고정. closed = 눈 감은 채, smile = 웃는 채 멈춤
-      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), face = ['closed', 'smile']; const [ms, deg] = (q.get('wind') || '').split(',').map(x => (x.trim() && Number.isFinite(Number(x)) ? Number(x) : null)); return { wx: q.get('wx'), buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '', wind: ms >= 0 && ms != null ? { ms, deg: deg ?? null } : deg != null ? { ms: null, deg } : null }; })();
+      const MOOD_DEMO = (() => { const q = new URLSearchParams(location.search); const b = (q.get('buddy') || '').split(',').filter(Boolean); const s = q.get('season'), bg = (q.get('bg') || '').split(',').filter(Boolean), face = ['closed', 'smile']; const [ms, deg] = (q.get('wind') || '').split(',').map(x => (x.trim() && Number.isFinite(Number(x)) ? Number(x) : null)); return { wx: q.get('wx'), bg, buddy: b.filter(x => !face.includes(x)), closed: b.includes('closed'), smile: b.includes('smile'), season: s === 'spring' || s === 'autumn' ? s : '', wind: ms >= 0 && ms != null ? { ms, deg: deg ?? null } : deg != null ? { ms: null, deg } : null }; })();
       /** 늘 같은 모양이 나오는 난수 (풍경이 다시 그릴 때마다 달라지지 않게) */
       function seeded(seed) {
         return () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
@@ -3807,7 +3839,7 @@
         const hz = Math.round(clamp(H * 0.6, textBottom + 120 * u, H - 150));       // 지평선
         const f = (n) => n.toFixed(1);
         // 5분 안에서는 같은 그림 → 다시 만들지 않아 움직임이 이어짐. 다시 만들 때도 시각 기준 지연값이라 끊기지 않음
-        const skey = [W, H, state.activeCityId, state.activeTheme, type, motion(), Math.floor(now / 300000), Math.round(textBottom)].join('|');
+        const skey = [W, H, state.activeCityId, state.activeTheme, type, motion(), Math.floor(now / 300000), Math.round(textBottom), Backdrop.on && ((Backdrop.now || {}).id || 1)].join('|');
         if (box.dataset.key === skey && box.firstChild) return;
         box.dataset.key = skey;
         const ph = (D, off = 0) => (-((now / 1000 + off) % D)).toFixed(1);      // 시각에 맞춘 애니메이션 위치(초)
@@ -3815,11 +3847,22 @@
         // 해·달 위치: 왼쪽(뜸) → 오른쪽(짐), 높이는 글 아래 ~ 지평선 사이. 뜨고 지는 자리는 아파트 사이 빈 곳
         const amp = Math.max(36, hz - textBottom - 46);
         const X0 = 0.35, X1 = 0.65;
-        const pos = (p) => ({ x: W * (X0 + (X1 - X0) * clamp(p, 0, 1)), y: hz - Math.sin(Math.PI * clamp(p, 0, 1)) * amp });
+        const pic = Backdrop.on;
+        /** 배경 그림이 있으면 그림 속 빈 하늘의 그 칸 안에서만 뜸. 가지·집에 막혔거나 좁은 칸이면 null(해·달을 그리지 않음) */
+        const pos = (p) => {
+          const x = W * (X0 + (X1 - X0) * clamp(p, 0, 1)), rise = Math.sin(Math.PI * clamp(p, 0, 1));
+          if (!pic) return { x, y: hz - rise * amp };
+          const q = Backdrop.sky(pr.left + x, pr.top); if (!q) return null;
+          const y1 = q[1] - 30, y0 = Math.max(q[0], textBottom) + 30, y = y1 - rise * (y1 - y0), s = els.buddySay.getBoundingClientRect();
+          if (y1 < y0) return null;
+          if (!s.width || x < s.left - pr.left - 30 || x > s.right - pr.left + 30 || y < s.top - pr.top - 30 || y > s.bottom - pr.top + 30) return { x, y };
+          return [s.top - pr.top - 32, s.bottom - pr.top + 32].filter(v => v >= y0 && v <= y1).map(v => ({ x, y: v }))[0] || null;      // 말풍선에 반쯤 가리지 않게 위나 아래로. 자리가 없으면 그리지 않음
+        };
         const up = !!(sc && sc.up);
         let body = '', bx = W * 0.5, by = hz, bodyOn = false;
-        if (up) {
-          const q = pos((now - sc.from) / Math.max(1, sc.to - sc.from));
+        const at = up ? pos((now - sc.from) / Math.max(1, sc.to - sc.from)) : null;
+        if (up && at) {
+          const q = at;
           bx = q.x; by = q.y; bodyOn = true;
           const r = 22 * Math.max(0.85, u);
           let rays = '';
@@ -3830,13 +3873,12 @@
           body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(r * 5)}" fill="url(#scGlow)"/>` +
             (rays ? `<g class="sc-rays r-only" stroke="#ffd66b" stroke-width="2.2" stroke-linecap="round" opacity="0.55">${rays}</g>` : '') +
             `<circle cx="${f(bx)}" cy="${f(by)}" r="${f(r)}" fill="${dayT ? '#ffd66b' : '#ffe9b8'}"/>`;
-        } else {
-          const mo = moonNow();
-          if (mo && mo.up && mo.rise != null && mo.set != null) {
-            const q = pos((now - mo.rise) / Math.max(1, mo.set - mo.rise));
+        } else if (!up) {
+          const mo = moonNow(), q = mo && mo.up && mo.rise != null && mo.set != null ? pos((now - mo.rise) / Math.max(1, mo.set - mo.rise)) : null;
+          if (q) {
             bx = q.x; by = q.y; bodyOn = true;
             body = `<circle class="sc-glow" cx="${f(bx)}" cy="${f(by)}" r="${f(64 * u)}" fill="url(#scGlow)" opacity="0.7"/><g class="moon-glow">${moonDisc(r1(bx), r1(by), Math.round(17 * Math.max(0.85, u)), getLunarPhaseInfo(new Date()).phase)}</g>`;
-          } else if (sc && (state.activeTheme === 'sunset' || state.activeTheme === 'dawn')) {
+          } else if (!pic && sc && (state.activeTheme === 'sunset' || state.activeTheme === 'dawn')) {
             // 해가 막 졌거나 뜨기 직전: 지평선 너머의 빛만
             bx = W * (state.activeTheme === 'sunset' ? X1 : X0);
             body = `<circle cx="${f(bx)}" cy="${hz}" r="${f(150 * u)}" fill="url(#scGlow)" opacity="0.85"/>`;
@@ -3943,6 +3985,8 @@
         if (motion() !== 'off' && !MOOD_DEMO.wx) { /* 캔버스가 그림 */ }
         else if (type === 'rain' || type === 'thunder') for (let i = 0; i < 26; i++) { const x = W * rnd(), y = textBottom + (H - textBottom) * rnd(); fall += `<line class="sc-rain" style="animation-delay:${(-rnd() * 0.75).toFixed(2)}s" x1="${f(x)}" y1="${f(y)}" x2="${f(x - 4)}" y2="${f(y + 13)}" stroke="#dbe8fb" stroke-width="1.2" stroke-linecap="round" opacity="${(0.3 + rnd() * 0.35).toFixed(2)}"/>`; }
         if (type === 'snow') for (let i = 0; i < 24; i++) fall += `<circle class="sc-snow" style="animation-delay:${(-rnd() * 5).toFixed(2)}s" cx="${f(W * rnd())}" cy="${f(textBottom + (H - textBottom) * rnd())}" r="${(1.4 + rnd() * 1.6).toFixed(1)}" fill="#fff" opacity="${(0.5 + rnd() * 0.4).toFixed(2)}"/>`;
+        // 배경 그림이 있으면 하늘·땅 도형은 빼고 해·달과 하늘을 지나는 것만. 흐린 날엔 그림 속 구름 뒤에 있는 셈이라 누르는 자리만 남김
+        if (pic && overcast) body = bodyOn ? body.slice(body.lastIndexOf('<circle class="sky-hit"')) : '';
         const dimBody = { partlyCloudy: 0.9, cloudy: 0.55, fog: 0.5, rain: 0.4, thunder: 0.35, snow: 0.5 }[type] || 1;
         box.innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none">
           <defs>
@@ -3953,10 +3997,10 @@
             <linearGradient id="scTail" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#fff" stop-opacity="0.95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
             <linearGradient id="scLake" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${P.lake[0]}"/><stop offset="0.3" stop-color="${P.lake[1]}"/><stop offset="1" stop-color="${P.end}"/></linearGradient>
           </defs>
-          <rect x="-20" y="-20" width="${W + 40}" height="${hz + 22}" fill="url(#scTint)"/>
-          <g class="px" style="--k:0.3">${stars}<g opacity="${dimBody}">${body}</g>${movers}</g>
+          ${pic ? '' : `<rect x="-20" y="-20" width="${W + 40}" height="${hz + 22}" fill="url(#scTint)"/>`}
+          <g class="px" style="--k:0.3">${pic ? '' : stars}<g opacity="${dimBody}">${body}</g>${movers}</g>
           ${storm}
-          <g class="px" style="--k:0.55">${clouds}</g>
+          ${pic ? '' : `<g class="px" style="--k:0.55">${clouds}</g>
           <g class="px" style="--k:0.7"><path d="M-20 ${hz} ${far.slice(far.indexOf('L'))}" fill="${P.far}" opacity="0.85"/></g>
           <g class="px" style="--k:1">
             <g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g>
@@ -3965,7 +4009,7 @@
             <g transform="translate(0 ${2 * hz}) scale(1 -1)" opacity="0.22"><g fill="${P.tower}">${towers}</g><g fill="${P.win}">${wins}</g></g>
             ${streaks}${water}
             <rect x="-20" y="${hz - 1}" width="${W + 40}" height="3" fill="${P.tree}"/>
-          </g>
+          </g>`}
           ${fog}
           ${fall}
         </svg>`;
@@ -4055,6 +4099,346 @@
           <g class="b-body">${legs}${torso}${arms}${umbrella ? `<g class="b-umb">${umb}${armR}</g>` : ''}${neck}${face}</g>
         </svg>`;
       }
+      /** 배경의 움직임(v4.21): 그림 두 장(지금·이전)과 움직임 지도 한 장을 한 번에 그림. 캔버스 하나를 <img> 위에 겹치고, 못 쓰면(WebGL 없음·잃음·지도 없음·느린 폰) 캔버스만 감춰 <img> 가 보임.
+       *  스스로 돌지 않음: MeshArt 의 loop 가 frame(now, 바람) 을 부름. 바람은 캐릭터 엔진의 돌풍 신호를 그대로 받아 가지·물·머리카락이 같은 때 같은 쪽으로 움직임.
+       *  지도(폭 반씩): 왼쪽 R 흔들림 G 물 B 불빛 / 오른쪽 R 구름 G 천 B 불빛 번호. 만드는 법은 tools/bg_map.py */
+      const BackdropGL = (() => {
+        const TAU = Math.PI * 2, cl = (v, a, b) => (v < a ? a : v > b ? b : v), sm = (x) => x * x * (3 - 2 * x);
+        const VS = 'attribute vec2 p;varying vec2 v;void main(){v=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}';
+        const FS = `precision highp float;varying vec2 v;uniform sampler2D A,B,M;uniform vec4 crop,ph;uniform vec2 pk,gray;uniform vec3 K1,K2;uniform float T,mixk,wind,gust,env,dir,amp,hz,cloudT,lamp,dark,emit;
+float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float ns(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float kf(vec3 k,float x){float t=k.x-abs(x-k.y)*.55;return t<0.?0.:k.z*smoothstep(0.,.30,t)*exp(-max(t-.30,0.)*1.7);} // 누른 자리에서 퍼지는 바람 (아래 kick 과 같은 식)
+vec3 gy(vec3 c,float g){return mix(c,mix(vec3(dot(c,vec3(.3,.59,.11))),c,.5)*.94,g);}
+void main(){
+ vec2 u=crop.xy+v*crop.zw;
+ vec4 m=texture2D(M,vec2(clamp(u.x,.004,.996)*.5,u.y)),q=texture2D(M,vec2(clamp(u.x,.004,.996)*.5+.5,u.y));
+ vec2 d=vec2(0.);float kw=kf(K1,u.x)+kf(K2,u.x),e=u.x*9.+u.y*13.,s=m.r*(1.-q.g),c=m.r*q.g,gw=gust*wind+2.*env;
+ // 가지·꽃·풀: 바람 쪽으로 쏠림 + 저마다 다른 박자
+ d+=s*vec2(.0035*gw*dir+(.0011+.0050*wind)*sin(ph.x-e)+(.0003+.0022*wind)*sin(ph.y-e*2.7),(.0005+.0020*wind)*sin(ph.z-e*1.6));
+ d+=s*kw*vec2(dir*(.024+.009*sin(pk.y-e*.9)),.005*sin(pk.y*2.-e));
+ // 빨래·천막: 위에서 아래로 물결이 내려감
+ d+=c*vec2(.010*gw*dir+(.0022+.013*wind)*sin(ph.w-u.y*70.+u.x*22.),(.0008+.0030*wind)*sin(pk.x-u.x*60.));
+ d+=c*kw*vec2(dir*(.038+.014*sin(pk.y-u.y*60.)),-.010);
+ // 물: 멀수록 촘촘하고 작게
+ float z=max(u.y-hz,0.)+.012,pz=1./z,wa=m.g*min(z*5.,.62);
+ d+=wa*vec2(.0068*sin(pz*2.1+T*1.5+3.*ns(vec2(u.x*7.,pz*.7+T*.3))),.0048*sin(pz*3.4-T*1.9+u.x*9.))*(.75+.6*wind+.5*env+.9*kw);
+ d*=amp;
+ // 구름: 두 겹이 번갈아 흐름
+ float f1=fract(cloudT),f2=fract(cloudT+.5),k=abs(1.-2.*f1);vec2 cf=vec2(.045*sign(dir),0.)*q.r*min(amp*2.2,1.);
+ vec2 a1=u-d-cf*(f1-.5),a2=u-d-cf*(f2-.5);
+ vec3 o=gy(mix(texture2D(A,a1).rgb,texture2D(A,a2).rgb,k),gray.x);
+ // 겹쳐 바뀜: 하늘(글자 자리)이 먼저, 땅이 나중
+ if(mixk<.999)o=mix(gy(mix(texture2D(B,a1).rgb,texture2D(B,a2).rgb,k),gray.y),o,smoothstep(v.y*.5,v.y*.5+.5,mixk));
+ // 창 불: 창마다 켜지는 때가 다름. 밤 그림에 불이 있으면 켜지기 전까지 어둡게, 없으면(emit) 빛을 얹음
+ float r=q.b*.86,on=smoothstep(r,r+.05,lamp),li=m.b;
+ o*=mix(vec3(1.),vec3(.30,.34,.46),li*(1.-on)*dark*(1.-emit));
+ o=mix(o,vec3(1.,.76,.42)*(.34+1.7*dot(o,vec3(.3,.59,.11))),min(1.,li*1.15)*on*dark*emit*.92);
+ o*=1.+li*on*(1.-on)*2.4*dark;
+ o*=1.+amp*li*on*dark*(ns(u*vec2(46.,86.)+vec2(T*.35,-T*1.1))-.45)*.70;
+ float near=clamp((u.y-hz)/.30,0.,1.),g=ns(vec2(u.x*70.+T*.4,pz*2.6+u.y*150.+T*1.1))*ns(vec2(u.x*38.-T*.5,pz*1.7+u.y*95.-T*.8));
+ o+=o*amp*m.g*smoothstep(.34,.80,g)*(.42+.5*kw)*(1.-near)*(1.-near);
+ gl_FragColor=vec4(o,1.);}`;
+        const NAMES = ['A', 'B', 'M', 'crop', 'ph', 'pk', 'gray', 'K1', 'K2', 'T', 'mixk', 'wind', 'gust', 'env', 'dir', 'amp', 'hz', 'cloudT', 'lamp', 'dark', 'emit'];
+        const DARK = { d: 0, g: 0, s: 0 }, LAMP = { day: 0, dusk: 0.45, night: 1.02 };
+        let host = null, cv = null, gl = null, U = {}, ok = false, dead = false, tex = new Map(), crop = [0, 0, 1, 1];
+        let now_ = null, was = null, map = null, place = null, fadeT = 1, fadeD = 1;      // 지금 그림 · 이전 그림({ el, v, tone, gray }) · 지도 · 표의 한 줄 · 겹쳐 바뀐 만큼(초)·길이
+        let T = 0, cT = 0, last = 0, amp = 0, lamp = 0, level = 0, W = 0, H = 0;
+        const ph = [0, 0, 0, 0], pk = [0, 0], K = [[9, 0, 0], [9, 0, 0]]; let ki = 0;
+        const sig = { wind: 0, gust: 0, env: 0, dir: 1 }, meter = { frames: 0, cpu: 0, fps: 0, n: 0, t0: 0, low: 0 };
+        // 캐릭터 엔진이 쉴 때(그림 한 장으로 물러선 폰)만 쓰는 바람. mesh.js 와 같은 식
+        const noise = (t) => 0.5 * Math.sin(t * 1.9) + 0.3 * Math.sin(t * 3.3 + 1.3) + 0.2 * Math.sin(t * 7.1 + 2.1);
+        const gustOf = (t) => cl(0.62 + 0.24 * noise(t * 0.8) + 0.5 * Math.pow(Math.max(0, Math.sin(t * 0.61) * Math.sin(t * 0.23 + 1.1)), 1.5), 0.2, 1.35);
+        const saver = () => !!(navigator.connection && navigator.connection.saveData);
+        const rich = () => motion() === 'rich' && !saver();
+
+        function init() {
+          gl = cv.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
+          if (!gl) return false;
+          const mk = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o) || 'shader'); return o; };
+          const p = gl.createProgram(); gl.attachShader(p, mk(gl.VERTEX_SHADER, VS)); gl.attachShader(p, mk(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(p); gl.useProgram(p);
+          gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+          const l = gl.getAttribLocation(p, 'p'); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+          U = {}; NAMES.forEach(n => { U[n] = gl.getUniformLocation(p, n); });
+          gl.uniform1i(U.A, 0); gl.uniform1i(U.B, 1); gl.uniform1i(U.M, 2);
+          return true;
+        }
+        const start = () => { try { ok = init(); } catch (e) { ok = false; console.warn('배경 셰이더', e); } if (!ok) dead = true; };
+        function ensure() {
+          if (cv || dead) return ok;
+          cv = document.createElement('canvas'); cv.className = 'bg-gl'; cv.setAttribute('aria-hidden', 'true');
+          cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ok = false; tex.clear(); hide(); });
+          cv.addEventListener('webglcontextrestored', () => { dead = false; start(); layout(); });
+          host.appendChild(cv); start();
+          return ok;
+        }
+        function texture(el) {
+          if (tex.has(el)) return tex.get(el);
+          const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, el);
+          [[gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR]].forEach(([a, b]) => gl.texParameteri(gl.TEXTURE_2D, a, b));
+          tex.set(el, t);
+          return t;
+        }
+        const bind = (u, el) => { const t = texture(el); gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); };
+        /** <img> 의 object-fit: cover, 아래 가운데와 같은 자리. 그림보다 촘촘히는 그리지 않음 */
+        function layout() {
+          if (!host || !now_) return;
+          W = host.clientWidth; H = host.clientHeight; if (W < 10 || H < 10) return;
+          const iw = now_.el.naturalWidth, ih = now_.el.naturalHeight, k = Math.max(W / iw, H / ih), w = iw * k, h = ih * k;
+          crop = [(w - W) / 2 / w, (h - H) / h, W / w, H / h];
+          if (!cv || !ok) return;
+          const g = Math.min(window.devicePixelRatio || 1, 2, 1.06 / k) * (level >= 2 ? 0.5 : 1), cw = Math.round(W * g), ch = Math.round(H * g);
+          if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; if (cv.classList.contains('on')) draw(); }
+        }
+        const kick = (u) => K.reduce((s, k) => { const t = k[0] - Math.abs(u - k[1]) * 0.55; if (t < 0) return s; const q = cl(t / 0.3, 0, 1); return s + k[2] * sm(q) * Math.exp(-Math.max(t - 0.3, 0) * 1.7); }, 0);
+        const darkOf = (p) => (place.lit ? 1 : DARK[p.v] ?? 1);
+
+        function draw() {
+          const m = was ? sm(cl(fadeT / fadeD, 0, 1)) : 1, b = was || now_;
+          gl.viewport(0, 0, cv.width, cv.height);
+          bind(0, now_.el); bind(1, b.el); bind(2, map);
+          gl.uniform4f(U.crop, ...crop); gl.uniform4f(U.ph, ...ph); gl.uniform2f(U.pk, ...pk); gl.uniform2f(U.gray, now_.gray ? 1 : 0, b.gray ? 1 : 0); gl.uniform3f(U.K1, ...K[0]); gl.uniform3f(U.K2, ...K[1]);
+          const F = { T, mixk: m, wind: cl(sig.wind / 14, 0, 1), gust: sig.gust, env: sig.env, dir: sig.dir, amp, hz: place.hz, cloudT: cT % 1, lamp, dark: darkOf(b) + (darkOf(now_) - darkOf(b)) * m, emit: place.emit || 0 };
+          for (const k in F) gl.uniform1f(U[k], F[k]);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        }
+        function tick(dt, s) {
+          Object.assign(sig, s || { wind: (currentRec() || {}).wind || 0, gust: gustOf(T), env: 0, dir: 1 });
+          const w = cl(sig.wind / 14, 0, 1); T += dt; cT += dt * (0.010 + 0.022 * w);
+          // 박자는 바람 세기로 쌓아 감 (시간×세기로 두면 바람이 바뀔 때 가지가 튐)
+          [1.5 + 1.1 * w, 4.1, 1.9, 1.8 + 2.2 * w].forEach((v, i) => { ph[i] = (ph[i] + v * dt) % TAU; });
+          pk[0] = (pk[0] + 2.6 * dt) % TAU; pk[1] = (pk[1] + 9 * dt) % TAU; K.forEach(k => { k[0] = Math.min(9, k[0] + dt); });
+          const goal = rich() ? 1 : 0.45; amp += cl(goal - amp, -dt, dt);      // 멈춘 그림에서 1초에 걸쳐 살아남
+          const lit = place.lit ? 1.02 : LAMP[now_.tone]; lamp += cl(lit - lamp, -dt / 1.2, dt / 3.5);      // 창 불은 3.5초에 걸쳐 하나씩 켜짐
+          if (was) { fadeT += dt; if (fadeT >= fadeD) { was = null; prune(); } }
+        }
+        const prune = () => { if (ok) tex.forEach((t, el) => { if (el !== map && (!now_ || el !== now_.el) && (!was || el !== was.el)) { gl.deleteTexture(t); tex.delete(el); } }); };
+        /** 2초 넘게 느리면 한 단계씩: 1 초당 20장 → 2 해상도 반 → 3 멈춘 그림 */
+        function pace(now, target) {
+          meter.n++; if (!meter.t0) { meter.t0 = now; meter.n = 0; }
+          if (now - meter.t0 < 1000) return;
+          meter.fps = meter.n * 1000 / (now - meter.t0); meter.low = meter.fps < target * 25 / 30 ? meter.low + 1 : 0; meter.t0 = now; meter.n = 0;
+          if (meter.low >= 2 && T > 4) { meter.low = 0; setLevel(level + 1); Backdrop.slowed(level); }
+        }
+        function setLevel(n) { level = cl(n | 0, 0, 3); if (level >= 3) hide(); else layout(); }
+        function hide() { if (cv) cv.classList.remove('on'); last = 0; amp = 0; meter.t0 = 0; }
+        const ready = () => ok && !!now_ && !!map && W > 0 && level < 3;
+
+        return {
+          attach(el) { host = el; },
+          /** 그림을 바꿈. fade 초. 같은 곳이면 겹쳐 바뀌고, 다른 곳이면(지도가 다름) 캔버스를 감추고 <img> 끼리 바뀐 뒤 map() 이 올 때 다시 켜짐 */
+          set(p, pic, fade) {
+            const same = place && place.id === p.id;
+            if (!same) { hide(); map = null; was = null; lamp = 0; } else if (now_ && fade > 0) { was = now_; fadeT = 0; fadeD = fade; } else was = null;
+            place = p; now_ = pic; prune(); layout();
+          },
+          map(el, id) { if (place && place.id === id && ensure()) { map = el; prune(); layout(); } },
+          clear() { hide(); now_ = was = map = place = null; prune(); },
+          /** 화면이 켜져 있는 동안 MeshArt 의 loop 가 부름. s = 캐릭터 엔진의 돌풍 신호({ wind, gust, env, dir }) 또는 null */
+          frame(now, s) {
+            if (!ready()) return false;
+            const target = rich() && level < 1 ? 30 : 20;
+            if (last && now - last < 1000 / target - 4) return false;
+            const gap = last ? now - last : 0; if (!gap || gap > 500) { meter.t0 = 0; meter.low = 0; }      // 멈췄다 돌아온 첫 장은 빠르기로 세지 않음
+            last = now; const t0 = performance.now();
+            tick(gap ? Math.min(0.1, gap / 1000) : 1 / 30, s); draw(); cv.classList.add('on');
+            meter.frames++; meter.cpu = performance.now() - t0; pace(now, target);
+            return true;
+          },
+          /** 멈춤: 마지막 장을 그대로 둠(화면을 떠나거나 시트가 덮음) */
+          pause() { last = 0; },
+          hide, layout, setLevel, kick,
+          /** 누른 자리(화면 가로 0~1)에서 바람 한 번 */
+          puff(x) { if (!ready() || !cv.classList.contains('on')) return false; K[ki ^= 1] = [0, crop[0] + x * crop[2], rich() ? 1 : 0.5]; return true; },
+          /** 화면 가로 x(0~1)에 지금 닿은 '누른 바람' 0~1.6. 캐릭터 엔진이 머리·옷자락에 더함 */
+          push: (x) => (ok && cv && cv.classList.contains('on') ? kick(crop[0] + x * crop[2]) : 0),
+          get ready() { return ready(); },
+          /** 이 폰에서는 못 씀(WebGL 없음) 또는 오늘은 멈춘 그림으로 낮춤 */
+          get off() { return dead || level >= 3; }, get on() { return !!cv && cv.classList.contains('on'); },
+          get state() { return { ...sig, T, amp, lamp, level, mix: was ? fadeT / fadeD : 1, kick: Math.max(kick(K[0][1]), kick(K[1][1])), frames: meter.frames, fps: meter.fps, cpu: meter.cpu }; },
+          get canvas() { return cv; }
+        };
+      })();
+      // =========================================================================
+      // 8-c. 캐릭터 뒤 배경 그림 (v4.21): 날마다 한 곳, 시각·날씨에 따라 그 곳의 다른 그림. 움직임은 backdrop_gl.js, 자세한 것은 docs/BACKDROP.md
+      // =========================================================================
+      const BG = [{"id":"A","name":"하늘 테라스","side":"city","when":[["12-01","02-29"]],"h":1794,"hz":0.585,"sky":[[0.0,0.508],[0.0,0.508],[0.0,0.508],[0.0,0.508],[0.0,0.508],[0.0,0.508],[0.0,0.301],[0.0,0.291],[0.0,0.274]],"map":"A.map.9a921139.webp","im":{"d":["A_d.f88009a8.webp","UklGRmAAAABXRUJQVlA4IFQAAADwAwCdASoQACMAPt1YpE23JSOiNUgC4BuJYgC7L1yDAamANADzQywAAP7spB3HZeUf8i1NTK9S5UA0QgriDBl6U1y5JRaNuTLH0cdA8Go2sHtaAAA=","#94c1f8",0,0],"k":["A_k.debfa1dd.webp","UklGRnAAAABXRUJQVlA4IGQAAADwAwCdASoQACMAPt1ao02opSMiNUgBEBuJQBai8dBNDZGkUc3EEyrYAP7YxJCWMxGQ3QbG91+2tl22qvsflcy4RFRqxIWSWBNM3GeGSccH4F8WcFekSUI5voXa0PV0nXxMFAAA","#333573",5,45],"n":["A_n.874e8316.webp","UklGRlgAAABXRUJQVlA4IEwAAACQAwCdASoQACMAPt1apE2opSOiNUgBEBuJQBXDhvjIsGGimREAAP7wCJEUw3Bl/5V60R/nvbs/AFtDQykuLJ/387yDHXnB9IHSSrAA","#081737",0,0],"g":["A_g.d5ba3df9.webp","UklGRlwAAABXRUJQVlA4IFAAAABwAwCdASoQACMAPt1Yo02opSMiNUgBEBuJZQCnFCzaQMs7c8AA/t6sQmWtLf7FjxUUQDYrRA4eTaEB/ILjZxZj4IjvGl5b5B3UJlTFPrsAAA==","#c4d1e7",0,0],"w":["A_w.f0a0ec5a.webp","UklGRmQAAABXRUJQVlA4IFgAAABwAwCdASoQACMAPuVipk2pJaOiNVgIASAciWUArhxKbVXC9YAA/u6IGFEjedF6jTZQJ+QOT9L3lroMjuLTk3r+m+RBegC38v0JxczuJVdtPKJfG9YcAAAA","#1d2e4e",0,0]}},{"id":"Bsp","name":"산책길 봄","side":"city","when":[["03-25","04-20"]],"h":1790,"hz":0.61,"sky":[[0.0,0.426],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55]],"emit":1,"map":"Bsp.map.c68668c8.webp","im":{"d":["Bsp_d.dcd0f05e.webp","UklGRmIAAABXRUJQVlA4IFYAAAAQBACdASoQACMAPulgp02pOSOiNVgIAyAdCWIAqPRKP2n5nheQKnzmAAD+7bn/EAzoi9St+qJqq+HdzbRehUQtL+2CxQurnxhqQzI5KL4io5VybWAAAA==","#8bc1fd",0,0],"k":["Bsp_k.806165cc.webp","UklGRnAAAABXRUJQVlA4IGQAAABQBACdASoQACMAPuleqE2pJSOiNVgIASAdCUAWou/wd+EQh40gim4jfCgAAP7ow9D7zeD7/vI41lyw6LNXfc4UbhcMFmJZz+LR1WhRu1EUOKmHSknWfcuyBd0PHQLxczg3ZAAA","#303472",5,55],"n":["Bsp_n.21e9885e.webp","UklGRmYAAABXRUJQVlA4IFoAAAAQBACdASoQACMAPu1cqE2ppKOiNVgIATAdiWMAAL8QCb5fd0NEcW2/sAD+9oCPOBX4ar/dJ+tL5X3J+sdmSKrbF4/dGgTnUwPXu14WPV7IsDwx80tL8EwAAAA=","#02153e",0,35]}},{"id":"Bau","name":"산책길 가을","side":"city","when":[["10-20","11-30"]],"h":1794,"hz":0.61,"sky":[[0.0,0.441],[0.0,0.542],[0.0,0.548],[0.0,0.552],[0.0,0.552],[0.0,0.552],[0.0,0.552],[0.0,0.552],[0.0,0.552]],"emit":1,"map":"Bau.map.15afe341.webp","im":{"d":["Bau_d.2c9b0604.webp","UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoQACMAPuleqE2pOKOiNVgIAxAdCWYAAMwBSk/igxLlNsAA/uyvTpXYV/+pW/VE1Vf+DcjX42FWgawVtUyMnX36mVJqfScz522xoTnFlffVcwGTKu4SrKpOKt30a3cAAAA=","#89b6ec",0,0],"k":["Bau_k.f469ef10.webp","UklGRmoAAABXRUJQVlA4IF4AAABQAwCdASoQACMAPt1cpE2opSOiNUgBEBuJZACdADdtXlOYAAD+0jf/wz1V/1HMEP961l3Z7ERTMBuz1+F2a9/orVdZHDD+yma87ST9wWHXW95JvmnjZCrWxh7eAAAA","#424e94",30,50],"n":["Bau_n.fb2d014e.webp","UklGRl4AAABXRUJQVlA4IFIAAACQAwCdASoQACMAPt1epU2opaOiNUgBEBuJYwCdADd7f1N6CN2AAP7wnsV0JIUQZbbQ9eobM82T68JCjuokHmOY6YL/hupPHzmAXUPnmIfIEAAA","#041339",0,0]}},{"id":"Bwi","name":"산책길 겨울","side":"city","when":[["12-01","02-29"]],"same":{"s":"d","z":"n"},"h":1790,"hz":0.61,"sky":[[0.0,0.53],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55]],"map":"Bwi.map.a6cbca28.webp","im":{"d":["Bwi_d.4c3fc6e3.webp","UklGRmgAAABXRUJQVlA4IFwAAADwAwCdASoQACMAPuVkpk2pOaOiNVgIAzAciUAVHolJHtm30x8gw/gAAP7spB7oB3svF3YjIwA828jX4qyfSM0tXoxZPab54IaFTbZi2lOirjvGPrrxxKokIAAAAA==","#83bdfc",0,0],"k":["Bwi_k.2536140a.webp","UklGRngAAABXRUJQVlA4IGwAAAAwBACdASoQACMAPu1eqE2ppSOiNVgIATAdiWIAnTKABs78CAa4TkG+SHAA/ujDfK8Uz08+/dmEBS8LfZceBN3CX6uVF5mbBuHc6pYnx+9mVRw23MLORc68PemonPiMP6iuptfzckBZOgdtAAA=","#333675",15,45],"n":["Bwi_n.6b620628.webp","UklGRmoAAABXRUJQVlA4IF4AAACQBACdASoQACMAPu1cqU2ppKOiNVgIATAdiUATpygAOsiTE69wFXTE/AthLAAA/vVkvOL7J5SbSn8FO2XJo08j2VKiRjfRh10GE6HgGH/UBo/yNRlynQpTxrqszwAA","#09193b",0,0]}},{"id":"C","name":"물거울 광장","side":"city","h":1794,"hz":0.592,"sky":[[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579],[0.0,0.579]],"map":"C.map.0983d605.webp","im":{"d":["C_d.d72444db.webp","UklGRmoAAABXRUJQVlA4IF4AAABQBACdASoQACMAPulgp02pJaOiNVgIASAdCWIAnTLoh0sRaP36/zGYOdAAAP7rF39bQuyQDp+1PGG/Kur7odA6V4bUrNmEtvDMZ6z+QWuUC2HMBsp3VkecyeBkVMAA","#6cb5fc",0,0],"k":["C_k.47ec8538.webp","UklGRmoAAABXRUJQVlA4IF4AAACQAwCdASoQACMAPulgp02pJaOiNVgIASAdCWQAnTlBUoAymBAAAP7Yc/8xGv9apghcVxLuMN+Fy1A62Whb45U+nBZ5hShwFEE3KlRrsjoSQdEoaus3URd1kTlqhUAA","#4659a0",25,45],"n":["C_n.de8d5ca6.webp","UklGRlwAAABXRUJQVlA4IFAAAABwAwCdASoQACMAPt1apE2opSOiNUgBEBuJYwDG9DfLcle1s4AA/vBwv0GV2flytFdNacMjIl2P99coaix+JCT854vPNKIFsju5ZHkVZqgAAA==","#031138",0,0],"g":["C_g.41cacb38.webp","UklGRlwAAABXRUJQVlA4IFAAAAAQBACdASoQACMAPulgqE2pJaQiNVgIASAdCWdh4FCPIf1loUekavcYAAD+7yDBfpTmbp5Kqyd6Ri3+AaQxiBps71fbr2b7TGUUkjDaCtkAAA==","#bccbe0",0,0],"w":["C_w.f0d654c3.webp","UklGRloAAABXRUJQVlA4IE4AAAAwAwCdASoQACMAPt1cpU2opaOiNUgBEBuJZwC7ADgPl1qAAP7wJSNIEmMG4m7DnvbU5fXlHAo0sBSqNJvWkn0EXfsTN//FVJXsSbMAAAA=","#0c1a2c",0,0]}},{"id":"D","name":"창가 방","side":"city","in":1,"h":1794,"hz":0.6,"sky":[[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528]],"map":"D.map.161095c9.webp","im":{"d":["D_d.e79cfc7b.webp","UklGRnAAAABXRUJQVlA4IGQAAAAQBACdASoQACMAPu1cqE2ppKOiNVgIATAdiWYAnTLaR0sehzOYgZwPYAD+7st/rSv68bNfCmCHF68XYy+0anXnqXz7QMyYYMtDSikED3CrJ9hDciuPMCwSHh2heuxNjuM+AAAA","#93c0fb",0,0],"k":["D_k.f92d3e0d.webp","UklGRmwAAABXRUJQVlA4IGAAAADwAwCdASoQACMAPulgqE2pJaQiNVgIASAdCWQAnS+Og78HkQBuymQAAP7ow3zaBpFRF0Jdju61aC5E535gDrKE12ZPcxsQC6xMpXJPKBjGERniekqx+yamlJGgAeeAAAA=","#2e336c",15,50],"n":["D_n.d5dd5573.webp","UklGRnYAAABXRUJQVlA4IGoAAABwBACdASoQACMAPu1qrVCppaQiqqgBMB2JZACdMuN6SH8JILiJpdW/FmFOmAD+9k2/0i+Cn+p//wrephwXOHDSAVp7lwba5FZiXxXENnvM+4zjM84tagUojdlLRFSnsMjLkrAE0INIAAAA","#0a1730",0,0]}},{"id":"U1","name":"한강 산책로","side":"city","when":[["06-01","09-10"]],"h":1576,"hz":0.586,"sky":[[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55],[0.0,0.55]],"map":"U1.map.1e65fd38.webp","im":{"d":["U1_d.ea1b5c3f.webp","UklGRl4AAABXRUJQVlA4IFIAAADwAwCdASoQAB4APu1yrU+pp6QiMAgBMB2JZACsLoABLiDf6oXebXIAAP7nEagXUlRJ5j/uDM6oUFFPoUbG0O9iM1hIpq37iGtaSjAkMwW7KAAA","#88b7f1",0,0],"k":["U1_k.3c2bff64.webp","UklGRmQAAABXRUJQVlA4IFgAAADQAwCdASoQAB4APu1kqk4ppaQiMAgBMB2JagCdAGlWo12iA2giI8AA/vhLsN/CJCZPVAZKk/1d/H22y3zgZ7DdtmeQPkQoxQ64DDaeqggK0nr5F8cKYAAA","#2e3570",0,15],"n":["U1_n.f8243384.webp","UklGRlQAAABXRUJQVlA4IEgAAABwAwCdASoQAB4APu1qrU8zpiQiMAgCcB2JQBOgBZtoULJDIAAA/vA8vKoAVq0m0kPxNU+l952dgJruCgZ2nIrEMOJYUUEcUAA=","#010d33",0,0]}},{"id":"U2","name":"지하철역 앞","side":"city","when":[["02-20","04-05"]],"h":1594,"hz":0.6,"sky":[[0.0,0.425],[0.0,0.425],[0.0,0.425],[0.075,0.425],[0.086,0.425],[0.199,0.425],[0.305,0.425],[0.308,0.425],[0.361,0.425]],"map":"U2.map.7878c899.webp","im":{"d":["U2_d.78977666.webp","UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoQAB8APu1kqk4ppaQiMAgBMB2JYgC7AGlf3jNGJ1cY7AAA/vfpTO634Cyq7is4dWPjNALS1zZgCGtFF+De/7U7h+Xq2fXlCRf1gUu6HlEEWTsUg7YZLK6qSlU2P9AGAAA=","#afc8ee",0,0],"k":["U2_k.aab4ebd1.webp","UklGRnYAAABXRUJQVlA4IGoAAACwAwCdASoQAB8APu1iqU2ppaOiMAgBMB2JbACdMoAKRcq/fXifTAD+9qj5Jbk27W4yD00Th0e2zI5QdhrwJCmEX42gUan6u1GJl0Apd9jynJRqGSvSINrfzF/4yywGUNGnnfv2ew+AAAAA","#443f6f",15,35],"n":["U2_n.ab417d67.webp","UklGRmwAAABXRUJQVlA4IGAAAADQAwCdASoQAB8APu1kqk2ppaQiMAgBMB2JQBYdjSvtuDfQstXCtgAA/v1T9jBGnCkdYb9lk0Nsdte0uLbZ5xW4T0QIji/FDP3jMAfBoFkROODNdtON3fdX8/p9aTVlAAA=","#112242",0,0]}},{"id":"U3","name":"비 골목","side":"city","h":1572,"hz":0.6,"sky":[[0.0,0.412],[0.0,0.45],[0.0,0.454],[0.0,0.466],[0.0,0.466],[0.0,0.466],[0.0,0.466],[0.0,0.466],[0.0,0.458]],"lit":1,"map":"U3.map.29cdfa39.webp","im":{"g":["U3_g.74a65842.webp","UklGRnoAAABXRUJQVlA4IG4AAACQAwCdASoQAB4APu1kqU2ppaQiMAgBMB2JQBOgDS4b2lVrH+GAAP7z27WE4ksKQNW5yrYpuokDC+c44vC0sU7LrcbyIOlHq6AK0lyS85sYTLQ3MNGpqHHFeX7vRc559SfagRCwej5p+2tgXYAAAA==","#b3c3d5",0,0],"w":["U3_w.f79a309e.webp","UklGRmYAAABXRUJQVlA4IFoAAABQAwCdASoQAB4APu1kqk4ppaQiMAgBMB2JZACdMoR4GIo8gAD+9WC+4PPor/cCl8YSUCysQJPFpbBThsGsy034zsj7VfoGa0N18++S4COT98x2bsSDLMMQoAA=","#1c3254",0,0]}},{"id":"U4","name":"옥상 빨래","side":"city","when":[["06-01","09-10"]],"h":1637,"hz":0.6,"sky":[[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487]],"emit":1,"map":"U4.map.58ebfe27.webp","im":{"d":["U4_d.d9f39193.webp","UklGRngAAABXRUJQVlA4IGwAAABwBACdASoQACAAPu1Ct1apoqakGAEwHYlsAJ0yhHAAKl3MDn0lF6XNWE8goAD+i65EovDSujknFY8y42vVV8mNBzQYdkPbTWB3d8OG63g3YaFx8G8qkTNUGFr9IOFVP1AiQJ+5z9dZhk+F4AA=","#8ebff4",0,0],"k":["U4_k.be26b3b5.webp","UklGRnwAAABXRUJQVlA4IHAAAAAQBACdASoQACAAPu1mqk4ppaOiMAgBMB2JagCxG1yFpphBVDReKZVYAAD+95UmFj8o6SR3w5d9uwiTcSp6Z8ueyW5SJuST1RCP9XZ64jOvcbxqWWbwECNLEd9vuLznM/kmfk19jIlsYJ0usB92IBAA","#393a75",35,35],"n":["U4_n.78d2582f.webp","UklGRngAAABXRUJQVlA4IGwAAAAwBACdASoQACAAPu1yrU+pp6QiMAgBMB2JQBOmUABqC3/cSx0DshwmfAAA/u6DtFPECIBWonWhr64oU4NOCnYaHr2lpPkLxmfSXQcdhcpyYXJt+xOF1AQVgUDuNnFttcUm8XJgsjpucwcLAAA=","#0b2348",5,5]}},{"id":"U5","name":"고궁 돌담길","side":"city","when":[["10-20","11-30"]],"h":1752,"hz":0.62,"sky":[[0.0,0.418],[0.0,0.425],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428]],"map":"U5.map.4786daf4.webp","im":{"d":["U5_d.6f657194.webp","UklGRmwAAABXRUJQVlA4IGAAAACwAwCdASoQACIAPu1eqE2ppSOiNVgIATAdiWIAqPRKStX9lPYrAAD+7yG6rnQ0x3HrrXn1pZY0o6qp2xdDQs+Y4UbyZpbQn5NJZgrhFBwwmEXe2Io1w47Xm2IPWeSwAAA=","#a0cafc",0,0],"k":["U5_k.0cd5d4d4.webp","UklGRmwAAABXRUJQVlA4IGAAAAAwBACdASoQACIAPu1irE4ppaSiKqwBMB2JaACdMoAG1vwH8oPeBjnbLAAA/uw3qa9OwcckO+XkcegG4ygkxLFSJ7cj+9COCYFQ+DR0MUqsrTliCFzA2uRLtfoSU26QAAA=","#30346c",15,50],"n":["U5_n.60918be4.webp","UklGRl4AAABXRUJQVlA4IFIAAAAwBACdASoQACIAPuVkpk2pJiOjNVgIASAciUAW2Qitp+9SYgqM9Afo1AAA/vVr2TJvsgZxwC11ZagAA5eTk/S9UBnaAj0i+wryJxONPlgJL+YA","#01153f",0,30]}},{"id":"U6","name":"한옥 골목 눈","side":"city","when":[["12-01","02-29"]],"h":1570,"hz":0.64,"sky":[[0.0,0.447],[0.0,0.45],[0.0,0.531],[0.0,0.531],[0.0,0.531],[0.0,0.531],[0.0,0.531],[0.0,0.531],[0.0,0.531]],"map":"U6.map.d983dd37.webp","im":{"s":["U6_s.eba6b851.webp","UklGRmIAAABXRUJQVlA4IFYAAAAQBACdASoQAB4APu1iqk2ppaQiMAgBMB2JQBOl0AAlxBwzSw2VjTJaAAD+9+2G5jUY0mtWe5HCIf5JQmsUjD17/7IQCsiqfGZzX/XVgEZeaSmXEihwAA==","#aacdfd",0,0],"z":["U6_z.b82f8829.webp","UklGRlwAAABXRUJQVlA4IFAAAACwAwCdASoQAB4APu1kq04ppaQiMAgBMB2JQBWADSv2glem4CUgAAD+/VFdAVM9pERunjzGKp9/FDzW9g/QdVU9fjW6MY8znnGg53F3tOpAAA==","#02153e",0,0]}},{"id":"U7","name":"연말 광장","side":"city","when":[["12-01","12-31"]],"h":1572,"hz":0.62,"sky":[[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454],[0.0,0.454]],"lit":1,"map":"U7.map.5f580237.webp","im":{"d":["U7_d.f8b7fc0f.webp","UklGRmQAAABXRUJQVlA4IFgAAADwAwCdASoQAB4APu1iqU2ppaOiMAgBMB2JZgCdLoABLggPE/NcnwywAP7nFA9DNZJmruVq3E97OA/3By5LucE/kv62vaAgfF5xsUwHb4ij3zcMIFWKRAAA","#7eafe9",0,0],"k":["U7_k.47df7010.webp","UklGRmwAAABXRUJQVlA4IGAAAACQAwCdASoQAB4APu1iqU2ppaOiMAgBMB2JbACdAGlWnYvDrTeAAP74ZkvA+y+5tteecexbsN5iPppv/M34SjUIzphFuVHyTrunauh96MUOQo4FtbjpPWHmFyhct9UGAAA=","#2d326a",10,30],"n":["U7_n.149a361e.webp","UklGRmgAAABXRUJQVlA4IFwAAABwAwCdASoQAB4APu1iqk4ppaQiMAgBMB2JZAC06Hao3Jx58wAA/vi7j9Wf42/9duhN/9sw/06Pp2v9RPYRxeYmpu3sYTTDH2VQ9y9p1j/zhnxjqPiphUGmwAAAAA==","#0b1a40",0,0]}},{"id":"U8","name":"동네 가게 앞","side":"city","when":[["06-01","09-10"]],"h":1749,"hz":0.62,"sky":[[0.0,0.37],[0.0,0.394],[0.0,0.394],[0.0,0.397],[0.0,0.414],[0.0,0.445],[0.0,0.449],[0.0,0.466],[0.0,0.466]],"map":"U8.map.bc69f03a.webp","im":{"d":["U8_d.9d5e2004.webp","UklGRngAAABXRUJQVlA4IGwAAACwBACdASoQACIAPu1aqU2ppKOiNVgIATAdiWIAqPRFbWZld5TlbruWKHR1bTPAAP7S5/lBoG6yoMSAtcn6lb9EzAKt1xc0RX2QMmFTzlhAG9OGUl8mX6d4Hfo1tj+LrtqzGB7K/L9vQg7AAAA=","#95bcf4",0,50],"k":["U8_k.9b26dbc5.webp","UklGRn4AAABXRUJQVlA4IHIAAABQBACdASoQACIAPu1irE2ppaSiKqwBMB2JaACdMoAG1vzyMPieL7nzd/yAAP7r2HMby7BPIs8UEkpHnSoH8XX4S3pBk0+EvE6Q95o5UXdZtG3LW8wVLpzay/hCpkFJYKO5zNJQcXWdTkM8a1D9TgGyAAA=","#303772",20,50],"n":["U8_n.4453c663.webp","UklGRmwAAABXRUJQVlA4IGAAAABQBACdASoQACIAPu1irU2ppaSiKqwBMB2JZACdMyGHtRH+4IyW1AuVuLsAAP7w2hfJTMeWZgONrkcme1UWryiOiQLyyvMBWkbjRICMvykg33mLKN7UgB492JUCHHn4IAA=","#081e46",0,0]}},{"id":"R1","name":"황금 들녘","side":"country","when":[["09-20","10-31"]],"h":1594,"hz":0.59,"sky":[[0.0,0.459],[0.0,0.459],[0.0,0.459],[0.075,0.459],[0.109,0.459],[0.244,0.459],[0.263,0.459],[0.267,0.459],[0.263,0.459]],"emit":1,"map":"R1.map.b4414589.webp","im":{"d":["R1_d.61e9dac1.webp","UklGRogAAABXRUJQVlA4IHwAAABwBACdASoQAB8APu1krU6ppaSiMAgBMB2JbACdMoMYGWVhMnLeH9RnA/zwwAD+83TvmnZetY9dGyFBh+Piq7DkJ1BZnDVNgDMTgckmmswAFf6fkp7eC7HkuknPmc7A9xYrLZwakWfgcTCo1heJZZtWSh++VEE6kiN7RAAA","#a2a8c2",0,0],"k":["R1_k.bf2b87fe.webp","UklGRooAAABXRUJQVlA4IH4AAADwAwCdASoQAB8APu1orU2ppqSiMAgBMB2JagCdEf/uMAU9RvyLrgAAAP73lE34QL+8w5BFu+iPx1255Y0zUDVAds3T1QDfeflf4NO1ON8szF0D2Ua36tLBPIYRp46hhgaRqaRStFeeJwudBim6sc2qPDISsq2IIGyaOloY0AA=","#553a57",20,35],"n":["R1_n.1d3105a3.webp","UklGRmgAAABXRUJQVlA4IFwAAAAQBACdASoQAB8APu1orU6ppiSiMAgBMB2JaACdMoAKOxkcgJpRy3LJgAD+/QJPfXO+J9yqyV9nUDEBBLxf/8qe8Ty7U0Jx2DuTlGxoDI5EzcZRvem8uU0OcNTYAA==","#1f2138",0,0]}},{"id":"R2","name":"간이역 눈","side":"country","when":[["12-01","02-29"]],"h":1753,"hz":0.6,"sky":[[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455],[0.0,0.455]],"map":"R2.map.9c827f97.webp","im":{"s":["R2_s.1c09ce34.webp","UklGRlwAAABXRUJQVlA4IFAAAADwAwCdASoQACIAPu1kq04ppaQiKqwBMB2JZQCdMxgHTUu7Vae2fYwAAP7wqcdWfnzdcovwcN+2Pwj575FSmYep72YeQkLJaxaGTyCftgAAAA==","#c4daf9",0,0],"z":["R2_z.3918581b.webp","UklGRloAAABXRUJQVlA4IE4AAADQAwCdASoQACIAPu1cqE2ppKQiNVgIATAdiWMAwzRKHvNDpcCgTcAA/vHmi8HO1bH2fUHxlZd5uLI1ULqzytTg7Ws6aRWGHPGZKYLQAAA=","#06193d",0,0]}},{"id":"R3","name":"바닷가 방파제","side":"country","when":[["06-01","09-10"]],"h":1570,"hz":0.578,"sky":[[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481],[0.0,0.481]],"emit":1,"map":"R3.map.af419615.webp","im":{"d":["R3_d.d084b6a5.webp","UklGRmYAAABXRUJQVlA4IFoAAABQAwCdASoQAB4APu1iqk2ppaQiMAgBMB2JagCdAGlfjBz/8AD+8crnKb2Owxw+5TBLkt5Q9ODf3B/TD8Hjev/AfiD6U4c9Q3NqN2tSRzyw82QJxJNSS9cnpAA=","#8dc3fb",0,0],"k":["R3_k.e29e42f5.webp","UklGRmwAAABXRUJQVlA4IGAAAABwAwCdASoQAB4APu1iqU2ppaOiMAgBMB2JbACw7GlWlpL9TiAA/vanyCGkp3w0JSIvkbVWeR3eOytP/m/7g/UDR43gBf66QdqvMMwveW7yW5qbplhITmzz5hZSVOA8mAA=","#323974",35,40],"n":["R3_n.60648d43.webp","UklGRl4AAABXRUJQVlA4IFIAAADwAwCdASoQAB4APu1oqk6ppiQiMAgBMB2JYgCsLoABLiDe1IlYTLoAAP78/2gcre2OBlZVGp39OuLrHw79tmEGkd3gnqYIgYrwrdcTLUmU4AAA","#011845",0,0]}},{"id":"R4","name":"유채꽃 돌담","side":"country","when":[["03-20","05-05"]],"h":1594,"hz":0.575,"sky":[[0.0,0.421],[0.0,0.545],[0.0,0.545],[0.0,0.545],[0.0,0.545],[0.0,0.545],[0.0,0.53],[0.0,0.526],[0.0,0.526]],"emit":1,"map":"R4.map.45023f8f.webp","im":{"d":["R4_d.b41c8451.webp","UklGRmQAAABXRUJQVlA4IFgAAADQAwCdASoQAB8APu1iqU2ppaOiMAgBMB2JZACxGoABLiDeVEe2RQAA/vfjF3myfHgRb1Tf9H1uqDi9T9amP6plbKFjFboRE5clvtj+bX0L0I6jdvcCQAAA","#a7d3fd",0,0],"k":["R4_k.c0c877ed.webp","UklGRmoAAABXRUJQVlA4IF4AAACwAwCdASoQAB8APu1iqU2ppaOiMAgBMB2JbACsAGlXGAcJStcdwAD+95Qf2A9j55DxLY73Xg+j/Dn2xsrqBqFB3sbDsDtWlQzsa18ToM6VHPRQdqz2qM5nbCWQwAAA","#31356e",20,35],"n":["R4_n.30e7082c.webp","UklGRmYAAABXRUJQVlA4IFoAAADwAwCdASoQAB8APu1mqk4ppaOiMAgBMB2JYgCdAGlftFu1Mn8lyrQAAP79UW35Bo2XpDiE70Q/M9FPUyv6u/O34CsoOd4NkiwIR5Xrwrq5M+skM12WVsxAAAA=","#00174a",0,0]}},{"id":"R5","name":"시골 정류장 비","side":"country","when":[["06-01","09-10"]],"h":1596,"hz":0.6,"sky":[[0.0,0.398],[0.0,0.406],[0.0,0.406],[0.0,0.406],[0.0,0.406],[0.0,0.406],[0.0,0.406],[0.0,0.406],[0.0,0.406]],"map":"R5.map.a22f2bdb.webp","im":{"g":["R5_g.57bffd33.webp","UklGRmgAAABXRUJQVlA4IFwAAADQAwCdASoQAB8APu1kq04ppaQiMAgBMB2JQBWADSvxL+gtBDMaW4AA/vqlD3LRsW9pzqn+Sf1XYiAuv/GWfRS92doqqZDcfr1pbm3w/9mghjZ6K8SnmHZG3QAAAA==","#c1def8",0,0],"w":["R5_w.e051858d.webp","UklGRlIAAABXRUJQVlA4IEYAAADwAgCdASoQAB8APu1iqU2ppaOiMAgBMB2JZQCsAHFYAAD+9+6D26XIUT2zfcKvV8Ihc3g6upAcY1B/PPTDpEL4EqG3QAAA","#172434",0,0]}},{"id":"R6","name":"감나무 마당","side":"country","when":[["10-15","12-10"]],"h":1361,"hz":0.66,"sky":[[0.0,0.507],[0.0,0.515],[0.0,0.515],[0.0,0.515],[0.0,0.515],[0.0,0.515],[0.0,0.515],[0.0,0.515],[0.0,0.515]],"map":"R6.map.5c5c412c.webp","im":{"d":["R6_d.0057a70d.webp","UklGRmYAAABXRUJQVlA4IFoAAAAQBACdASoQABoAPu1yrU+pp6QiMAgBMB2JagCdMoRwACnHzMtF8k5OAAD+iwBSqORTAdb9mdQCOsDhtVcc+y6CjVSGVkB9r5y72K2N7nqQhN6VPMs8m1YsAAA=","#84b1eb",0,0],"k":["R6_k.f9b08e56.webp","UklGRmgAAABXRUJQVlA4IFwAAADQAwCdASoQABoAPu1krU6ppaSiMAgBMB2JZACdMoADTcGBy4OMsAAA/tjBzPBuHFTJnNVGK0/e3+q/x5bTqBDJvhhtfZYupxXZvUvHshGhY36wcELzcsaQ7eAAAA==","#2c306a",0,0],"n":["R6_n.e217c8f2.webp","UklGRlYAAABXRUJQVlA4IEoAAAAQAwCdASoQABoAPu1iqk2ppaQiMAgBMB2JQAAj3WLcetAA/v3ZSt/whUEzr/phHJD/4u7ESngXev9JdF7SVz5ZcK/O+rc4qh0QAA==","#020f30",0,0]}},{"id":"R7","name":"산골 겨울밤","side":"country","when":[["12-01","02-29"]],"h":1597,"hz":0.62,"sky":[[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451],[0.0,0.451]],"map":"R7.map.dccf5822.webp","im":{"d":["R7_d.347edf47.webp","UklGRmoAAABXRUJQVlA4IF4AAAAQBACdASoQAB8APu1iqk4ppaQiMAgBMB2JZACdMoAKSFv8np/4u3rUAAD+7ZGyUVb/ho9cHjKN7/3B7mctqDF/1q5vZAWSc+oSGTywSJNUUsjeIx3f04sqzU+TwAAA","#89b8f4",0,0],"k":["R7_k.d417cc36.webp","UklGRmoAAABXRUJQVlA4IF4AAACwAwCdASoQAB8APu1iqU2ppaQiMAgBMB2JagCsAGlWsTzpX+XwQAD+9qfLd1Kx5oiQHXy8G9sTw0Oluof+ZvwlTUUTvK9+uPWO/n7BsSVgzvCG5MsC+HiUaYi5vgAA","#333572",25,40],"n":["R7_n.00fe9a3c.webp","UklGRlgAAABXRUJQVlA4IEwAAACQAwCdASoQAB8APu1iqU2ppaOiMAgBMB2JQBOgDSvamQUbqFBAAP79ADId1NSADeQ4+D6idiPGDnbDCckvDLwyS8F36X4CY4VrgAAA","#09183c",0,0]}},{"id":"R8","name":"강가 물안개","side":"country","when":[["03-01","11-30"]],"h":1594,"hz":0.585,"sky":[[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485],[0.0,0.485]],"map":"R8.map.8e1b18a1.webp","im":{"d":["R8_d.7cfe0062.webp","UklGRl4AAABXRUJQVlA4IFIAAADQAwCdASoQAB8APu1kqk4ppaQiMAgBMB2JZACw7Glfvbuiglj9KAAA/vcDN06fBcsXzf1d+dsztaHEfXroAY/6T3ZYz4M9BO6UYz9iADNg5tAA","#a8cbfc",0,0],"k":["R8_k.d5e3ae2c.webp","UklGRl4AAABXRUJQVlA4IFIAAADQAwCdASoQAB8APu1iqU2ppaQiMAgBMB2JaACdGuABFrVhctJmFkAA/vhmIJqsIyL4dflH8L+rvzt50NKXOXRHsHmmTa0rc1/Ymcd5BM0Z1eAA","#2d326a",0,15],"n":["R8_n.51c87337.webp","UklGRloAAABXRUJQVlA4IE4AAACQAwCdASoQAB8APu1iqk4ppaQiMAgBMB2JYgCdOUE6UBAnoRIAAP7vV79uUvxfsECiHnJNOPSLNQzn/f+8vEc0sXHovfc8WO8CUtcQAAA=","#051944",0,0]}},{"id":"U9","name":"벚꽃 아파트 길","side":"city","when":[["03-25","04-20"]],"h":1908,"hz":0.66,"sky":[[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497],[0.0,0.497]],"map":"U9.map.0344c8f8.webp","im":{"d":["U9_d.abbbdea0.webp","UklGRmIAAABXRUJQVlA4IFYAAADwAwCdASoQACUAPu1kqk6ppaOiKqwBMB2JYgC06ErJgmX0FQxBq+8AAP7wEd6L4q3i7aKgQB1xc2QBiDZxniJ4mnQIDYmlqDwcniA3SQSevEKBTgYIAA==","#a4cafc",0,0],"k":["U9_k.82dda923.webp","UklGRnwAAABXRUJQVlA4IHAAAAAwBACdASoQACUAPu1qrVCppaQiqqgBMB2JZgCxHt8JDy/GK9QPJi+pGgAA/vRNdi33ArUZU/o/z1wH4frc7fCVF5gAwsDyRbBDTPYcW7zJSVIODDsQ1U68GPUupeLwLvacmU69fQTqbqYiXm5EAAAA","#2e3172",25,50],"n":["U9_n.5d71453a.webp","UklGRmwAAABXRUJQVlA4IGAAAADQAwCdASoQACUAPu1mqE8ppaOiKqwBMB2JYwCsAEq+C5cgctR/UYAA/vW/Mm/AkrbQKyD4t5II2PI6zX1ozJGa/VxHAUbuf+e3YwT7mLj12qD+PlabcmTRTa2EW6QgAAA=","#010d33",0,20]}},{"id":"U10","name":"육교 위","side":"city","h":1794,"hz":0.655,"sky":[[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488]],"map":"U10.map.f18566d8.webp","im":{"g":["U10_g.2a42ceb6.webp","UklGRloAAABXRUJQVlA4IE4AAAAwBACdASoQACMAPu1mqU8ppaQiKqwBMB2JZwDDNFJWP25qwJLG4ZrcjYAA/vE8Pym500VpEIIsmehDEV2CCYIefO/P6Iy6ga2KuQQxIAA=","#cddef5",0,0],"w":["U10_w.8f3502f8.webp","UklGRlwAAABXRUJQVlA4IFAAAAAQBACdASoQACMAPt1YpE2rpSOiNUgBcBuJZwC06Dd/PPF2571ytdkxgAD+73yxwlJuw5lS9j9Nk9md60ItzOIavOVO3OeE/PaLiqEq4QAAAA==","#172539",0,0]}},{"id":"U11","name":"봄비 횡단보도","side":"city","when":[["03-01","05-31"]],"h":1794,"hz":0.68,"sky":[[0.0,0.425],[0.0,0.452],[0.0,0.498],[0.0,0.498],[0.0,0.498],[0.0,0.498],[0.0,0.498],[0.0,0.498],[0.0,0.498]],"map":"U11.map.e5639f18.webp","im":{"g":["U11_g.ba5712ae.webp","UklGRmAAAABXRUJQVlA4IFQAAACwAwCdASoQACMAPu1irE2ppaSiKqwBMB2JZQDCgEXszM4yEwjuAAD+83Gm/RaXoWa+AlbJ3pTNOq/VFJqptx9OFWsiskK720MlW0FnxvZP1oL1wAA=","#d1def3",0,0],"w":["U11_w.141f523f.webp","UklGRmAAAABXRUJQVlA4IFQAAABQBACdASoQACMAPulgpk2pJaOiNVgIASAdCWUAvzhOL9TwK3FoOpM+1tAAAP7w2g7Sp5iAsvt9BN2HRanNagHs3GwDuWtf2NQFqOqHabaqLGwwAAA=","#0f1a2d",0,0]}},{"id":"U12","name":"장마철 빌라 골목","side":"city","when":[["06-01","09-10"]],"h":1794,"hz":0.72,"sky":[[0.0,0.482],[0.0,0.515],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.525]],"map":"U12.map.7899d5f9.webp","im":{"g":["U12_g.5b5ddb94.webp","UklGRnQAAABXRUJQVlA4IGgAAAAQBACdASoQACMAPu1mp08ppaMiKqwBMB2JZQC90EXtQfruib0+x3DW4AD+9gHv++S2CV1/2bvX/cgRyx1wJ5j7aZPcdJv3TK8rxoFsUWk+FvzhP31r+wjfsvijoEBPFmQrspuzUeAAAA==","#dce1ec",0,0],"w":["U12_w.02052649.webp","UklGRmAAAABXRUJQVlA4IFQAAADQAwCdASoQACMAPu1iq04ppaQiKqwBMB2JZQDA3ErEHzQ8nkgB0nAA/vGq8Ti4Nyn/LQDOhUFXeziEdqQnP5OpVo1O5mM0WJ2rF31d5kiakSKfoAA=","#161f2e",0,0]}},{"id":"U13","name":"여름 천변 산책로","side":"city","when":[["06-01","09-10"]],"h":1794,"hz":0.6,"sky":[[0.0,0.388],[0.0,0.405],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488]],"map":"U13.map.e9ff2101.webp","im":{"d":["U13_d.bec76da0.webp","UklGRnwAAABXRUJQVlA4IHAAAADwAwCdASoQACMAPu1mp08ppaMiKqwBMB2JZACdOUAB2hnHXH3Cc7CAAP6ufYNZdWGIpop/skvUndcvmYh33lDZbx+I/QeI8nFK9P0wmaYL+5NeO/mYGrIHFw72azLGk0YEzkwVceRXxSUJ/W5fW4AA","#7cadec",0,10],"k":["U13_k.c0e94b7e.webp","UklGRn4AAABXRUJQVlA4IHIAAACQAwCdASoQACMAPu1kqU6ppaOiKqwBMB2JZgCsAEXnNDSRFamyAP7wxBNQE624ymB3dnsP1dCTne3/meql2o4NwPLXmjaVFILikcd1yQCAMZbGCAOsjHP2v7VguxL965iSTA84m3LOya9ztx787yGcAAA=","#292d66",5,50],"n":["U13_n.813ad463.webp","UklGRmQAAABXRUJQVlA4IFgAAAAQBACdASoQACMAPu1kq04ppaQiKqwBMB2JQBOnKCqUBgSAXJomlz9sAAD+93IQCo86vLI6WaXg+kziSBwS8DyjOAH2FP9HHjubO/ZmzdzqGNMpHk1aAAAA","#06163e",0,0]}},{"id":"U14","name":"대학 벽돌 광장","side":"city","when":[["09-20","11-30"]],"h":1794,"hz":0.68,"sky":[[0.0,0.428],[0.0,0.445],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518]],"map":"U14.map.e6ce61c5.webp","im":{"d":["U14_d.5b5ee95c.webp","UklGRm4AAABXRUJQVlA4IGIAAADwAwCdASoQACMAPu1iq04ppaQiKqwBMB2JZgCxHy/G15lFAEy5vJMkAP7nC80amwr6e3l+gHeXwZhRJlKlJVvGK/w73TMCGq5j93FvyRBF6k8jGOBg0wz5PJiCGWGbpwAAAA==","#a0c7fb",0,15],"k":["U14_k.138f2927.webp","UklGRnAAAABXRUJQVlA4IGQAAACQBACdASoQACMAPu1kq04ppaQiKqwBMB2JZACdMoSCmFbll2y2clsC++enHMAA/uvYu730rzzqd4tonUlSuGwG0wWbm8gvQEzPsMtos7wUmsA/61Q6mGB3EfgKAhxMpwR9k3AA","#323471",5,45],"n":["U14_n.18e92351.webp","UklGRmQAAABXRUJQVlA4IFgAAABQBACdASoQACMAPu1aqU2ppKOiNVgIATAdiUAToAitrLO3zSeMwZ2c3sOgAP73cX3ZuUXO1bH2fCMNBbAYsJOx/aGW9fbvJshjj2AfZKCx+YV08M4RCpAA","#020f32",0,5]}},{"id":"U15","name":"안개 낀 다리 보행로","side":"city","h":1794,"hz":0.595,"sky":[[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488]],"map":"U15.map.cf89267c.webp","im":{"g":["U15_g.f9631265.webp","UklGRlgAAABXRUJQVlA4IEwAAADQAwCdASoQACMAPuleqE2pJSQiNVgIASAdCWMAnQBKRRJ0cOO3dAAA/vAPxcVerzKbSIPoU6APfJ8eWq2oxAhFEWRTeXHhMMHXQAAA","#c5daf7",0,0],"w":["U15_w.35c4f82a.webp","UklGRloAAABXRUJQVlA4IE4AAACQAwCdASoQACMAPu1cqE2priQiNVgIAcAdiWUAs4BKb3XhOSAAAP7wcLwD0dj3BIYw0cw0Y47ZuYIVR7v6dNByjvGyKTIgoY9kIBcRAAA=","#192538",0,0]}},{"id":"U16","name":"학교 운동장","side":"city","when":[["03-01","11-30"]],"h":1790,"hz":0.65,"sky":[[0.0,0.507],[0.0,0.547],[0.0,0.547],[0.0,0.547],[0.0,0.547],[0.0,0.547],[0.0,0.547],[0.0,0.547],[0.0,0.547]],"map":"U16.map.7a8c7eca.webp","im":{"d":["U16_d.de8c97d7.webp","UklGRnIAAABXRUJQVlA4IGYAAACwAwCdASoQACMAPu1aqE2ppKQiNVgIATAdiWYAuwBKS5ay02COAAD+6U4/8o8/6hWCFh/5JepPsVU8J84d2c2+Eds69doH0Ori4Z8Bxtz5nTHu1Yrv9s5Znqw09/lI9oNKvo2gAAA=","#659ce4",0,0],"k":["U16_k.bdbf89aa.webp","UklGRmoAAABXRUJQVlA4IF4AAAAQBACdASoQACMAPulip02pJaOiNVgIASAdCWIAnTKABs77yEOa0V7HNAD+69i7vfROd5/I1V/JUn/yuh5jiOAGIOdhmhoMBTGvoI+IBEHrmwQeKKT5D2wUAh1ZEQAA","#2b3067",0,45],"n":["U16_n.a2ca305e.webp","UklGRlQAAABXRUJQVlA4IEgAAADQAwCdASoQACMAPt1epU2opaOiNUgBEBuJYwCsADd/e18sfelhNgAA/vDaDrGWU3Oy5EjXLIRXick2VCml6lo+ofXVUXaAAAA=","#020f2c",0,0]}},{"id":"U17","name":"서리 낀 아파트 입구","side":"city","when":[["12-01","02-29"]],"h":1794,"hz":0.72,"sky":[[0.0,0.452],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458]],"map":"U17.map.3e24e288.webp","im":{"d":["U17_d.ea682f6e.webp","UklGRmgAAABXRUJQVlA4IFwAAABwAwCdASoQACMAPu1oq1CppaO4qqgDEB2JQBfnDNKOj8DfYgAA/vGC36lB30kv1E+VnNdW/X3lCvuDFJa/21e/s5SN9InJQ08NL6feWf73P/XnBLd+ohwP3I9AAA==","#9ec7fb",0,0],"k":["U17_k.aed857e7.webp","UklGRnYAAABXRUJQVlA4IGoAAAAwBACdASoQACMAPu1kqU6ppaOiKqwBMB2JaACdAEXnMNbiHfNZ5N28I6gA/u5+43gZRnBX//UrfqiVy50hIyeybzhySo6idjoKte+rB2CthWJEBCcjuzcFTb0Iu+KNaGrm2bJtrDBLgQAA","#323573",15,50],"n":["U17_n.efee01ad.webp","UklGRm4AAABXRUJQVlA4IGIAAAAQAwCdASoQACMAPu1mqE8ppaOiKqwBMB2JR6TjUvl3voAA/vT8tY88jnez6jeUBq/fsRo9/mdmOPjwj9ZJPUujlaxOfj0jrg7QfsqLbLOhzmeO1G8vWxz5wgj5PmB4+CT0AA==","#021037",0,0]}},{"id":"U18","name":"호수공원 데크","side":"city","h":1794,"hz":0.55,"sky":[[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458],[0.0,0.458]],"map":"U18.map.1aad40dd.webp","im":{"d":["U18_d.5860a44f.webp","UklGRm4AAABXRUJQVlA4IGIAAADQAwCdASoQACMAPu1kqk4ppaOiKqwBMB2JZgCdL0EEBZ25LwPAmSQA/u6WP9so/5bja+KFEAwjRP4iYpuEze4tNhnEWh1xv11t84KUAYtjcAuaWIMrDdUO2ANxWN24hiQAAA==","#7fb9f7",0,0],"k":["U18_k.f347419f.webp","UklGRnIAAABXRUJQVlA4IGYAAACwBACdASoQACMAPu1orFEppaQiqqgBMB2JaACdL0nqAND+JoNRwrH+KTvFexeAAP70jFyxR59gnasP2pzwJiYU4wacszUXRD300kuhjKKpmuuAUAIZ+ANYHApdcNODCSy3dWRIQAA=","#2d3370",25,55],"n":["U18_n.c5df2e08.webp","UklGRmwAAABXRUJQVlA4IGAAAABQBACdASoQACMAPu1irE2ppaSiKqwBMB2JQBbZCL2jUM1zce+YnVo7DS0AAP73dCh5u7uztF0THRGKJ+erTCh/aRzeKKg4uRcDAEyAYAML4My3fKIi3W+NmaNVTeAAAAA=","#02153d",0,0],"g":["U18_g.9f34dd5e.webp","UklGRlwAAABXRUJQVlA4IFAAAADwAwCdASoQACMAPu1mqE8ppaOiKqwBMB2JZVuWVLMgbTOu6qSf3GBwAP7wLZ4jIjXkJPeVUhXhIsx/JXtA4yH5lDz1ewhKl0muL/Elb9bAAA==","#c5ccda",0,0],"w":["U18_w.27fa98a2.webp","UklGRl4AAABXRUJQVlA4IFIAAADwAwCdASoQACMAPu1kqU6ppaOiKqwBMB2JYwAAzYbRR6cJ3LVQv7UAAP7ycYk8VyJ2HfbJ3pflShYnmtebjSJEVHFU5YJh3ZMAbx6fyT58PAAA","#142132",0,0]}},{"id":"U19","name":"눈 오는 놀이터 길","side":"city","when":[["12-01","02-29"]],"h":1794,"hz":0.65,"sky":[[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428],[0.0,0.428]],"map":"U19.map.2952eba2.webp","im":{"s":["U19_s.2e137e77.webp","UklGRlIAAABXRUJQVlA4IEYAAACwAwCdASoQACMAPt1apU2opSOiNUgBEBuJZwDE2EGg53W8GlewjAD+6r77WFbemBVMuUJqUa8MKnFNVeMCBrgQgVpdIGAA","#b4bacb",0,0],"z":["U19_z.3c3a06b2.webp","UklGRlgAAABXRUJQVlA4IEwAAABQAwCdASoQACMAPt1apE2opSOiNUgBEBuJYwCdADbSK/86AAD+8FcrUqVGtpg6rFpEILku0Ey/S0TGiH1hwTAjxWGvoiJHfVMyHAAA","#091b45",0,0]}},{"id":"U20","name":"겨울비 가로수길","side":"city","when":[["11-20","03-10"]],"h":1794,"hz":0.66,"sky":[[0.0,0.465],[0.0,0.485],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488],[0.0,0.488]],"lit":1,"map":"U20.map.8f0fd66f.webp","im":{"g":["U20_g.4b6f2707.webp","UklGRmIAAABXRUJQVlA4IFYAAABQAwCdASoQACMAPu1mqU6ppaQiKqwBMB2JZQCsAEqRf5iJgAD+8YVALiU25evk/Smp8pEDXdw34p9DcRL1SvWANzHnDpepFbbmmS7NbPSp+kyQ31hwAA==","#cfdff6",0,0],"w":["U20_w.eab29b12.webp","UklGRmQAAABXRUJQVlA4IFgAAADQAwCdASoQACMAPu1qrVCppaQiqqgBMB2JY2llRhZIZJT3aAJMjAAA/vU26Rlp4kFKzkYZEWJbPJCm86D69guafXtKr/ya0+FoQXmK8kLVY2VWPyEoCMAA","#182336",0,0]}},{"id":"R9","name":"복사꽃 과수원","side":"country","when":[["04-05","05-05"]],"h":1904,"hz":0.63,"sky":[[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519]],"map":"R9.map.19072a7a.webp","im":{"d":["R9_d.7d44f890.webp","UklGRmgAAABXRUJQVlA4IFwAAACwAwCdASoQACUAPu1qrVCppaQqqqgBUB2JZACxHtpKBogm+JTN+AD+8TUUFAV/ihys28cz6+2LSpkBRvdgg5gh4FLHqozQC8mp3JX11swN5oGaU4hIBNm++KnwAA==","#a2cdfd",0,0],"k":["R9_k.9ca5bac1.webp","UklGRngAAABXRUJQVlA4IGwAAACwBACdASoQACUAPu1orFCppaQiqqgBMB2JZACdMoR+Ff/gpkHrXIYMWaf0K7hIAP70Tk/z6J8nDn4oKRI8PQgw7fK9V9JTJQMmlb6KBvp5RiF9i8+dpMxklfM96AMVK/c1u4SDjJRRkklaAAA=","#30336d",20,50],"n":["R9_n.716613e0.webp","UklGRlwAAABXRUJQVlA4IFAAAADQAwCdASoQACUAPu1kqk4ppaOiKqwBMB2JQBakKAA/YgRBfbVlQ6gA/vT7ggkrbQIkcJKG+GXY79AJpZHCbpc0xwIJYI2h5Nxs+4h3fBz4AA==","#000e34",0,0]}},{"id":"R10","name":"물 댄 논둑길","side":"country","when":[["04-20","06-15"]],"h":1904,"hz":0.597,"sky":[[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.519],[0.0,0.516]],"map":"R10.map.e2e43e05.webp","im":{"d":["R10_d.514c96f2.webp","UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoQACUAPu1kq04ppaQiKqwBMB2JaAB3rgme/HVf0tb4SeAA/uo+P7ghr+tUwQsP/+SVj77w8v/xExZ2gROe/dXQasZMf8VOYuHLGKm3zs9Lym1TITXfpsowI2gjRdgAAAA=","#6ca3e5",0,0],"k":["R10_k.4f1aa229.webp","UklGRnQAAABXRUJQVlA4IGgAAAAwBACdASoQACUAPuleqE2pJSOiNVgIASAdCWIAtPn/4H0g9aFn+dvaeAAA/uvYu8H7SfXf3Z2iomSNdV4z7gKr8BWx/N/m6O1Fnagd6oFbVBrAlfGWji5ByBmaTID/17GVxAF25SAAAA==","#2e326b",20,50],"n":["R10_n.c3494859.webp","UklGRloAAABXRUJQVlA4IE4AAADQAwCdASoQACUAPt1apE2opSOiNUgBEBuJYwC7ADfFqLgW2NDCApAA/vDHLrGXBludVV/tGIjFk6eybasWAJX5yhrE7txEadb/FD0BmAA=","#010e30",0,0],"g":["R10_g.90705cb2.webp","UklGRnQAAABXRUJQVlA4IGgAAADwAwCdASoQACUAPu1mqU8ppaOiKqwBMB2JZ1e6YA2QtVA2hXa6twcAAP7sG66mUeg/zkiqK3wkUMc1Su4TdWUeJMBxpOsJuspe/U6y4SpYOyJ/ze3EHmd+S5TmP0N0PGJZ+nwkHjgAAA==","#a9afbf",0,0],"w":["R10_w.2b0d83bf.webp","UklGRlgAAABXRUJQVlA4IEwAAACQAwCdASoQACUAPulip02pJaOiNVgIASAdCWUAssxKb+S/U+cAAP7w68fTX8haiijvkj+y+Sz7zATA8ZzZdXa1wPKFFqE7j2pJ+dAA","#0e182b",0,0]}},{"id":"R11","name":"봄비 마을 공터","side":"country","when":[["03-01","05-31"]],"h":1794,"hz":0.66,"sky":[[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468]],"map":"R11.map.5b2e8aa4.webp","im":{"g":["R11_g.55a340cf.webp","UklGRlIAAABXRUJQVlA4IEYAAABwAwCdASoQACMAPuVipk2pJaOiNVgIASAciWUAAMvwA7ySWygA/vAtEZ52EO+np7pD52ISAo/rf3/B0qY7NaDTi/9AgAAA","#cfdcee",0,0],"w":["R11_w.074b6d05.webp","UklGRlYAAABXRUJQVlA4IEoAAADwAgCdASoQACMAPt1epU2opSOiNUgBEBuJZQDCgD8V4AD+8AIhzKiij2aJgllQaPvFNLdY8PmOraV+num+Oybe2Oez9my+eAAAAA==","#111e30",0,0]}},{"id":"R12","name":"초록 논과 정자","side":"country","when":[["06-10","09-10"]],"h":1909,"hz":0.58,"sky":[[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487],[0.0,0.487]],"map":"R12.map.b70c0f94.webp","im":{"d":["R12_d.685fd75c.webp","UklGRnAAAABXRUJQVlA4IGQAAACwBACdASoQACUAPu1irE4ppaSiKqwBMB2JZAC06EXtZgVoNKaVZlWkszkprEIAAP7qY1AJO2l/yO36omSPvXrS2heLVwqsAqo8hhBn6bGcm3hW8K6GqYP1oE9DEnR8ve8HpBwA","#9fd2fd",0,0],"k":["R12_k.011a4808.webp","UklGRnIAAABXRUJQVlA4IGYAAAAQBACdASoQACUAPu1irE2ppaSiKqwBMB2JYgCxHtpG1vwGql6MWcesAAD+7Depu3W4nm92YO4WxzwiqZukf/vIQiYpyxZAYmYwvk29dLBBGYaVKdcaGcpOQZ3F6e0VgD+pc7QAAAA=","#30346e",35,50],"n":["R12_n.342f2003.webp","UklGRnQAAABXRUJQVlA4IGgAAADQAwCdASoQACUAPu1irE4ppaSiKqwBMB2JQBYdiL2suPO1NRKwOdAA/vhH6yDhOUFEm/tWVd7lV6stRkX/8oDVqleqLtn1BYJauxt7biuCZWQCuhFveK/LZQKlTXAGj0+oAmbI5VgAAA==","#001136",20,20]}},{"id":"R13","name":"장마철 저수지 둑길","side":"country","when":[["06-01","09-10"]],"h":1890,"hz":0.56,"sky":[[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438],[0.0,0.438]],"map":"R13.map.de6774a4.webp","im":{"g":["R13_g.9bb7e7fa.webp","UklGRmYAAABXRUJQVlA4IFoAAADwAwCdASoQACUAPu1mqU6ppaOiKqwBMB2JQBUeigaZ3fDKocILAHgAAP7xBB7lzSgsneluT9Lqese37DeaEqMxHAY90J9jexLk98MGhD3o/vPypX614DKQAAA=","#cbdaf0",0,0],"w":["R13_w.fe1c4fef.webp","UklGRl4AAABXRUJQVlA4IFIAAACwAwCdASoQACUAPu1kq04ppaQiKqwBMB2JYwCw7FrD3s9v5BarMAD+8WR9WjyfMEc39j332hn2FH+6g4i/cMH8e3e7blTfm1RtUEoemvrZLIAA","#111e2f",0,0]}},{"id":"R14","name":"여름밤 평상","side":"country","when":[["06-01","09-10"]],"h":1794,"hz":0.72,"sky":[[0.0,0.482],[0.0,0.495],[0.0,0.505],[0.0,0.515],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518]],"map":"R14.map.652350e6.webp","im":{"d":["R14_d.c023c2a2.webp","UklGRnYAAABXRUJQVlA4IGoAAADwAwCdASoQACMAPu1iq04ppbaiKqwC0B2JZgCo9ErTDvE+pmvj9zbAAP7rcl6LD2RfzN+FHfgMv6Fesvk/Z73tmISNjFCceSwiI0aIjjubnQ09glOXtILSK6qq0FEhD/E1+10iM4qCG8AA","#6aaef9",0,0],"k":["R14_k.3ab1682b.webp","UklGRoIAAABXRUJQVlA4IHYAAADwAwCdASoQACMAPu1irE4ppaSiKqwBMB2JYgCsAEXnNDQ5AOZPtJeAAP7r2LvklDCQ5U615+xSYZgjII0DOuY1s7fujxqctHEBx0274uK3Ditk1kuyQHORzuMPAO9+RsfSgJGSCrPegQzhNoC/XtftmJInl0AA","#32356e",10,45],"n":["R14_n.1a1efdcc.webp","UklGRmoAAABXRUJQVlA4IF4AAADwAwCdASoQACMAPu1irU2ppaSiKqwBMB2JZgCdMt8HST3VI7xmju9AAP7ycDrv/1IeR1FqKRmLgYYUvPE7fd0lejs3CAHWv7aBLK05PwtGbnse5a/ZPFitCqE9WQAA","#01184c",0,0]}},{"id":"R15","name":"코스모스 둑방","side":"country","when":[["09-05","10-25"]],"h":1794,"hz":0.625,"sky":[[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518]],"map":"R15.map.851da15e.webp","im":{"d":["R15_d.61a04aca.webp","UklGRmgAAABXRUJQVlA4IFwAAAAwBACdASoQACMAPu1mqU6ppaOiKqwBMB2JZACxHtpHUrmeuLKD/U33ygAA/vBKK8ASP6lLW7Dl5Zc0PgFquYvnnzlyRi8FpP7CzFHPK/uEcHnhB93VAFJU4wAAAA==","#a3ccfd",0,0],"k":["R15_k.9f7434e9.webp","UklGRnYAAABXRUJQVlA4IGoAAACwBACdASoQACMAPu1irE4ppaSiKqwBMB2JYgCdL6/s/wPtB6yjLsZDGXFRZYx0AP7r2LvMbf9Qfn7d9kDvbGF8aymOkzbxVccNl8tTdLgqsUcyMr8Q3+OB9CJNPLxaO+I1KuWLwTgb4AAA","#323872",15,50],"n":["R15_n.a7c33ddb.webp","UklGRmIAAABXRUJQVlA4IFYAAADwAwCdASoQACMAPu1kqk6ppaOiKqwBMB2JQBWHKAA/VpCo9FTV1BOYAP70kWRLPSfrTGslF4K+OPnTIXE824fqk0nASdXqIcRyTBZDAvgYzQp7XkfwAA==","#021035",0,0]}},{"id":"R16","name":"서해 방조제길","side":"country","h":1794,"hz":0.56,"sky":[[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518],[0.0,0.518]],"map":"R16.map.65f7ad92.webp","im":{"g":["R16_g.ef171d26.webp","UklGRlwAAABXRUJQVlA4IFAAAACQAwCdASoQACMAPulep02pJSOiNVgIASAdCWUAwNxPtKuMBNbAAP7wv9k52UxMxe5iYLEi25c8/6p8ppklaf+6vVxaidpeYokeG/LQFMgAAA==","#dfe4f2",0,0],"w":["R16_w.570ae6e9.webp","UklGRloAAABXRUJQVlA4IE4AAACQAwCdASoQACMAPulip02pJaOiNVgIASAdCWdok1bfoGd6dyAAAP7wocwoIjc6iiBj4C8KBITRpBQyecApwyR/rjF7QWuUCKLXTZMAAAA=","#121d2e",0,0]}},{"id":"R17","name":"억새 산길","side":"country","when":[["10-01","11-30"]],"h":1794,"hz":0.65,"sky":[[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.525],[0.0,0.522]],"map":"R17.map.46a16790.webp","im":{"d":["R17_d.0ceb2b21.webp","UklGRmwAAABXRUJQVlA4IGAAAACwBACdASoQACMAPu1cqE2ppKOiNVgIATAdiWYAnTKEgphWZZ08J6ksxfslMfLAAP5RWAb8Hv7D+ojBwPe0/iAqiXgDTecUpJ6eUauShSVqKf+fumKlcOHJOzdRP8tmnAA=","#6fa5e7",0,0],"k":["R17_k.8ff6ef20.webp","UklGRnIAAABXRUJQVlA4IGYAAADQAwCdASoQACMAPuVipk2pJaOiNVgIASAciUATplAA2d95Xd+o1gAA/uvYu730Top0N61tDs00HHyP7KFlW3pE12bIYS666sCFLay2Bg11I14cgHE/X7D4pyw8DCRBJRHk5CXPAAA=","#2b306a",0,45],"n":["R17_n.4715e5b7.webp","UklGRlwAAABXRUJQVlA4IFAAAABQAwCdASoQACMAPuleqE2pJSQiNVgIASAdCUAToAk74qDPwAD+8rQfrC8YDLbaGzUWEaHCVNV36F+1LvSLMQ0t9smtGklwdZ1N+W3quAAAAA==","#020e2b",0,0]}},{"id":"R18","name":"가을비 빈 장터","side":"country","when":[["09-20","11-30"]],"h":1794,"hz":0.67,"sky":[[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468],[0.0,0.468]],"lit":1,"map":"R18.map.a718d7c7.webp","im":{"g":["R18_g.d03a3abd.webp","UklGRmwAAABXRUJQVlA4IGAAAABQAwCdASoQACMAPu1qrFEppaQiqqgBMB2JYwC7AG4167rbUAD+9X/rSx6HbKBPWlM6kYwmCBpeCVvU0jdCI+IYr8lYs4nLIcDuvn2O/pPm0OoDuk5mw0cUcSJYTyfo8AA=","#dde7fa",0,0],"w":["R18_w.230656cc.webp","UklGRlwAAABXRUJQVlA4IFAAAACwAwCdASoQACMAPu1iq04ppakiKqwBMB2JQBUeiVpiKDkBPJUMcAD+8Q0c/ofY998hVNwfqNrlkfbBmxo4tA8M53lUHS2/x5EVvHmkNwQAAA==","#172335",0,0]}},{"id":"R19","name":"서리 내린 밭길","side":"country","when":[["12-01","02-29"]],"h":1794,"hz":0.625,"sky":[[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528],[0.0,0.528]],"map":"R19.map.02b149b4.webp","im":{"d":["R19_d.e5c815f9.webp","UklGRmAAAABXRUJQVlA4IFQAAABwAwCdASoQACMAPulgp02pOSOiNVgIAyAdCWQAAMwI5kvc62AA/u323xAM6Iv/UrfqgQB/4d3Nr1+bgVdAVe07LgxrGV0wc/Ln1vuyXKn1RBMAgAA=","#8cc1fd",0,0],"k":["R19_k.78d9a388.webp","UklGRmwAAABXRUJQVlA4IGAAAAAwBACdASoQACMAPt1Yo02opSMiNUgBEBuJQBOmUDX/wKCD8sE573XFB4AA/uLUQIGjpp7L4DtKIGOrbzg6e3tTkQ3aPqIamzhLlLDQRVeVs+nn5f42MmvwIlaLOS1bsAA=","#2f356e",10,50],"n":["R19_n.be6c8ee7.webp","UklGRlYAAABXRUJQVlA4IEoAAACQAwCdASoQACMAPuVkp02pJiOiNVgIASAciUAToAlGKUtr6g8AAP7xDR/rAFXrRPfEYaNVj3ytNVf60IecjUrz4rO67SNqIliAAA==","#021133",0,0]}},{"id":"R20","name":"눈 쌓인 나무다리","side":"country","when":[["12-01","02-29"]],"h":1790,"hz":0.62,"sky":[[0.0,0.383],[0.0,0.45],[0.0,0.45],[0.0,0.45],[0.0,0.45],[0.0,0.45],[0.0,0.45],[0.0,0.45],[0.0,0.45]],"map":"R20.map.24133914.webp","im":{"s":["R20_s.98a83df3.webp","UklGRngAAABXRUJQVlA4IGwAAADwAwCdASoQACMAPu1qrVCppaQiqqgBMB2JZRKgAiSudihk/zd726sAAP707CwckE6Iveo4GZ5/NFM51U7prAfjrvzf16ItwfmJ/6Jao9lGvEE13Zc8GeKeK1TdA/K8v8vZ0omcPmRup4fC8AA=","#dde0ea",0,0],"z":["R20_z.45a71064.webp","UklGRnYAAABXRUJQVlA4IGoAAADQAwCdASoQACMAPu1kqk4ppaQiKqwBMB2JZQC7AEXtQYHtVvZnQDAA/vVmXkpb076kGW2xUCMNCpEinFKU3FEHaPwwJTRzy0mygcMXqvS2P8fq2BcWk5fL/8Jul95B6yHg4yklELgzZAAA","#18263f",0,0]}}], BG_DIR = 'bg/';
+      /** 어느 곳의 어느 그림인지. 날짜·예보·설정만 보는 셈이라 두 폰이 같은 답을 냄 */
+      const BgPick = {
+        SET: { clear: 'dkn', wet: 'gw', snow: 'sz' },
+        hash(s) { let x = 2166136261; for (const c of s) x = Math.imul(x ^ c.charCodeAt(0), 16777619); x ^= x >>> 15; x = Math.imul(x, 2246822507); x ^= x >>> 13; x = Math.imul(x, 3266489909); return (x ^ (x >>> 16)) >>> 0; },
+        /** 오늘 06~24시의 하늘 종류들(SKY_OF 값) → 하루의 종류 */
+        kind(skies) {
+          const n = (...k) => skies.filter(s => k.includes(s)).length;
+          return n('snow') >= 2 ? 'snow' : n('rain', 'storm') >= 3 || n('rain', 'storm', 'cloudy', 'fog') * 2 > skies.length ? 'wet' : 'clear';
+        },
+        has: (p, v) => !!p.im[v] || !!(p.same && p.same[v]),
+        list(md, kind, mode) {
+          const can = BG.filter(p => [...this.SET[kind]].every(v => this.has(p, v)) && !(p.in && kind !== 'clear'));
+          const fit = can.filter(p => !p.when || p.when.some(([a, b]) => (a <= b ? md >= a && md <= b : md >= a || md <= b))), all = fit.length ? fit : can;      // 3월·11월 눈: 철이 맞는 눈 그림이 없으면 겨울 곳에서
+          const mine = all.filter(p => p.side === mode);
+          return mine.length ? mine : all;
+        },
+        /** 도시와 시골이 번갈아 나오게 섞은 한 바퀴. 차례는 늘 같음(바퀴마다 새로 섞으면 이음매에서 사나흘 만에 같은 곳이 또 나옴) */
+        deck(L, tag) {
+          const by = ['city', 'country'].map(s => L.filter(p => p.side === s).map(p => p.id).sort((a, b) => this.hash(`${tag}|${a}`) - this.hash(`${tag}|${b}`))).sort((a, b) => b.length - a.length);
+          const [M, S] = by, k = S.length ? M.length / S.length : 0, out = []; let j = 0;
+          M.forEach((x, i) => { out.push(x); while (j < S.length && (j + 1) * k <= i + 1.0001) out.push(S[j++]); });
+          return [...out, ...S.slice(j)];
+        },
+        /** 'YYYY-MM-DD' → 곳 이름 */
+        of(ymd, kind, mode = 'auto') { const L = this.list(ymd.slice(5), kind, mode); return this.deck(L, kind)[Math.round(Date.parse(`${ymd}T00:00:00Z`) / 86400000) % L.length]; },
+        /** 시간대·지금 하늘 → 이 곳에서 보일 그림 [글자, 잿빛]. 없으면 글자색이 같은 것끼리만 바꿔 씀(* = 잿빛을 입힘) */
+        LINE: {
+          day: { clear: ['d', 'g', 's'], wet: ['g', 'd*', 's'], snow: ['s', 'g', 'd*'] },
+          dusk: { clear: ['k', 'n', 'w', 'z'], wet: ['w', 'k*', 'n*', 'z'], snow: ['z', 'w', 'k*', 'n*'] },
+          night: { clear: ['n', 'w', 'z'], wet: ['w', 'n*', 'z'], snow: ['z', 'w', 'n*'] }
+        },
+        pic(p, tone, kind) {
+          for (const c of this.LINE[tone][kind]) { const v = c[0], o = p.same && p.same[v]; if (p.im[v]) return { v, gray: c.length > 1 }; if (o) return { v: o, gray: true }; }
+          return null;
+        }
+      };
+      const Backdrop = (() => {
+        const KEY = 'kr_weather_pro_bg', TONE = { d: 'day', g: 'day', s: 'day', k: 'dusk' }, VEIL = { day: '230,241,252', dusk: '42,24,64', night: '10,16,36' };
+        const FIRST = 0.4, MOVE = 0.6, TURN = 3, LATE = 1500;      // 처음 · 다른 곳으로 · 같은 곳에서 시간대가 바뀔 때(초) · 이만큼(ms) 안 오면 도형 배경
+        let host = null, pics = null, blur = null, veil = null, seq = 0, asked = '', cur = null, waiting = false, missed = false, stocked = '', stirring = false;
+        const got = new Map();      // 파일 → 다 풀린 <img>
+        const spot = (id) => BG.find(p => p.id === id), saver = () => !!(navigator.connection && navigator.connection.saveData);
+        const mem = {
+          read() { try { const m = JSON.parse(localStorage.getItem(KEY)); if (m && typeof m === 'object' && m.p && typeof m.p === 'object') return m; } catch { /* 못 읽으면 새로 고름 */ } return { p: {} }; },
+          write(m) { try { localStorage.setItem(KEY, JSON.stringify(m)); } catch { /* 저장 공간이 없어도 고르는 셈이 같아 그대로 보임 */ } },
+          /** 오늘·지금 설정의 기억. 날이나 설정이 바뀌었으면 고른 곳을 비움(느린 폰 단계는 그날만) */
+          today(d) { const m = this.read(), mode = state.settings.bgMode; return m.d === d && m.m === mode ? m : { d, m: mode, p: {}, ...(m.d === d && m.s ? { s: m.s } : {}) }; }
+        };
+        const nowKind = () => { const k = skyKind(); return k === 'snow' ? 'snow' : ['rain', 'storm', 'cloudy', 'fog'].includes(k) ? 'wet' : 'clear'; };
+        const toneNow = () => (state.activeTheme === 'day' || state.activeTheme === 'night' ? state.activeTheme : 'dusk');
+        const dayKind = (i) => BgPick.kind(state.view.ext[i].hours.filter(h => h.hour >= 6 && h.codeOk !== false).map(h => SKY_OF[MOOD_DEMO.wx || getWeatherInfo(h.code).type] || 'clear'));
+        /** 지금 보일 것 { p, v, gray, tone, file } 또는 null(도형 배경) */
+        function want() {
+          const v = state.view, demo = MOOD_DEMO.bg || [], mode = state.settings.bgMode;
+          if (!v || !isBuddy() || (mode === 'plain' && !demo[0])) return null;
+          let p = spot(demo[0]);
+          if (!p) {
+            const d = v.days[v.todayIdx].date, m = mem.today(d), c = state.activeCityId; p = spot(m.p[c]);
+            if (!p) { p = spot(BgPick.of(d, dayKind(v.todayIdx), mode)); m.p[c] = p.id; mem.write(m); }
+          }
+          const t = toneNow(), s = p.im[demo[1]] ? { v: demo[1], gray: false } : BgPick.pic(p, t, nowKind());
+          return s && make(p, s.v, s.gray);
+        }
+        const make = (p, v, gray) => ({ p, v, gray, tone: TONE[v] || 'night', file: p.im[v][0], key: `${p.id}_${v}${gray ? '*' : ''}` });
+        async function load(file) {
+          if (got.has(file)) return got.get(file);
+          const im = new Image(); im.alt = ''; im.decoding = 'async'; im.src = BG_DIR + file;
+          try { await im.decode(); } catch { return null; }
+          got.set(file, im);
+          return im;
+        }
+        function build() {
+          if (host) return true;
+          host = $('bgLayer'); if (!host) return false;
+          host.innerHTML = '<div class="bg-pics"></div><div class="bg-veil"></div>'; [pics, veil] = host.children;
+          BackdropGL.attach(pics);
+          return true;
+        }
+        /** 덧칠 세기 %: 표의 두 값(보통 화면 · 360×640)을 화면 비율로 이음 */
+        const veilOf = (w) => { const [, , , a, b] = w.p.im[w.v], r = host.clientHeight / Math.max(1, host.clientWidth); return a + (b - a) * clamp((844 / 390 - r) / (844 / 390 - 640 / 360), 0, 1); };
+        function dress(w, fade) {
+          veil.style.transitionDuration = `${fade}s`; veil.style.backgroundColor = `rgba(${VEIL[w.tone]},${(veilOf(w) / 100).toFixed(3)})`;
+          const was = els.appShell.dataset.photo; els.appShell.dataset.photo = w.tone; host.hidden = false;
+          if (was !== w.tone) told();
+        }
+        /** 그림이 나타나거나 사라짐 → 도형 풍경과 상태 표시줄 색을 맞춤 */
+        function told() { renderMoodScene(); syncBar(); }
+        function put(w, im, fade) {
+          const same = im.parentNode === pics && im === pics.querySelector('img:last-of-type'); im.className = 'bg-pic'; im.style.transition = 'none';
+          if (!same) { im.style.opacity = fade ? 0 : 1; pics.insertBefore(im, BackdropGL.canvas && BackdropGL.canvas.parentNode === pics ? BackdropGL.canvas : null); void im.offsetWidth; }
+          im.style.transition = `opacity ${fade}s ease, filter ${fade}s ease`; im.style.opacity = 1; im.style.filter = w.gray ? 'saturate(.5) brightness(.94)' : 'none';
+          BackdropGL.set(w.p, { el: im, v: w.v, tone: w.tone, gray: w.gray }, fade);
+          const other = !cur || cur.p !== w.p; cur = w; dress(w, fade); syncBar(); if (other) renderMoodScene();      // 곳이 바뀌면 해·달 자리도
+          const my = seq; setTimeout(() => { if (my === seq && cur === w) tidy(im, w.p); }, fade * 1000 + 80);
+          if (!MOOD_DEMO.bg) { const m = mem.today(state.view.days[state.view.todayIdx].date); m.v = { ...m.v, [state.activeCityId]: w.key }; mem.write(m); }
+        }
+        function tidy(im, p) {
+          [...pics.querySelectorAll('img')].forEach(x => { if (x !== im) x.remove(); });
+          if (blur) { blur.remove(); blur = null; }
+          const mine = new Set([p.map, ...Object.values(p.im).map(a => a[0])]); got.forEach((_, f) => { if (!mine.has(f)) got.delete(f); });
+          MeshArt.sync();
+        }
+        function faint(w) {      // 그림이 오기 전: 표에 든 16칸짜리 흐린 그림
+          if (blur) blur.remove();
+          blur = document.createElement('div'); blur.className = 'bg-blur'; blur.style.backgroundImage = `url(data:image/webp;base64,${w.p.im[w.v][1]})`;
+          pics.prepend(blur); dress(w, 0);
+        }
+        function bare() {
+          seq++; cur = null; waiting = false; BackdropGL.clear(); if (!host) return;
+          pics.querySelectorAll('img').forEach(x => x.remove()); if (blur) { blur.remove(); blur = null; }
+          host.hidden = true; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); }
+        }
+        /** 오늘 이 도시에서 마지막으로 본 그림(같은 곳의 다른 시간대) → 거기서부터 지금으로 흘러옴 */
+        function lastSeen(w) {
+          const k = (mem.read().v || {})[state.activeCityId]; if (MOOD_DEMO.bg || !k || k === w.key || !k.startsWith(`${w.p.id}_`)) return null;
+          const v = k.slice(w.p.id.length + 1)[0]; return w.p.im[v] ? make(w.p, v, k.endsWith('*')) : null;
+        }
+        /** 그림이 아직·끝내 안 옴 → 흐린 그림을 걷고 도형 풍경으로. 나중에 오면 그때 나타남 */
+        function shapes() { waiting = false; host.hidden = true; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); } }
+        async function show() {
+          if (!build()) return;
+          const w = want(), key = w ? w.key : ''; if (key === asked) return;
+          asked = key; if (!w) { bare(); return; }
+          const my = ++seq, first = !cur;
+          if (first) {
+            BackdropGL.setLevel(mem.today(state.view.days[state.view.todayIdx].date).s || 0);
+            if (!missed) { faint(w); waiting = true; }      // 한 번 못 받았으면 도형 풍경인 채로 다시 받아 봄(흐린 그림이 깜빡이지 않게)
+            setTimeout(() => { if (my === seq && !cur && waiting) shapes(); }, LATE);
+            const o = lastSeen(w), im = o && await Promise.race([load(o.file), new Promise(r => setTimeout(r, 700, null))]);
+            if (my !== seq) return;
+            if (im) { put(o, im, 0); MeshArt.sync(); await new Promise(r => setTimeout(r, 350)); if (my !== seq) return; }
+          }
+          const [im] = await Promise.all([load(w.file), motion() === 'off' ? null : load(w.p.map)]); if (my !== seq) return;      // 지도(2KB)도 같이 와야 겹쳐 바뀌는 처음부터 움직임
+          waiting = false;
+          if (!im) { asked = ''; missed = true; if (!cur) shapes(); else if (cur.tone !== w.tone) bare(); return; }      // 못 받음: 다음에 그릴 때 다시. 글자색이 안 맞는 그림은 남기지 않음
+          missed = false; const fade = !cur ? FIRST : cur.p === w.p ? TURN : MOVE; put(w, im, fade);
+          if (fade !== MOVE) MeshArt.sync();      // 다른 곳이면 <img> 끼리 다 바뀐 뒤(tidy)에 움직임을 켬
+          stock(w);
+        }
+        /** 움직임을 켜고 끔. MeshArt.sync 가 부르므로 움직임 설정·화면·시트가 바뀔 때마다 맞춰짐 */
+        async function stir() {
+          if (motion() === 'off') { BackdropGL.hide(); return; }
+          if (!cur || BackdropGL.ready || BackdropGL.off || stirring) return;
+          stirring = true; const w = cur, m = await load(w.p.map); stirring = false;
+          if (m && cur && cur.p === w.p && motion() !== 'off' && (!pics.querySelector('img + img') || BackdropGL.on)) { BackdropGL.map(m, w.p.id); if (BackdropGL.ready) MeshArt.sync(); }
+        }
+        /** 한가할 때 미리: 오늘 이 곳의 남은 그림 → 내일 첫 그림. 절전이면 받지 않음 */
+        function stock(w) {
+          if (saver() || stocked === w.p.id || MOOD_DEMO.bg) return;
+          stocked = w.p.id; const v = state.view, n = v.todayIdx + 1, L = Object.keys(w.p.im).filter(x => (BgPick.SET.clear.includes(w.v) ? 'dkngw' : 'gwsz').includes(x)).map(x => w.p.im[x][0]);
+          if (v.days[n] && v.ext[n] && v.ext[n].hours.length) { const k = dayKind(n), q = spot(BgPick.of(v.days[n].date, k, state.settings.bgMode)), s = q && BgPick.pic(q, 'day', k); if (s) L.push(q.im[s.v][0], q.map); }
+          const run = async () => { try { for (const f of L) { if (document.hidden || stocked !== w.p.id) break; if (!got.has(f)) await (await fetch(BG_DIR + f, { priority: 'low' })).blob(); } } catch { stocked = ''; } };
+          if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 8000 }); else setTimeout(run, 3000);
+        }
+        return {
+          show, stir,
+          /** 요약 화면에서 민 만큼(0 제자리 ~ 1 다른 화면) 투명해짐 */
+          slide(f, live) { if (!host) return; host.classList.toggle('drag', !!live); const a = clamp(1 - f, 0, 1); host.style.opacity = a === 1 ? '' : a; host.style.visibility = a ? '' : 'hidden'; },
+          fit() { if (cur) { dress(cur, 0); BackdropGL.layout(); } },
+          /** 화면 가로 x 에서 그림 속 빈 하늘 [위, 아래](요약 화면 기준 px. top = 요약 화면의 위). 막힌 칸이면 null */
+          sky(x, top) {
+            const p = cur && cur.p; if (!p) return null;
+            const b = host.getBoundingClientRect(), k = Math.max(b.width / 828, b.height / p.h), u = 0.5 + (x - b.left - b.width / 2) / (828 * k), q = p.sky[clamp(Math.round((u - 0.3) / 0.05), 0, 8)], y = (v) => b.bottom - (1 - v) * p.h * k - top;
+            return q[1] > q[0] ? [y(q[0]), y(q[1])] : null;
+          },
+          /** 빈 곳을 누름 → 그 자리에서 바람 한 번 */
+          tap: (x) => !!cur && BackdropGL.puff(x / Math.max(1, host.clientWidth)),
+          /** 느린 폰이라 한 단계 낮춤. 그날만 기억 */
+          slowed(n) { const m = mem.today(state.view.days[state.view.todayIdx].date); m.s = n; mem.write(m); },
+          /** 그림이 화면에 있는지(도형 풍경을 그리지 않음) · 상태 표시줄 색(그림 맨 윗줄에 덧칠을 섞은 것) */
+          get on() { return !!host && !host.hidden; },
+          get bar() { if (!this.on || !cur) return ''; const a = veilOf(cur) / 100, V = VEIL[cur.tone].split(','), t = cur.p.im[cur.v][2]; return `#${[1, 3, 5].map((i, j) => Math.round(parseInt(t.slice(i, i + 2), 16) * (1 - a) + V[j] * a).toString(16).padStart(2, '0')).join('')}`; },
+          get now() { return cur && { id: cur.p.id, name: cur.p.name, side: cur.p.side, v: cur.v, gray: cur.gray, tone: cur.tone, file: cur.file }; }
+        };
+      })();
+      window.__wxBg = { Backdrop, GL: BackdropGL, BgPick };      // 테스트·캡처가 읽음
       // ---- 메시 캐릭터(v3.70): 그림 한 장 + 격자 메시 변형. 순수 WebGL2(외부 라이브러리 0) ----
       // 변형 4층(모두 '정지 자세 + 이동량', 0 이면 원본 그대로): 숨쉬기(세로만) → 발 고정 스웨이 → 고개 → 감쇠 진자 2마디(+우산 회전)
       // 눈·웃음·마스크 패치는 같은 메시에서 같은 UV 로 한 번에 그림 → 고개가 기울어도 얼굴에서 어긋나지 않음. 가슴 좌우 변형은 없음(어깨 세로 숨쉬기만)
@@ -4137,7 +4521,7 @@ void main() {
           const rnd = seeded(7);
           const S = { t: 0, wind: 0, windT: 0, dir: 1, dirT: 1, cold: false, still: false, mode: 'rich', tilt: 0, leftCap: 8, leftK: 1,
             tone: [1, 1, 1, 0], sepia: 0, glow: [0, 0, 0, 0],
-            gust: 0, gEnv: 0, gEvt: -9, gPk: 1, gNext: 1.2, xs: 0, boost: 1, ripple: 1,
+            gust: 0, gEnv: 0, gEvt: -9, gPk: 1, gNext: 1.2, xs: 0, boost: 1, ripple: 1, push: 0, pushE: 0,
             sway: [0, 0], head: [0, 0], shrug: [0, 0], nod: [0, 0], umb: [0, 0], tapT: -9, hopT: -9, hopK: 3, shivT: -9, shivNext: 2, pins: [], eyeA: 0, smileA: 0, maskA: 0,
             bias: -0.5, cubic: 1.6 };
           const stats = { cpu: 0, deform: 0, draws: 0, peakD: 0, peakLeft: 0, peakPin: {}, peakHead: 0, peakSway: 0, braceDeg: 0, renderer: '', soft: false };
@@ -4255,12 +4639,14 @@ void main() {
             S.wind += (S.windT - S.wind) * (1 - Math.exp(-h / 0.7));      // 바람은 0.7초에 걸쳐 바뀜
             S.dir += (S.dirT - S.dir) * (1 - Math.exp(-h / 1.2));
             const dir = S.dir * (S.dir < 0 ? S.leftK : 1);      // 글자 쪽(왼쪽)으로 불 때는 안전장치가 줄인 만큼
-            const xs = strongOf(S.wind), cs = sstep(0, 0.4, xs), ab = 1 + 0.28 * Math.sqrt(xs);
+            // push: 빈 배경을 눌러 부는 바람(v4.21) = 14m/s 의 보통 돌풍 한 번(0.3 + 1.45)과 같은 크기까지 → 얼굴·우산은 지금 강풍의 한도 안. 스프링이 따라오도록 강풍의 돌풍처럼 0.85초에 걸쳐 잦아듦
+            S.pushE = Math.max(cl(S.push, 0, 1), S.pushE * Math.exp(-h / 0.85)); if (S.pushE < 0.01) S.pushE = 0;
+            const pu = S.pushE, air = Math.max(S.wind, 14 * pu), xs = strongOf(air), cs = sstep(0, 0.4, xs), ab = 1 + 0.28 * Math.sqrt(xs);
             if (t >= S.gNext) { S.gEvt = t; S.gPk = 0.8 + 0.4 * rnd(); S.gNext = t + 2.6 + 2.4 * rnd(); }      // 돌풍 이벤트: 2.6~5초마다, 세기 0.8~1.2
             const ge = t - S.gEvt, env = ge < 0 ? 0 : ge < 0.3 ? sstep(0, 0.3, ge) : Math.exp(-(ge - 0.3) / 0.85);
-            const gS = 0.3 + 0.12 * noise(t * 1.2) + 1.45 * S.gPk * env;
-            const w = Math.min(1, S.wind / 14), g = gust(t) * (1 - cs) + gS * cs, wg = w * g;
-            S.gust = g; S.gEnv = env * cs; S.xs = xs; S.boost = ab;
+            const gS = 0.3 + 0.12 * noise(t * 1.2) + 1.45 * S.gPk * env, g0 = gust(t) * (1 - cs) + gS * cs;
+            const w = Math.min(1, air / 14), g = g0 + Math.max(0, 1.75 - g0) * pu, wg = w * g;
+            S.gust = g; S.gEnv = env * sstep(0, 0.4, strongOf(S.wind)); S.xs = xs; S.boost = ab;
             const aS = spring(S.sway, u * (dir * 6.5 * (1 + 1.1 * xs) * Math.pow(w, 1.2) * g + 0.7 * Math.sin(t * 1.0) + 0.35 * Math.sin(t * 0.43 + 1) + 0.35 * S.tilt), 9, 0.3, h);
             const e = t - S.tapT;
             const brace = cs * (0.85 + 0.15 * xs) * cl(g - 0.45, 0, 1.5) / 1.5;
@@ -4426,7 +4812,7 @@ void main() {
             },
             get verts() { return M ? M.n : 0; },
             /** 돌풍 신호(앞쪽 입자가 읽음): gust 지금 세기, env 돌풍 포락선(강풍에서만), evt 마지막 돌풍 시작 시각, xs 강풍 세기, wind 지금 풍속, dir 방향(+ 오른쪽) */
-            get gust() { return { gust: S.gust, env: S.gEnv, evt: S.gEvt, xs: S.xs, wind: S.wind, t: S.t, dir: S.dir }; },
+            get gust() { return { gust: S.gust, env: S.gEnv, evt: S.gEvt, xs: S.xs, wind: Math.max(S.wind, 12 * S.pushE), t: S.t, dir: S.dir }; },
             /** 검수: 그림 안(불투명) 정점의 지금 위치(img 상자 기준 CSS px) */
             pts() {
               if (!M.opq) { M.opq = []; for (let k = 0; k < M.n; k++) if (opaque(M.rest[2 * k], M.rest[2 * k + 1])) M.opq.push(k); }
@@ -4845,6 +5231,9 @@ void main() {
         const can = () => !dead && motion() !== 'off' && typeof WebGL2RenderingContext !== 'undefined';
         const on = () => !!eng && eng.ok && !!art && art.isConnected && art.classList.contains('gl-on');
         const awake = () => on() && faceAwake();
+        /** 뒤 배경(v4.21)도 이 시계로 그림. 캐릭터가 그림 한 장으로 물러선 폰에서도 배경은 돎 */
+        const scenic = () => Pager.cur === 0 && BackdropGL.ready && faceAwake();
+        const airNow = () => { const S = eng.S; return { wind: S.wind, gust: S.gust, env: S.gEnv, dir: S.dir }; };      // 배경이 받아 쓰는 바람: 캐릭터와 같은 때 같은 쪽
         function face() {
           const a = art;
           return a ? { shut: a.classList.contains('can-blink') && a.classList.contains('shut'), smile: a.classList.contains('can-smile') && a.classList.contains('smile'), mask: !!cover(a) } : {};
@@ -4875,7 +5264,7 @@ void main() {
           tone();
         }
         function onState(s) {
-          if (s === 'lost') { lost = true; stop(); if (art) art.classList.remove('gl-on'); return; }      // 잃는 즉시 <img> 로
+          if (s === 'lost') { lost = true; stop(); if (art) art.classList.remove('gl-on'); run(); return; }      // 잃는 즉시 <img> 로
           lost = false;
           if (s === 'failed') { dead = true; detach(); return; }
           if (s === 'restored' && art) { layout(); if (eng.ok) { art.classList.add('gl-on'); paint(); run(); } }
@@ -4918,20 +5307,23 @@ void main() {
           eng.layout(h * L.w / L.h, h, Math.min(window.devicePixelRatio || 1, GL_TALL / h), r.left, r.top);
         }
         function paint() { if (eng && eng.ok && eng.css) { params(); eng.deform(); eng.draw(); } }
-        function stop() { if (raf) cancelAnimationFrame(raf); raf = null; last = 0; }
+        function stop() { if (raf) cancelAnimationFrame(raf); raf = null; last = 0; BackdropGL.pause(); }
         function run() {
-          if (!awake()) { stop(); return; }
+          if (!awake() && !scenic()) { stop(); return; }
           if (!raf) { last = 0; raf = requestAnimationFrame(loop); particleEngine.kick(); }
         }
         function loop(now) {
           raf = null;
-          if (!awake()) return;
+          const me = awake(), bg = scenic();
+          if (!me && !bg) { BackdropGL.pause(); return; }
           raf = requestAnimationFrame(loop);
+          if (!me) { BackdropGL.frame(now, null); return; }
           const strong = motion() === 'rich' && wind >= 10;
           const target = now < boostUntil || (strong && !slow) ? 60 : 30;
           if (last && now - last < 1000 / target - 4) return;
           const dt = last ? Math.min(0.1, (now - last) / 1000) : 1 / 30; last = now;
-          params(); eng.frame(dt);
+          eng.S.push = bg && geo ? BackdropGL.push((geo.left + geo.w / 2) / geo.W) : 0;      // 누른 자리에서 퍼진 바람이 캐릭터에 닿은 만큼
+          params(); eng.frame(dt); if (bg) BackdropGL.frame(now, airNow());
           meter.frames++; meter.n++; meter.cpu += eng.stats.cpu; if (!meter.t0) meter.t0 = now;
           if (now - meter.t0 >= 500) {
             meter.fps = meter.n * 1000 / (now - meter.t0);
@@ -4941,9 +5333,10 @@ void main() {
         }
         /** 상태가 바뀔 때마다 불러도 됨(syncFace 가 부름) */
         function sync() {
+          Backdrop.stir();
           const a = faceArt(), L = a && a.pose;
-          if (!a || !L || !L.eye || !can() || !a.querySelector('.buddy-img')) { detach(); return; }
-          if (!ensure()) return;
+          if (!a || !L || !L.eye || !can() || !a.querySelector('.buddy-img')) { detach(); run(); return; }
+          if (!ensure()) { run(); return; }
           if (a !== art) { detach(); art = a; a.appendChild(cv); bind(a); layout(); }
           else patches();
           if (!lost && eng.ok && eng.css && !a.classList.contains('gl-on')) { paint(); a.classList.add('gl-on'); }
@@ -4954,6 +5347,8 @@ void main() {
           sync, layout: () => { layout(); paint(); },
           /** 실제 바람(m/s, 풍향 °). 자료가 없으면(null) 바람 없음 */
           wind(ms, deg) { wind = Number.isFinite(ms) ? ms : 0; wdir = deg; if (eng) params(); },
+          /** 빈 배경을 누름: 바람이 지나가는 2.5초 동안 부드럽게(초당 60장) */
+          blown() { boostUntil = Math.max(boostUntil, performance.now() + 2500); run(); },
           tap() { if (on() && motion() === 'rich') { eng.tap(); boostUntil = performance.now() + 1000; } },
           hop() { if (on() && motion() === 'rich') { eng.hop(); boostUntil = performance.now() + 1000; } },
           shiver() { if (on() && motion() === 'rich') { eng.shiver(); boostUntil = Math.max(boostUntil, performance.now() + 600); } },
@@ -5408,6 +5803,7 @@ void main() {
         els.moodStamp.classList.toggle('stale', !!old);
         renderMoodBuddy(li, amNext, am, amOk, Array.isArray(tips) ? tips : [tips], nowMin, isCold(cur.temp, appOk ? cur.app : cur.temp));
         renderMoodScene();      // 글 높이가 정해진 뒤에 그림 (해·달이 글과 겹치지 않게)
+        Backdrop.show();
       }
 
       const isOld = () => !!(state.view.shifted || state.loadError || Date.now() - state.payload.fetchedAt > STALE_MS);
@@ -9072,6 +9468,11 @@ void main() {
       })();
       els.buddyFig.addEventListener('animationend', (e) => { if (e.target === els.buddyFig && e.animationName === 'buddyHop') { els.buddyFig.classList.remove('hop', 'soft'); MeshArt.layout(); Show.sync(); } });
       els.moodScene.addEventListener('click', (e) => { if (e.target.closest('.sky-hit')) { triggerHaptic(BUZZ.tap); SkySheet.open(); } });
+      // 빈 배경을 누르면 그 자리에서 바람 한 번 (v4.21). 캐릭터·말풍선·해달·카드·단추가 먼저이고, 화면을 밀었거나 당긴 뒤의 누르기는 위(capture)에서 이미 걸러짐
+      els.pageMood.addEventListener('click', (e) => {
+        if (e.defaultPrevented || e.target.closest('button, .sky-hit, .buddy-fig, .buddy-say, .buddy-keys, .mood-card, .mood-sun')) return;
+        if (Backdrop.tap(e.clientX - els.appShell.getBoundingClientRect().left)) { triggerHaptic(BUZZ.tap); MeshArt.blown(); }
+      });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
         if (it && it.dataset.why) showToast(`${it.querySelector('.lv').textContent} · ${it.dataset.why}`);
@@ -9534,6 +9935,7 @@ void main() {
         function rest(animate) {
           track.style.transition = animate && !still() ? '' : 'none';
           track.style.transform = `translate3d(${-cur * 100}%, 0, 0)`;
+          Backdrop.slide(cur === 0 ? 0 : 1);
         }
         /** 움직임이 끝나면 다른 화면은 숨기고 초점·읽기 대상에서 뺌 */
         function settle() {
@@ -9583,7 +9985,7 @@ void main() {
           if (then) { if (then.to === i) then.on = true; else then = null; }
           cur = i; closeWhy();      // 추이에서 펼쳐 둔 설명은 화면을 떠나면 거둠
           wake(); rest(true); settleSoon();
-          mark();
+          mark(); syncBar();
           triggerHaptic(BUZZ.tap);
           syncCurrentWeather();      // 요약으로 돌아오면 입자도 지금 날씨로 (추이에서는 고른 날·시각)
           if (cur === 0) { renderMood(true); playMoodIn(); }
@@ -9598,6 +10000,7 @@ void main() {
         function dragMove(dx) {
           const wall = (cur === 0 && dx > 0) || (cur === last() && dx < 0);       // 끝 화면에서는 뻑뻑하게
           track.style.transform = `translate3d(calc(${-cur * 100}% + ${(wall ? dx * 0.22 : dx).toFixed(1)}px), 0, 0)`;
+          if (cur < 2) Backdrop.slide(cur === 0 ? Math.max(0, -dx) / box.clientWidth : 1 - Math.max(0, dx) / box.clientWidth, true);
         }
         function dragEnd(dx, vx) {
           const th = Math.min(72, box.clientWidth * 0.2);
@@ -10095,6 +10498,8 @@ void main() {
         els.startSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.startPage === 'pro' ? 'pro' : 'mood')));
         els.themeSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.themeMode));
         els.moodStyleSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (isBuddy() ? 'buddy' : 'scene')));
+        els.bgSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.bgMode));
+        ['bgRow', 'bgSegGroup', 'bgNote'].forEach(id => { $(id).hidden = !isBuddy(); });
         els.ratioSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.chartRatio));
         els.paletteSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === s.palette));
         els.iconSegGroup.querySelectorAll('.seg-btn').forEach(b => b.classList.toggle('active', b.dataset.val === (s.iconStyle === 'flat' ? 'flat' : 'outline')));
@@ -10187,6 +10592,11 @@ void main() {
         state.settings.moodStyle = b.dataset.val;
         saveAppState(); syncSettingsUI(); renderMood(true); Tilt.sync();
         particleEngine.useMood(Pager.cur === 0);
+      });
+      els.bgSegGroup.addEventListener('click', (e) => {
+        const b = e.target.closest('.seg-btn'); if (!b) return;
+        state.settings.bgMode = b.dataset.val;
+        saveAppState(); syncSettingsUI(); renderMood(true);
       });
       els.startSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
@@ -10397,6 +10807,7 @@ void main() {
             if (w !== lastW) { lastW = w; Ink.clear(); if (state.view) repaint('fit'); }      // 가로 폭이 바뀌면 칩 문구도 다시 고름
             renderMood();      // 주소창이 접혀 높이가 바뀌면 풍경을 새 크기로 (키에 크기가 들어 있어 같으면 건너뜀)
             if (!els.pageMood.classList.contains('away')) layoutBuddy();
+            Backdrop.fit();
             repaint('charts'); fitBriefing();
           });
         });
