@@ -2017,7 +2017,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.27';
+      const APP_VERSION = 'v4.28';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -5074,7 +5074,8 @@ void main() {
             update, deform, draw,
             frame(dt) { const t0 = performance.now(); update(dt); deform(); draw(); stats.cpu = performance.now() - t0; },
             tap() { S.tapT = S.t; },
-            hop() { S.hopT = S.t; S.hopK = 0; },
+            /** 폴짝의 충격 셋은 한 벌씩: 앞의 것이 끝나기 전에 또 누르면 그대로 둠(v4.28. 처음부터 다시 주면 위로 미는 것만 쌓여 머리·밑단이 5배까지 들림) */
+            hop() { if (S.t - S.hopT < 0.5) return; S.hopT = S.t; S.hopK = 0; },
             shiver() { S.shivT = S.t; },
             lose() { ext && ext.loseContext(); },
             restore() { ext && ext.restoreContext(); },
@@ -5534,7 +5535,7 @@ in vec2 p; in vec2 t; uniform vec4 m; out vec2 v; void main(){ gl_Position=vec4(
         const FS = `#version 300 es
 precision mediump float; uniform sampler2D s; uniform float a; uniform vec2 k; uniform highp vec4 z; in highp vec2 v; out vec4 o;
 void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothstep(-14.,14.,dot(v,z.xy)+z.z-z.w*200.); float g=dot(c.rgb,vec3(.2126,.7152,.0722)); o=vec4(clamp(mix(vec3(g),c.rgb*k.x,k.y),0.,c.a),c.a); }`;
-        const box = $('pet'), still = $('petStill'), hit = $('petHit'), S0 = P.s;
+        const box = $('pet'), still = $('petStill'), hit = $('petHit'), shade = box.querySelector('.pet-shade'), S0 = P.s;
         const imgs = new Map(), coming = new Map(), failed = new Set();      // 받아 둔 그림(모습 이름 → <img>) · 받는 중(한 번만 부르게) · 못 받은 것(다음에 화면을 그릴 때 다시)
         let want = null, now_ = null, was = null, mix = 1, pin = 'sun', req = 0, spot_ = null, geo = null;      // want 입을 것 · now_ 입은 것 {look, tone, cv, gl} · was 겹쳐 사라지는 앞의 것
         let cv = null, gl = null, G = null, dead = false, lost = false, last = 0, gap = [], level = 0;
@@ -5602,7 +5603,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         function init() {
           if (cv || dead) return !dead;
           cv = document.createElement('canvas'); cv.className = 'pet-gl'; still.after(cv);
-          const c = cv; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; box.classList.remove('live'); paintStill(); });
+          const c = cv; c.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; land(); box.classList.remove('live'); paintStill(); });
           c.addEventListener('webglcontextrestored', () => { lost = false; if (build()) { [was, now_].forEach(w => { if (w) upload(w); }); MeshArt.kick(); } });
           gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true });
           if (!gl || !build()) { dead = true; cv.remove(); gl = null; return false; }
@@ -5640,19 +5641,19 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         function drop(w) { if (gl && !lost && w.gl) { gl.deleteTexture(w.gl.tex); Object.values(w.gl.M).forEach(m => { m.b.forEach(b => gl.deleteBuffer(b)); gl.deleteVertexArray(m.vao); }); } w.gl = null; }
 
         // ---- 움직임 ----
-        const rnd = Math.random, S = { t: 0, tap: -9, cheer: -9, nextBlink: 1.6, nextTilt: 2.2, nextEar: 3, nextWag: 0.6, nextWave: 5, blink: -9, wave: -9, ear: -9, tilt: 0, wag: 0, wagTo: 0.5, ph: 0, glad: 0,
+        const rnd = Math.random, S = { t: 0, tap: -9, smileAt: -9, cheer: -9, nextBlink: 1.6, nextTilt: 2.2, nextEar: 3, nextWag: 0.6, nextWave: 5, blink: -9, wave: -9, ear: -9, tilt: 0, wag: 0, wagTo: 0.5, ph: 0, glad: 0,
           head: [0, 0], eL: [0, 0], eR: [0, 0], tuft: [0, 0], scarf: [0, 0], nod: [0, 0], sq: [0, 0], hop: 0, hv: 0, jumps: [], act: '', at: -9, nextAct: 7, napAt: 5, napTo: 0, lid: 0, wind: 0, night: false, acts: [] };
         const DUR = { shake: 1.15, shiver: 1.6, pant: 3.2, sneeze: 1.7 };
         const sp = (s, to, k, z, h) => { s[1] += (-k * (s[0] - to) - 2 * z * Math.sqrt(k) * s[1]) * h; s[0] += s[1] * h; };
         const wake = () => { S.napTo = 0; S.napAt = S.t + 9 + 5 * rnd(); };
         /** 한 걸음(h 초). air = 캐릭터 엔진의 바람 신호 { wind m/s, gust, dir(+ 오른쪽) } */
         function step(h, air, rich) {
-          const t = S.t += h, e = t - S.tap, glad = S.glad = e < 2.6 ? 1 - ss(1.9, 2.6, e) : 0, happy = Math.max(glad, t - S.cheer < 1.6 ? 1 - ss(1, 1.6, t - S.cheer) : 0);
-          const nap = rich && S.night && t < S.napTo, busy = nap || glad > 0 || !!S.act;
+          const t = S.t += h, e = t - S.tap, glad = S.glad = e < 2.6 ? 1 - ss(1.9, 2.6, e) : 0, fd = fly ? fly.dir : 0, happy = Math.max(glad, fly ? 1 : 0, t - S.cheer < 1.6 ? 1 - ss(1, 1.6, t - S.cheer) : 0);
+          const nap = rich && S.night && t < S.napTo, busy = nap || glad > 0 || !!S.act || !!fly;
           if (t > S.nextBlink) { S.blink = t; S.nextBlink = t + (rnd() < 0.2 ? 0.3 : 2.4 + 2.4 * rnd()); }
           if (!rich) return;
           if (S.act && t - S.at > DUR[S.act]) { S.act = ''; S.nextAct = t + 13 + 9 * rnd(); }
-          if (S.night && !nap && t > S.napAt && !glad && !S.act) { S.napTo = t + 11 + 6 * rnd(); S.napAt = S.napTo + 7 + 5 * rnd(); S.nap0 = t; S.tilt = 0; }
+          if (S.night && !nap && t > S.napAt && !busy) { S.napTo = t + 11 + 6 * rnd(); S.napAt = S.napTo + 7 + 5 * rnd(); S.nap0 = t; S.tilt = 0; }
           if (!busy && t > S.nextAct && S.acts.length) { S.act = S.acts[Math.floor(rnd() * S.acts.length)]; S.at = t; S.tilt = 0; S.nextTilt = t + DUR[S.act] + 1; }
           if (t > S.nextTilt && !busy) { S.tilt = S.tilt ? 0 : (rnd() < 0.5 ? -4 : 3.2); S.nextTilt = t + (S.tilt ? 1.6 : 2.4) + 1.4 * rnd(); }
           if (t > S.nextEar) { S.ear = t; S.nextEar = t + 3 + 3 * rnd(); }
@@ -5668,23 +5669,24 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           sp(S.nod, 24 * bob + sn + (a === 'shiver' ? 8 : 0), a === 'sneeze' ? 420 : 90, 0.6, h);
           const h0 = S.head[1]; sp(S.head, S.tilt + 0.7 * Math.sin(t * 0.9) + glad * 2.2 * Math.sin(t * 9) - 7 * rock + 3.5 * bob - 0.5 * w, a === 'shake' ? 500 : 60, 0.42, h); const acc = (S.head[1] - h0) / h;
           const up = S.hop > 0 || S.hv ? S.hv : 0, tw = t - S.ear < 0.25 ? 9 : 0;
-          sp(S.eL, -0.55 * S.head[0] + 0.05 * up - 0.012 * acc - w * 3 + 0.8 * Math.sin(t * 1.4) + 14 * rock, 95, 0.2, h);
-          sp(S.eR, -0.55 * S.head[0] - 0.05 * up - 0.012 * acc - w * 3.4 - tw + 0.8 * Math.sin(t * 1.4 + 1) + 14 * rock, 95, 0.2, h);
+          sp(S.eL, -0.55 * S.head[0] + 0.05 * up - 0.012 * acc - w * 3 + 0.8 * Math.sin(t * 1.4) + 14 * rock - 26 * fd, 95, 0.2, h);
+          sp(S.eR, -0.55 * S.head[0] - 0.05 * up - 0.012 * acc - w * 3.4 - tw + 0.8 * Math.sin(t * 1.4 + 1) + 14 * rock + 26 * fd, 95, 0.2, h);
           sp(S.tuft, -1.6 * S.head[0] + w * 4 + 1.5 * Math.sin(t * 1.9) - S.nod[0] * 0.15, 130, 0.16, h);
-          sp(S.scarf, -w * 5 - 0.3 * S.head[0] + 0.8 * Math.sin(t * 1.1) + 0.03 * up + 12 * rock, 40, 0.2, h);
-          if (S.jumps.length && t >= S.jumps[0][0]) { S.hv = S.jumps.shift()[1]; S.hop = Math.max(S.hop, 0.01); }
+          sp(S.scarf, -w * 5 - 0.3 * S.head[0] + 0.8 * Math.sin(t * 1.1) + 0.03 * up + 12 * rock - 34 * fd, fd ? 120 : 40, 0.2, h);
+          if (S.hop <= 0 && S.jumps.length && t >= S.jumps[0][0]) {      // 땅에 닿은 뒤에만 다음 뛰기: 떠 있을 때 또 밀면 연달아 누를수록 더 올라감(v4.28)
+            S.hv = S.jumps.shift()[1]; S.hop = Math.max(S.hop, 0.01); }
           if (S.hop > 0) { S.hv -= 3300 * h; S.hop += S.hv * h; if (S.hop <= 0) { S.sq[1] -= Math.min(1.6, -S.hv / 540); S.hop = 0; S.hv = 0; } }
-          sp(S.sq, S.hop > 0 ? 0.03 * cl(S.hv / 500, -1, 1) : 0, 260, 0.32, h);
+          sp(S.sq, fly ? fly.sq : S.hop > 0 ? 0.03 * cl(S.hv / 500, -1, 1) : 0, 260, 0.32, h);
         }
         const rot = (v, cx, cy, a) => { const c = Math.cos(a), s = Math.sin(a), x = v[0] - cx, y = v[1] - cy; v[0] = cx + c * x - s * y; v[1] = cy + s * x + c * y; };
         const soft = (x, m) => m * Math.tanh(x / m);
         let L_ = null, F_ = null;      // 지금 그리는 모습 · 이번 장에서 점마다 안 바뀌는 값
         function pose() {
           const t = S.t, pant = S.act === 'pant' ? ss(0, 0.3, t - S.at) * (1 - ss(2.8, 3.2, t - S.at)) : 0, a = t - S.wave, wave = Math.max(S.glad, a < 1.7 ? ss(0, 0.2, a) * (1 - ss(1.4, 1.7, a)) : 0), q = t - S.at;
-          const nap = S.lid, tempo = S.glad ? 0.9 : pant ? 0.42 : nap > 0.5 ? 4.6 : 3.4;
+          const fall = fly && fly.dir < 0, nap = S.lid, tempo = S.glad ? 0.9 : pant ? 0.42 : nap > 0.5 ? 4.6 : 3.4;
           S.br = (S.br || 0) + (t - (S.brT || t)) / tempo; S.brT = t;
-          return { b: 0.5 - 0.5 * Math.cos(S.br * 2 * Math.PI), pant, mouth: S.glad * 13 * Math.sin(t * 26) + pant * 11 * Math.sin(t * 21) - 14 * nap + (S.act === 'sneeze' && q > 0.8 && q < 1.05 ? 16 : 0), head: S.head[0] * DEG, tuft: S.tuft[0], scarf: soft(S.scarf[0], 13) * DEG, nod: S.nod[0], sq: S.sq[0], hop: S.hop,
-            tail: 10.5 * S.wag, ph: S.ph, eL: soft(S.eL[0], 6.5) * DEG, eR: soft(S.eR[0], S.eR[0] < 0 ? 6 : 8) * DEG, arm: (wave * (-5 + 9 * Math.sin(t * 17)) + 0.8 * Math.sin(t * 1.8)) * DEG,
+          return { b: 0.5 - 0.5 * Math.cos(S.br * 2 * Math.PI), pant, mouth: S.glad * 13 * Math.sin(t * 26) + pant * 11 * Math.sin(t * 21) - 14 * nap + (S.act === 'sneeze' && q > 0.8 && q < 1.05 ? 16 : 0), head: S.head[0] * DEG, tuft: S.tuft[0], scarf: soft(S.scarf[0], fall ? 30 : 13) * DEG, nod: S.nod[0], sq: S.sq[0], hop: S.hop,
+            tail: 10.5 * S.wag, ph: S.ph, eL: soft(S.eL[0], fall && S.eL[0] > 0 ? 20 : 6.5) * DEG, eR: soft(S.eR[0], S.eR[0] < 0 ? (fall ? 11 : 6) : 8) * DEG, arm: (wave * (-5 + 9 * Math.sin(t * 17)) + 0.8 * Math.sin(t * 1.8)) * DEG,
             sway: (S.act === 'shake' ? Math.sin(q * 2 * Math.PI * 6.5 - 0.6) * ss(0, 0.15, q) * (1 - ss(0.8, 1.1, q)) * 24 : 0) + (S.act === 'shiver' ? Math.sin(q * 2 * Math.PI * 12.5) * ss(0, 0.2, q) * (1 - ss(1.3, 1.6, q)) * 3.4 : 0), pin: pin === 'sun' ? t * 0.35 : Math.sin(t * 1.7) * 0.09 };
         }
         /** 몸 전체: 고개·끄덕임 → 앞머리 → 입 → 목도리 끝 → 숨 → 몸 털기 → 폴짝 */
@@ -5710,7 +5712,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const whole = (v) => body(v, true);
         function draw(w, a, tone) {
           const M = w.gl.M; L_ = w.L; gl.uniform1f(G.a, a); gl.uniform2f(G.k, tone[0], tone[1]);
-          const e = S.t - S.blink, q = S.t - S.at, shut = S.glad > 0.15 && S.t - S.tap > 0.05 || S.act === 'shake' || S.act === 'sneeze' && q > 0.5 && q < 1.15 || e < 0.16 && S.lid < 0.5, v = [0, 0];
+          const e = S.t - S.blink, q = S.t - S.at, shut = S.glad > 0.15 && S.t - S.smileAt > 0.05 || S.act === 'shake' || S.act === 'sneeze' && q > 0.5 && q < 1.15 || e < 0.16 && S.lid < 0.5, v = [0, 0];
           for (const n of L_.order) {
             if (n === 'shut' && !shut || n === 'doze' && (shut || S.lid < 0.02)) continue;
             const m = M[n], f = D[n] || whole, r = m.r, p = m.p; for (let i = 0; i < r.length; i += 2) { v[0] = r[i]; v[1] = r[i + 1]; f(v); p[i] = v[0]; p[i + 1] = v[1]; }
@@ -5724,6 +5726,26 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           const tone = TONE[document.documentElement.dataset.theme] || [1, 1];
           if (was && was.gl && mix < 1) draw(was, 1, tone);
           draw(now_, was ? mix : 1, tone);
+        }
+
+        // ---- 숨은 장난 '승천'(v4.28): 0.6초 안에 이어 10번 누르면 화면 위로 날아갔다가 떨어짐 ----
+        // 캔버스 여백이 위로 240 뿐이라 캔버스 두 장을 통째로 옮김(그림자·누르는 자리는 바닥에). 몇 초째인지로만 자리를 정하고, 멈추거나 떠나면 바로 바닥(land)
+        const FLY = { n: 10, gap: 600, crouch: 0.25, up: 0.95, gone: 1.95, down: 2.45, end: 3 };
+        let fly = null, combo = 0, tapped = -1e9;
+        const lift = (y) => {
+          const s = y ? Math.min(1, y / (spot_ ? spot_.H * 2 : 200)) : 0, v = y ? `translateY(${-y.toFixed(1)}px)` : ''; still.style.transform = v; if (cv) cv.style.transform = v;
+          shade.style.transform = s ? `translateY(${(-5 * s).toFixed(1)}px) scale(${(1 - 0.4 * s).toFixed(3)})` : ''; shade.style.opacity = s ? (1 - 0.2 * s).toFixed(3) : '';      // 카드에 반쯤 가려 있던 것을 조금 올려 빈자리가 보이게
+        };
+        function land() { combo = 0; if (!fly) return; clearTimeout(fly.guard); fly = null; lift(0); Object.assign(S, { hop: 0, hv: 0, jumps: [], act: '', tap: S.t - 9 }); S.sq = [0, 0]; }
+        function launch() { fly = { t0: 0, y: 0, dir: 0, sq: 0, went: false, down: false, D: 0, guard: setTimeout(land, 6000) }; S.jumps = []; MeshArt.boost(6000); }
+        function flight(now) {
+          if (!fly.t0) { if (S.hop > 0) return; fly.t0 = now; fly.D = box.getBoundingClientRect().bottom + 30 * spot_.k + 8; S.tap = S.t; }      // 떠 있으면 내려온 뒤에
+          const e = (now - fly.t0) / 1000, F = FLY, p = cl((e - F.crouch) / (F.up - F.crouch), 0, 1), q = cl((e - F.gone) / (F.down - F.gone), 0, 1);
+          fly.dir = e < F.crouch || q >= 1 ? 0 : e < F.gone ? 1 : -1; fly.sq = e < F.crouch ? -0.2 : q >= 1 ? 0 : 0.06; fly.y = fly.D * (e < F.gone ? Math.pow(p, 2.4) : 1 - q * q); lift(fly.y);
+          if (p > 0 && !fly.went) { fly.went = true; triggerHaptic(BUZZ.pick); }
+          if (e >= F.gone) S.tap = Math.min(S.tap, S.t - 2.6);      // 떨어질 때는 눈을 뜸
+          if (q >= 1 && !fly.down) { fly.down = true; S.sq[1] = -3.4; S.jumps = [[S.t + 0.2, 430]]; triggerHaptic(BUZZ.tap); }
+          if (e >= F.end) { land(); S.act = 'shake'; S.at = S.t; }
         }
 
         // ---- 자리 ----
@@ -5740,6 +5762,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           if (!geo || !isOn()) return;
           let n = spotFor(geo); const o = spot_, d = o ? n.x - o.x : 0;
           if (o && Math.abs(n.H - o.H) < 3 && o.W === geo.W && d > -1 && d < 26) n = { ...o };      // 옷이 바뀌어도 자리가 자꾸 흔들리지 않게: 오른쪽으로 조금 빈 것은 그대로, 캐릭터에 닿게 되면 비킴
+          if (o && (o.W !== geo.W || o.line !== geo.line)) land();      // 화면 크기가 바뀜. 옷만 바뀐 것은 날던 대로
           spot_ = { ...n, W: geo.W, line: geo.line };
           const st = box.style; st.setProperty('--pet-x', `${spot_.x.toFixed(1)}px`); st.setProperty('--pet-k', spot_.k.toFixed(5)); st.setProperty('--pet-h', `${spot_.H.toFixed(1)}px`);
           if (!o || o.H !== spot_.H || !still.width || still.width === 300) { size(); paintStill(); }
@@ -5763,6 +5786,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           if (called && now - called < 1000) pace(now - called, target); else { gap = []; }
           called = now; if (calls++ % (level + 1)) return;
           const dt = last && now - last < 1000 ? Math.min(0.1, (now - last) / 1000) : 1 / 30, t0 = performance.now(), n = Math.max(1, Math.ceil(dt / 0.006)), rich = motion() === 'rich'; last = now;
+          if (fly) { if (rich) flight(now); else land(); }
           for (let i = 0; i < n; i++) step(dt / n, air, rich);
           if (!rich) rest();
           if (was && (mix = Math.min(1, mix + dt / 0.35)) >= 1) { drop(was); was = null; }
@@ -5772,7 +5796,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         /** 은은하게: 숨쉬기·깜빡임만 */
         function rest() { ['head', 'eL', 'eR', 'tuft', 'scarf', 'nod', 'sq'].forEach(k => { S[k][0] = S[k][1] = 0; }); Object.assign(S, { wag: 0, hop: 0, hv: 0, jumps: [], act: '', wave: -9, lid: 0, glad: S.t - S.tap < 0.9 ? 1 : 0 }); }
 
-        hit.addEventListener('click', () => { triggerHaptic(BUZZ.pick); api.tap(); });
+        hit.addEventListener('click', () => { if (!fly) triggerHaptic(BUZZ.pick); api.tap(); });
         hit.addEventListener('contextmenu', (e) => e.preventDefault());
         const api = {
           /** 요약 화면을 그릴 때마다. sig = buddySignal 이 준 그 신호 */
@@ -5784,16 +5808,21 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
             box.dataset.pin = p; if (p !== pin) { pin = p; if (now_) paintStill(); }
             dress();
           },
-          off() { want = null; req++; box.hidden = true; box.classList.remove('live', 'set'); spot_ = null; },
+          off() { land(); want = null; req++; box.hidden = true; box.classList.remove('live', 'set'); spot_ = null; },
           /** 상태가 바뀔 때마다 불러도 됨(syncFace): 새 옷이 올라왔으면 목도리 색을 맞춤 */
-          sync() { if (!isOn()) { if (!box.hidden) api.off(); return; } if (motion() === 'off') { box.classList.remove('live'); paintStill(); } dress(); },
+          sync() { if (fly && !awake()) land(); if (!isOn()) { if (!box.hidden) api.off(); return; } if (motion() === 'off') { box.classList.remove('live'); paintStill(); } dress(); },
           /** 누름: 눈웃음 + 두 번 폴짝 + 꼬리 빠르게. 자고 있었으면 깸 */
-          tap() { S.tap = S.t; S.act = ''; S.nextAct = S.t + 9; wake(); if (motion() === 'rich') S.jumps = [[S.t + 0.02, 860], [S.t + 0.62, 640]]; S.nextTilt = S.t + 2.8; MeshArt.boost(1300); },
+          tap() {
+            if (fly) return; const now = performance.now(); combo = now - tapped < FLY.gap ? combo + 1 : 1; tapped = now;
+            if (S.glad <= 0.15) S.smileAt = S.t;      // 이어 누르는 동안 눈웃음이 끊기지 않게
+            S.tap = S.t; S.act = ''; S.nextAct = S.t + 9; wake(); if (motion() === 'rich') S.jumps = [[S.t + 0.02, 860], [S.t + 0.62, 640]]; S.nextTilt = S.t + 2.8; MeshArt.boost(1300);
+            if (combo >= FLY.n && motion() === 'rich' && awake() && box.classList.contains('live')) launch();
+          },
           /** 옷이 바뀌어 올라온 순간: 작게 한 번 폴짝 + 꼬리. 저절로 갈아입을 때(soft)는 더 작게 */
-          cheer(soft) { if (motion() !== 'rich' || !now_ || S.t < S.napTo) return; S.cheer = S.t; S.jumps = [[S.t + 0.12, soft ? 380 : 560]]; },
+          cheer(soft) { if (motion() !== 'rich' || !now_ || fly || S.t < S.napTo) return; S.cheer = S.t; S.jumps = [[S.t + 0.12, soft ? 380 : 560]]; },
           frame, layout, awake,
-          /** 쉬었다 돌아오면 빠르기를 다시 잼 */
-          pause() { last = called = 0; gap = []; level = 0; },
+          /** 쉬었다 돌아오면 빠르기를 다시 잼. 옷을 갈아입을 때도 시계가 잠깐 멈추므로, 정말 안 보일 때만 바닥으로 */
+          pause() { if (!awake()) land(); last = called = 0; gap = []; level = 0; },
           /** 카드 윗선에서 이름표까지(px). 강아지가 없으면 0 */
           get lift() { return isOn() && geo ? (spot_ || spotFor(geo)).H + GAP_CAP - CAP_GAP : 0; },
           /** 오늘 모습의 그림 (미리 받기) */
@@ -5802,7 +5831,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           retry() { if (failed.size) { failed.clear(); dress(); } },
           /** 테스트·캡처용 */
           act(k) { S.act = k; S.at = S.t; }, nap() { S.nap0 = S.t; S.napTo = S.t + 12; S.night = true; }, step(ms, air = null) { for (let i = 0; i < ms / 6; i++) step(0.006, air, motion() === 'rich'); if (gl && now_ && now_.gl) paint(); }, spotFor,
-          get state() { return { look: now_ && now_.look, want, tone: now_ && now_.tone, pin, ...spot_, tap: S.t - S.tap, act: S.act, lid: S.lid, hop: S.hop, t: S.t, level, live: box.classList.contains('live'), frames: meter.frames, cpu: meter.cpu, avg: meter.sum / Math.max(1, meter.frames), dead }; }
+          get state() { return { look: now_ && now_.look, want, tone: now_ && now_.tone, pin, ...spot_, tap: S.t - S.tap, act: S.act, lid: S.lid, hop: S.hop, sq: S.sq[0], fly: fly ? fly.y : -1, combo, t: S.t, level, live: box.classList.contains('live'), frames: meter.frames, cpu: meter.cpu, avg: meter.sum / Math.max(1, meter.frames), dead }; }
         };
         return api;
       })();
