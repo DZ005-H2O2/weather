@@ -35,14 +35,14 @@
   <meta name="twitter:image" content="https://dz005-h2o2.github.io/weather/share/card.c62ad57a.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.5aad1e81.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.897fef88.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.5aad1e81.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.897fef88.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -270,7 +270,7 @@
     }
 
     @media (min-width: 520px) {
-      .app-shell {
+      .app-shell:where(:not(.two)) {
         max-width: 430px;
         height: min(900px, 96dvh);
         border-radius: var(--r-app);
@@ -288,6 +288,22 @@
     .header { touch-action: pan-y; }
     .pager-track { display: flex; height: 100%; transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1); will-change: transform; }
     [data-motion="off"] .pager-track { transition: none; }
+    .pager-view { flex: 0 0 100%; width: 100%; height: 100%; min-width: 0; overflow: hidden; }
+    /* 두 쪽 (v4.30, 편 폴드·태블릿·PC): 창이 넉넉하면 Pager 가 .two 를 붙이고 요약을 넘기는 줄 밖(왼쪽)으로 꺼냄. 가운데 선이 접히는 자리라 그 위에 글자·단추를 놓지 않음 */
+    .app-shell { --vw: 1vw; }
+    .app-shell.two { max-width: 1000px; --vw: 0.5vw; }
+    .two .pager { display: flex; }
+    .two .page-mood { flex: 0 0 50%; }
+    .two .pager-view { flex-basis: 50%; width: 50%; }
+    .two .bg-layer { right: 50%; }
+    .two .mood-next { display: none; }
+    .two :is(.page-dots, .toast, .why-act, .update-bar, .ptr-indicator) { left: 75%; }
+    .two :is(.toast, .update-bar) { max-width: 44%; }
+    .two .data-overlay { left: 50%; }
+    .two .intro-stage { right: 50%; }
+    .two .sheet-backdrop { justify-content: center; }
+    .two .bottom-sheet { max-width: 480px; }
+    @media (min-width: 1001px) { .app-shell.two { height: min(900px, 96dvh); border-radius: var(--r-app); box-shadow: var(--shadow-app); } }
     .page { flex: 0 0 100%; min-width: 0; height: 100%; padding: 0 var(--pad-x); position: relative; touch-action: pan-y; }
     .page.away { visibility: hidden; }
     .page[hidden], .page-dots button[hidden], .map-nav .seg-btn[hidden], .setting-row[hidden] { display: none; }
@@ -316,7 +332,7 @@
     .mood-scene .sky-hit { pointer-events: auto; cursor: pointer; }
     .mood-head { display: flex; flex-direction: column; margin-top: clamp(10px, 2.6dvh, 24px); min-width: 0; }
     .mood-date { font-size: 13px; font-weight: 500; color: var(--text-2); }
-    .mood-line { margin: 4px 0 0; font-size: clamp(21px, 6.2vw, 26px); font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; word-break: keep-all; }
+    .mood-line { margin: 4px 0 0; font-size: clamp(21px, calc(6.2 * var(--vw)), 26px); font-weight: 700; line-height: 1.3; letter-spacing: -0.02em; word-break: keep-all; }
     .mood-now { display: flex; align-items: flex-end; gap: 12px; margin-top: clamp(2px, 0.8dvh, 8px); }
     .mood-temp { font-size: clamp(78px, 14dvh, 120px); font-weight: 400; line-height: 0.95; letter-spacing: -0.055em; margin-left: -0.04em; }
     .mood-icon { width: clamp(40px, 6.6dvh, 56px); height: clamp(40px, 6.6dvh, 56px); margin-bottom: clamp(8px, 1.6dvh, 16px); display: flex; align-items: center; justify-content: center; }
@@ -334,7 +350,7 @@
     .mood-stats > div:last-child { padding-right: 0; }
     @media (max-width: 389px) { .mood-stats > div { padding: 0 12px; } }      /* 영하 두 자릿수 세 칸도 들어가게 */
     .mood-stats .k { font-size: 11.5px; font-weight: 500; color: var(--text-2); white-space: nowrap; }
-    .mood-stats .v { font-size: clamp(19px, 5.4vw, 22px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
+    .mood-stats .v { font-size: clamp(19px, calc(5.4 * var(--vw)), 22px); font-weight: 600; line-height: 1.1; letter-spacing: -0.02em; }
     .mood-stats .v small { font-size: 11.5px; font-weight: 500; color: var(--text-2); letter-spacing: 0; margin-left: 5px; }
     .mood-brief { margin: clamp(9px, 1.5dvh, 13px) 0 0; font-size: 14.5px; font-weight: 500; line-height: 1.55; color: var(--text-1); display: flex; flex-direction: column; min-width: 0; }
     .mood-brief span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -603,10 +619,12 @@
     .bg-gl { opacity: 0; }
     .bg-gl.on { opacity: 1; transition: opacity 0.4s ease; }
     .bg-veil { -webkit-mask-image: linear-gradient(#000 36%, transparent 56%); mask-image: linear-gradient(#000 36%, transparent 56%); transition: background-color 0s ease; }
+    .bg-veil.left { -webkit-mask-image: linear-gradient(#000 36%, transparent 56%), linear-gradient(90deg, #000 48%, transparent 78%); -webkit-mask-composite: source-in; mask-image: linear-gradient(#000 36%, transparent 56%), linear-gradient(90deg, #000 48%, transparent 78%); mask-composite: intersect; }
+    .app-shell[data-photo] :is(.mood-date, .mood-cond) { text-shadow: 0 0 3px var(--halo, transparent), 0 0 8px var(--halo, transparent), 0 0 8px var(--halo, transparent); }
     .app-shell[data-photo] .page-mood { --text-2: #d3dae6; }
     .app-shell[data-photo="dusk"] .page-mood { --text-2: #efe3ea; }
     .app-shell[data-photo="day"] .page-mood { --text-2: #2c3549; }
-    .app-shell[data-photo][data-page="0"] :is(.city-btn, .icon-btn) { background: var(--mood-glass); box-shadow: inset 0 0 0 1px var(--mood-glass-line); }
+    .app-shell[data-photo]:is([data-page="0"], .two) .header-left :is(.city-btn, .icon-btn), .app-shell[data-photo][data-page="0"] .icon-btn { background: var(--mood-glass); box-shadow: inset 0 0 0 1px var(--mood-glass-line); }
     .app-shell[data-photo] .stars-layer { opacity: 0 !important; }
 
     /* 배경: 별 · 날씨 입자 (카드 사이 여백에서만 은은하게 보임) */
@@ -1452,6 +1470,23 @@
     @media (max-width: 339px) {
       .sky-widget { display: none; }
     }
+    /* 두 쪽인데 한 쪽이 390px 이 안 되면(펴서 세로로 쥔 폴드) 위의 좁은 폰 규칙을 그대로 */
+    .two.slim .mood-stats > div { padding-inline: 12px; }
+    .two.slim .mood-stats > div:first-child { padding-left: 0; }
+    .two.slim .mood-stats > div:last-child { padding-right: 0; }
+    .two.slim .life-item { gap: 3px; padding: 0 4px; font-size: 11px; }
+    .two.slim .life-item .ico { width: 13px; height: 13px; }
+    .two.slim .chip { padding: 0 8px; gap: 5px; }
+    .two.slim :is(.sky-widget, .sky-svg) { width: 72px; }
+    .two.slim .sky-svg { height: 42px; }
+    .two.slim .sky-now { top: 15.5px; font-size: 8.5px; }
+    .two.slim .cap-more { display: none; }
+    .two.slim .hero-num { font-size: 32px; }
+    .two.slim .kpi-date-line { gap: 4px; }
+    .two.slim .lk-list { width: 74px; }
+    .two.slim .lk-th { height: 110px; }
+    .two.slim .lk-bar button { font-size: 13px; }
+    .two.slim .lk-cap b { font-size: 16px; }
   </style>
 </head>
 <body>
@@ -1515,6 +1550,7 @@
     </header>
 
     <div class="pager" id="pager">
+    <div class="pager-view">
     <div class="pager-track" id="pagerTrack">
 
     <!-- 1. 감성 요약 -->
@@ -1726,6 +1762,7 @@
       </div>
     </section>
 
+    </div>
     </div>
     </div>
 
@@ -2019,7 +2056,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.29';
+      const APP_VERSION = 'v4.30';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -3061,7 +3098,7 @@
       /** 상태 표시줄 색: 요약 화면에 배경 그림이 있으면 그림의 맨 윗줄 색 (v4.21) */
       function syncBar() {
         const s = state.activeTheme, sky = document.documentElement.dataset.wx;
-        $('metaThemeColor').setAttribute('content', (Pager.cur === 0 && Backdrop.bar) || (BAR_COLOR[s] && BAR_COLOR[s][sky]) || THEME_META[s].color);
+        $('metaThemeColor').setAttribute('content', (Pager.sees0 && Backdrop.bar) || (BAR_COLOR[s] && BAR_COLOR[s][sky]) || THEME_META[s].color);
       }
       function applyTheme() {
         const mode = state.settings.themeMode;
@@ -3722,7 +3759,7 @@
         const c = currentRec(), d = MOOD_DEMO.wind;
         const wind = d && d.ms != null ? d.ms : c && c.windOk !== false ? c.wind : null;
         MeshArt.wind(wind, d && d.deg != null ? d.deg : c ? c.wdir : null);
-        const fx = Pager.cur === 1 && kpiFx ? kpiFx : { code: c && c.codeOk !== false ? c.code : v.days[v.todayIdx].code, wind };
+        const fx = !Pager.sees0 && kpiFx ? kpiFx : { code: c && c.codeOk !== false ? c.code : v.days[v.todayIdx].code, wind };
         particleEngine.configure(fx.code, fx.wind);
       }
 
@@ -4137,7 +4174,7 @@
         }
         function sync() {
           const want = !!window.DeviceOrientationEvent && !document.hidden && motion() === 'rich' &&
-            typeof Pager !== 'undefined' && Pager.cur === 0 && !covered();
+            typeof Pager !== 'undefined' && Pager.sees0 && !covered();
           if (want === on) return;
           on = want;
           if (on) window.addEventListener('deviceorientation', onOri, { passive: true });
@@ -4603,9 +4640,11 @@ void main(){
           return true;
         }
         /** 덧칠 세기 %: 표의 두 값(보통 화면 · 360×640)을 화면 비율로 이음 */
-        const veilOf = (w) => { const [, , , a, b] = w.p.im[w.v], r = host.clientHeight / Math.max(1, host.clientWidth); return a + (b - a) * clamp((844 / 390 - r) / (844 / 390 - 640 / 360), 0, 1); };
+        const HAZE = 46;      // 짧고 넓은 화면은 그림이 아래로 잘려 나뭇가지·건물이 글자 뒤에 옴 → 글자 쪽(왼쪽 위)만 적어도 이만큼 덮음
+        const veilOf = (w) => { const [, , , a, b] = w.p.im[w.v], r = host.clientHeight / Math.max(1, host.clientWidth); return Math.max(a + (b - a) * clamp((844 / 390 - r) / (844 / 390 - 640 / 360), 0, 1), HAZE * squat()); };
         function dress(w, fade) {
           lineAt = 0; veil.style.transitionDuration = `${fade}s`; veil.style.backgroundColor = `rgba(${VEIL[w.tone]},${(veilOf(w) / 100).toFixed(3)})`;
+          const k = squat(); veil.classList.toggle('left', k > 0); els.pageMood.style.setProperty('--halo', k > 0 ? `rgba(${VEIL[w.tone]},${(0.85 * k).toFixed(2)})` : 'transparent');
           const was = els.appShell.dataset.photo; els.appShell.dataset.photo = w.tone; host.hidden = false;
           if (was !== w.tone) told();
         }
@@ -5310,7 +5349,7 @@ void main() {
        *  대기열은 후보가 바뀔 때 한 번만 만듦: 지금 옷 → 다음 한 벌 → 남은 쇼케이스 → 나머지, 같은 파일은 한 번. 요약 화면이 보이는 동안만 한 장씩 꺼내고, 다른 화면·시트·가려진 앱·데이터 절약이면 다음 장부터 미룸 */
       const Stock = (() => {
         const got = new Set(); let queue = [], sig = '', busy = false, rest = 0;
-        const ready = () => queue.length > 0 && !document.hidden && Pager.cur === 0 && isBuddy() && !covered() && !(navigator.connection && navigator.connection.saveData);
+        const ready = () => queue.length > 0 && !document.hidden && Pager.sees0 && isBuddy() && !covered() && !(navigator.connection && navigator.connection.saveData);
         async function run() {
           // 처음 연 날은 sw 가 자리를 잡은 뒤에 받아야 저장됨
           const sw = location.protocol === 'https:' && navigator.serviceWorker;
@@ -5398,7 +5437,7 @@ void main() {
         syncFace(); Stock.go(true);
       }
       /** 그림이 붙은 옷을 본 옷으로 적음. 받는 사이 다른 화면으로 떠났으면 돌아와 다시 보일 때 적음 */
-      const noteSeen = (id) => { if (Pager.cur === 0) Closet.shown(id); };
+      const noteSeen = (id) => { if (Pager.sees0) Closet.shown(id); };
       function showBuddy(id, umb) {
         const L = poseOf(id), fig = els.buddyFig, was = buddyArt(), on = !!was && was.dataset.look === id;
         if (id === Buddy.id && fig.firstElementChild && (L === Buddy.pose || (on && was.pose === L))) {
@@ -5445,7 +5484,7 @@ void main() {
       /** 얼굴이 움직이는 캐릭터: 요약 화면의 것, 패션쇼 화면이면 그 화면의 큰 캐릭터나 무대 가운데(걸어 나오는 중이면 null). 깜빡임·웃음·메시는 이 하나만 봄 → WebGL 캔버스는 앱에 하나 (v4.16) */
       const faceArt = () => (Pager.cur === Pager.SHOW ? (Runway.on ? Runway.art : Lookbook.art) : els.buddyFig.dataset.kind === 'img' ? buddyArt() : null);
       /** 얼굴이 움직여도 되는 때: 그 캐릭터가 있는 화면이 보이고, 움직임을 끄거나 줄이지 않았을 때 */
-      const faceAwake = () => motion() !== 'off' && !document.hidden && (Pager.cur === 0 ? isBuddy() : Pager.cur === Pager.SHOW) && !covered();
+      const faceAwake = () => motion() !== 'off' && !document.hidden && (Pager.cur === Pager.SHOW || (Pager.sees0 && isBuddy())) && !covered();
       /** 상태가 바뀔 때마다 불러도 됨. 웃음이 먼저(깜빡임이 웃음에 양보하므로) */
       const syncFace = () => { Smile.sync(); Blink.sync(); Breath.sync(); MeshArt.sync(); Show.sync(); Say.sync(); if (buddyArt()) Stock.go(); Backdrop.fill(); Gurumi.sync(); };
       /** 탭하면 0.8초 웃음(smile 패치가 있는 코디만). 그동안 깜빡임은 쉬고, 끝나면 원래 얼굴 */
@@ -5478,7 +5517,7 @@ void main() {
         let timer = null, art = null;
         const look = () => art && art.pose;
         const masked = () => CHARS.looks[art.dataset.look].masked || (art.classList.contains('masked') && art.classList.contains('can-mask'));
-        const can = () => !!art && art.isConnected && Pager.cur === 0 && Buddy.cold && !!look().mouth && !masked() && faceAwake();
+        const can = () => !!art && art.isConnected && Pager.sees0 && Pager.cur !== Pager.SHOW && Buddy.cold && !!look().mouth && !masked() && faceAwake();
         const clear = () => { clearTimeout(timer); timer = null; if (art) art.querySelectorAll('.buddy-breath').forEach(e => e.remove()); };
         const rest = (ms) => { timer = setTimeout(puff, ms); };
         function puff() {
@@ -5645,10 +5684,21 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
 
         // ---- 움직임 ----
         const rnd = Math.random, S = { t: 0, tap: -9, smileAt: -9, cheer: -9, nextBlink: 1.6, nextTilt: 2.2, nextEar: 3, nextWag: 0.6, nextWave: 5, blink: -9, wave: -9, ear: -9, tilt: 0, wag: 0, wagTo: 0.5, ph: 0, hi: 0, up: 0, glad: 0,
-          head: [0, 0], eL: [0, 0], eR: [0, 0], tuft: [0, 0], scarf: [0, 0], nod: [0, 0], sq: [0, 0], hop: 0, hv: 0, jumps: [], act: '', at: -9, nextAct: 7, napAt: 5, napTo: 0, lid: 0, wind: 0, night: false, acts: [] };
+          head: [0, 0], eL: [0, 0], eR: [0, 0], tuft: [0, 0], scarf: [0, 0], nod: [0, 0], sq: [0, 0], hop: 0, hv: 0, jumps: [], act: '', at: -9, nextAct: 7, napAt: 20, napTo: 0, lid: 0, wind: 0, night: false, acts: [] };
         const DUR = { shake: 1.15, shiver: 1.6, pant: 3.2, sneeze: 1.7 };
         const sp = (s, to, k, z, h) => { s[1] += (-k * (s[0] - to) - 2 * z * Math.sqrt(k) * s[1]) * h; s[0] += s[1] * h; };
-        const wake = () => { S.napTo = 0; S.napAt = S.t + 9 + 5 * rnd(); };
+        // 졸기(v4.30): 앱을 연 지 20초 뒤 처음, 한 번에 4.2~5초(꾸벅 한 번 하고 번쩍), 다음까지 32~48초 → 깜빡임까지 합쳐 밤의 15% 안쪽
+        const nextNap = () => 32 + 16 * rnd(), doze = () => { S.nap0 = S.t; S.napTo = S.t + 4.2 + 0.8 * rnd(); S.napAt = S.napTo + nextNap(); };
+        const wake = () => { S.napTo = 0; S.napAt = S.t + nextNap(); };
+        /** 눈웃음으로 감은 눈. 이어 누르거나 낙하산을 타는 동안 길어지면 2.4초마다 0.4초 뜸 */
+        const grin = () => { const q = S.t - S.smileAt; return S.glad > 0.15 && q > 0.05 && q % 2.8 < 2.4; };
+        const shutEyes = () => { const e = S.t - S.blink, q = S.t - S.at; return grin() || S.act === 'shake' || S.act === 'sneeze' && q > 0.5 && q < 1.15 || e < 0.16 && S.lid < 0.5; };
+        /** 시계가 멈추기 전에 눈을 뜬 채로 한 장: 시트가 열리거나 다른 화면으로 갈 때 감은 눈으로 굳지 않게 */
+        function openEyes() {
+          if (!shutEyes() && S.lid < 0.02) return;
+          S.blink = S.smileAt = S.tap = S.t - 9; S.glad = S.lid = 0; S.act = ''; if (S.t < S.napTo) wake();
+          if (gl && now_ && now_.gl) paint();
+        }
         /** 한 걸음(h 초). air = 캐릭터 엔진의 바람 신호 { wind m/s, gust, dir(+ 오른쪽) } */
         function step(h, air, rich) {
           const t = S.t += h, e = t - S.tap, glad = S.glad = e < 2.6 ? 1 - ss(1.9, 2.6, e) : 0, fd = fly ? fly.dir : 0, soar = fly && fly.went && !fly.down, happy = Math.max(glad, fly ? 1 : 0, t - S.cheer < 1.6 ? 1 - ss(1, 1.6, t - S.cheer) : 0);
@@ -5656,7 +5706,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           if (t > S.nextBlink) { S.blink = t; S.nextBlink = t + (rnd() < 0.2 ? 0.3 : 2.4 + 2.4 * rnd()); }
           if (!rich) return;
           if (S.act && t - S.at > DUR[S.act]) { S.act = ''; S.nextAct = t + 13 + 9 * rnd(); }
-          if (S.night && !nap && t > S.napAt && !busy) { S.napTo = t + 11 + 6 * rnd(); S.napAt = S.napTo + 7 + 5 * rnd(); S.nap0 = t; S.tilt = 0; }
+          if (S.night && !nap && t > S.napAt && !busy) { doze(); S.tilt = 0; }
           if (!busy && t > S.nextAct && S.acts.length) { S.act = S.acts[Math.floor(rnd() * S.acts.length)]; S.at = t; S.tilt = 0; S.nextTilt = t + DUR[S.act] + 1; }
           if (t > S.nextTilt && !busy) { S.tilt = S.tilt ? 0 : (rnd() < 0.5 ? -4 : 3.2); S.nextTilt = t + (S.tilt ? 1.6 : 2.4) + 1.4 * rnd(); }
           if (t > S.nextEar) { S.ear = t; S.nextEar = t + 3 + 3 * rnd(); }
@@ -5667,7 +5717,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           S.ph += h * 2 * Math.PI * (soar ? 2.6 : happy ? 4.4 : 1.6 + 0.9 * S.wag); S.hi += h * (soar ? 0.55 : 1); S.up += ((fd < 0 ? 1 : 0) - S.up) * (1 - Math.exp(-h / 0.12));      // 낙하산을 탄 동안은 꼬리·앞발·입을 느긋하게, 귀와 목도리 끝은 더 들리게
           const blow = air ? cl(air.wind / 8, 0, 1.6) * (0.35 + 0.65 * cl(air.gust, 0, 2)) * air.dir : 0; S.wind += (blow - S.wind) * (1 - Math.exp(-h / 0.12)); const w = S.wind;      // 매달린 것은 축 아래라 오른쪽 바람에 각도가 음수
           const a = S.act, q = t - S.at, rock = a === 'shake' ? Math.sin(q * 2 * Math.PI * 6.5) * ss(0, 0.15, q) * (1 - ss(0.8, 1.1, q)) : 0;
-          const napT = nap ? (t - S.nap0 - 1.4) / 3.6 : 0, bob = napT > 0 ? (napT % 1 < 0.78 ? ss(0, 0.78, napT % 1) : 1 - 0.85 * ss(0.78, 0.9, napT % 1)) : 0;      // 꾸벅: 천천히 내려갔다 번쩍
+          const napT = nap ? (t - S.nap0 - 0.9) / (S.napTo - S.nap0 - 0.9) : 0, bob = napT > 0 ? ss(0, 0.88, napT) * (1 - ss(0.92, 1, napT)) : 0;      // 꾸벅: 천천히 내려갔다 깨는 순간 번쩍
           const sn = a === 'sneeze' ? (q < 0.8 ? -14 * ss(0.05, 0.7, q) : q < 0.98 ? 30 : 4) : 0;
           sp(S.nod, 24 * bob + sn + (a === 'shiver' ? 8 : 0), a === 'sneeze' ? 420 : 90, 0.6, h);
           const h0 = S.head[1]; sp(S.head, S.tilt + 0.7 * Math.sin(t * 0.9) + glad * 2.2 * Math.sin(t * (soar ? 4 : 9)) - 7 * rock + 3.5 * bob - 0.5 * w, a === 'shake' ? 500 : 60, 0.42, h); const acc = (S.head[1] - h0) / h;
@@ -5715,7 +5765,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const whole = (v) => body(v, true);
         function draw(w, a, tone) {
           const M = w.gl.M; L_ = w.L; gl.uniform1f(G.a, a); gl.uniform2f(G.k, tone[0], tone[1]);
-          const e = S.t - S.blink, q = S.t - S.at, shut = S.glad > 0.15 && S.t - S.smileAt > 0.05 || S.act === 'shake' || S.act === 'sneeze' && q > 0.5 && q < 1.15 || e < 0.16 && S.lid < 0.5, v = [0, 0];
+          const shut = shutEyes(), v = [0, 0];
           for (const n of L_.order) {
             if (n === 'shut' && !shut || n === 'doze' && (shut || S.lid < 0.02)) continue;
             const m = M[n], f = D[n] || whole, r = m.r, p = m.p; for (let i = 0; i < r.length; i += 2) { v[0] = r[i]; v[1] = r[i + 1]; f(v); p[i] = v[0]; p[i + 1] = v[1]; }
@@ -5807,7 +5857,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           for (const c of [still, cv]) if (c && (c.width !== w || c.height !== h)) { c.width = w; c.height = h; }
         }
 
-        const awake = () => isOn() && !!now_ && !box.hidden && motion() !== 'off' && !dead && !lost && Pager.cur === 0 && faceAwake();
+        const awake = () => isOn() && !!now_ && !box.hidden && motion() !== 'off' && !dead && !lost && Pager.sees0 && faceAwake();
         /** 폰이 못 따라오면 강아지부터 드물게(30 → 15 → 10장). 화면을 떠났다 돌아오면 다시 처음부터 */
         function pace(iv, target) {
           gap.push(iv > 1500 / target); if (gap.length < 60) return;
@@ -5819,7 +5869,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           if (!init()) return;
           if (called && now - called < 1000) pace(now - called, target); else { gap = []; }
           called = now; if (calls++ % (level + 1)) return;
-          const dt = last && now - last < 1000 ? Math.min(0.1, (now - last) / 1000) : 1 / 30, t0 = performance.now(), n = Math.max(1, Math.ceil(dt / 0.006)), rich = motion() === 'rich'; last = now;
+          const dt = last && now - last < 1000 ? Math.min(0.35, (now - last) / 1000) : 1 / 30, t0 = performance.now(), n = Math.max(1, Math.ceil(dt / 0.006)), rich = motion() === 'rich'; last = now;
           if (fly) { if (rich) flight(now); else land(); }
           for (let i = 0; i < n; i++) step(dt / n, air, rich);
           if (!rich) rest();
@@ -5856,7 +5906,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           cheer(soft) { if (motion() !== 'rich' || !now_ || fly || S.t < S.napTo) return; S.cheer = S.t; S.jumps = [[S.t + 0.12, soft ? 380 : 560]]; },
           frame, layout, awake,
           /** 쉬었다 돌아오면 빠르기를 다시 잼. 옷을 갈아입을 때도 시계가 잠깐 멈추므로, 정말 안 보일 때만 바닥으로 */
-          pause() { if (!awake()) land(); last = called = 0; gap = []; level = 0; },
+          pause() { if (!awake()) { land(); openEyes(); } last = called = 0; gap = []; level = 0; },
           /** 카드 윗선에서 이름표까지(px). 강아지가 없으면 0 */
           get lift() { return isOn() && geo ? (spot_ || spotFor(geo)).H + GAP_CAP - CAP_GAP : 0; },
           /** 오늘 모습의 그림 (미리 받기) */
@@ -5864,8 +5914,8 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           /** 끊긴 동안 못 받은 것을 다시 */
           retry() { if (failed.size) { failed.clear(); dress(); } },
           /** 테스트·캡처용 */
-          act(k) { S.act = k; S.at = S.t; }, nap() { S.nap0 = S.t; S.napTo = S.t + 12; S.night = true; }, step(ms, air = null) { for (let i = 0; i < ms / 6; i++) step(0.006, air, motion() === 'rich'); if (gl && now_ && now_.gl) paint(); }, spotFor,
-          get state() { return { look: now_ && now_.look, want, tone: now_ && now_.tone, pin, ...spot_, tap: S.t - S.tap, act: S.act, lid: S.lid, hop: S.hop, sq: S.sq[0], fly: fly ? fly.y : -1, dx: fly ? fly.x : 0, deg: fly ? fly.deg : 0, chin: geo && geo.chin, chute: !!frame_.querySelector('.pet-chute[style*="visible"]'), packed: imgs.has(`chute${turn}`), combo, t: S.t, level, live: box.classList.contains('live'), frames: meter.frames, cpu: meter.cpu, avg: meter.sum / Math.max(1, meter.frames), dead }; }
+          act(k) { S.act = k; S.at = S.t; }, nap() { S.night = true; doze(); }, step(ms, air = null) { for (let i = 0; i < ms / 6; i++) step(0.006, air, motion() === 'rich'); if (gl && now_ && now_.gl) paint(); }, spotFor,
+          get state() { return { look: now_ && now_.look, want, tone: now_ && now_.tone, pin, ...spot_, tap: S.t - S.tap, act: S.act, lid: S.lid, shut: shutEyes(), hop: S.hop, sq: S.sq[0], fly: fly ? fly.y : -1, dx: fly ? fly.x : 0, deg: fly ? fly.deg : 0, chin: geo && geo.chin, chute: !!frame_.querySelector('.pet-chute[style*="visible"]'), packed: imgs.has(`chute${turn}`), combo, t: S.t, level, live: box.classList.contains('live'), frames: meter.frames, cpu: meter.cpu, avg: meter.sum / Math.max(1, meter.frames), dead }; }
         };
         return api;
       })();
@@ -5881,7 +5931,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const on = () => !!eng && eng.ok && !!art && art.isConnected && art.classList.contains('gl-on');
         const awake = () => on() && faceAwake();
         /** 뒤 배경(v4.21)도 이 시계로 그림. 캐릭터가 그림 한 장으로 물러선 폰에서도 배경은 돎 */
-        const scenic = () => Pager.cur === 0 && BackdropGL.ready && faceAwake();
+        const scenic = () => Pager.sees0 && BackdropGL.ready && faceAwake();
         const airNow = () => { const S = eng.S; return { wind: S.wind, gust: S.gust, env: S.gEnv, dir: S.dir }; };      // 배경이 받아 쓰는 바람: 캐릭터와 같은 때 같은 쪽
         function face() {
           const a = art;
@@ -6050,7 +6100,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const pinned = MOOD_DEMO.buddy.length > 0 || MOOD_DEMO.closed || MOOD_DEMO.smile;
         let at = '', left = 0, wait = EVERY, timer = null, due = 0, k = 1, nxt = null, home = '', changing = false, gen = 0;      // left 남은 자동 전환(우산 컷으로 돌아가는 것까지) · home 비·눈 날 마지막에 돌아갈 우산 컷 · gen 화면을 떠난 횟수(받는 사이 떠났다 돌아온 탭을 가려냄) · wait 다음 전환까지 · k 몇 번째 다음 옷을 준비하는지(못 받으면 +1) · nxt 미리 푼 그림
         const many = () => !pinned && Closet.pool.length > 1;
-        const open = () => Pager.cur === 0 && isBuddy() && !document.hidden && !covered();
+        const open = () => Pager.sees0 && Pager.cur !== Pager.SHOW && isBuddy() && !document.hidden && !covered();
         const worn = () => { const a = buddyArt(); return !!a && a.dataset.look === Closet.cur; };      // 갈아입는 중(그림을 푸는 중)이 아님
         const busy = () => Pager.dragging() || Smile.on || els.buddyFig.matches('.press, .hop');
         const clear = () => { clearTimeout(timer); timer = null; };
@@ -6187,6 +6237,8 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       /** 캐릭터를 오른쪽 아래, 발바닥이 카드 윗선에 닿게. 말풍선은 캐릭터 얼굴·어깨 왼쪽.
        *  사람 크기는 어느 코디나 같게(글자 줄 아래에 머리가 오는 크기). 모자·우산처럼 더 높은 컷은 오른쪽 빈 하늘로 올라가고,
        *  그림의 왼쪽 윤곽이 글자에 닿을 때만 안 닿는 크기까지 줄임 */
+      //  짧고 넓은 화면(v4.30, 접은 폴드·편 폴드의 왼쪽)은 글자 아래 자리가 낮아 캐릭터가 작고 오른쪽이 비므로, 글자 오른쪽 하늘까지 키우고 안쪽으로 들임. 폰 비율(360×640 의 1.64 부터)은 0 이라 그대로
+      const squat = () => { const g = els.pageMood; return clamp((1.56 - g.clientHeight / Math.max(1, g.clientWidth)) / 0.14, 0, 1); };
       function layoutBuddy() {
         const pg = els.pageMood, card = pg && pg.querySelector('.mood-card');
         if (!card || !isBuddy() || pg.dataset.style !== 'buddy') { if (pg) pg.querySelector('.mood-cond').classList.remove('wrap'); particleEngine.setFront(null); return; }
@@ -6194,13 +6246,13 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         if (H < 100 || cd.h < 10) return;
         const G = els.buddyFig.dataset.kind === 'svg' ? SVG_GEO : (buddyArt() || {}).pose || Buddy.pose;      // 새 옷을 받는 동안은 입고 있는 옷 기준
         if (!G) return;
-        const st = els.moodBuddy.style, cardTop = cd.y, ratio = G.w / G.h;
+        const st = els.moodBuddy.style, cardTop = cd.y, ratio = G.w / G.h, wide = squat(), inset = W * 0.055 * wide;
         st.setProperty('--bd-dx', '0px');
         const right = parseFloat(getComputedStyle(els.buddyFig).right) || 0;
         const flat = W - (cd.x + cd.w - (parseFloat(getComputedStyle(card).borderTopRightRadius) || 0) * 0.9);      // 카드 윗선이 둥글어지기 전까지
         /** 높이 h 일 때의 자리. 발이 카드의 둥근 모서리에 걸리는 컷은 그만큼 왼쪽으로 */
         const place = (h) => {
-          const w = h * ratio, dx = clamp(flat - right - w * (1 - G.feet[1] / 100), 0, 30);
+          const w = h * ratio, dx = Math.max(clamp(flat - right - w * (1 - G.feet[1] / 100), 0, 30), inset);
           return { h, w, dx, left: W - right - dx - w, top: cardTop + h * G.pad / 100 - h };
         };
         const touch = (p, r, y0, y1) => G.sil.some((x, i) => {
@@ -6217,7 +6269,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           return { ...p, textBot, full };
         };
         cond.classList.remove('wrap');
-        const c0 = spot(cond), one = cardTop - c0.y - c0.h - 6;      // 사람 크기 기준: 모자·우산 없는 그림 한 장의 높이
+        const c0 = spot(cond), one = (cardTop - c0.y - c0.h - 6) * (1 + 0.26 * wide);      // 사람 크기 기준: 모자·우산 없는 그림 한 장의 높이
         let p = fit(false);
         // 긴 줄('일몰까지 …')을 둘로 나눔: 우산 컷은 눈에 띄게 줄었고 나누면 더 커질 때만 · 굽·모자로 조금 높은 그림(v4.15)은 조금이라도 줄었으면(사람 크기가 다른 벌과 같게), 나눠서 제 크기가 될 때
         const tall = G.h > CHARS.std * 1.1;
@@ -6265,7 +6317,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       const Say = (() => {
         const EVERY = 7000, REST = 2000;
         let timer = null, due = 0, left = EVERY;
-        const awake = () => buddyLines.length > 1 && motion() !== 'off' && !document.hidden && isBuddy() && Pager.cur === 0 && !covered();
+        const awake = () => buddyLines.length > 1 && motion() !== 'off' && !document.hidden && isBuddy() && Pager.sees0 && !covered();
         const stop = () => { clearTimeout(timer); timer = null; };
         function sync() {
           if (awake()) { if (!timer) { due = performance.now() + left; timer = setTimeout(() => setBuddyLine(buddyIdx + 1, true), left); } }
@@ -6416,7 +6468,8 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       function renderMood(force = false) {
         const v = state.view;
         if (!v || !els.pageMood) return;
-        if (!force && els.pageMood.classList.contains('away')) { Lookbook.sync(); return; }      // 숨어 있으면 넘어올 때(wake) 그림. 패션쇼 탭을 보는 중이면 날짜에 딸린 묶음 줄만
+        if (Pager.cur !== 0) Lookbook.sync();
+        if (!force && els.pageMood.classList.contains('away')) return;      // 숨어 있으면 넘어올 때(wake) 그림. 패션쇼 탭을 보는 중이면 날짜에 딸린 묶음 줄만
         const t = v.todayIdx, day = v.days[t], ext = v.ext[t], nowMin = nowMinutes(), st = sunTimesOf(day);
         // 같은 분·같은 자료면 다시 만들지 않음 (차트를 문지를 때마다 불리므로)
         const style = isBuddy() ? 'buddy' : 'scene';
@@ -6605,6 +6658,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         els.kpiStamp.textContent = els.kpiStamp.hidden ? '' : `${stamp} 기준`;
         els.kpiDate.textContent = els.kpiStamp.hidden ? parts.fullKorean : `${parts.m}/${parts.d}`;      // 둘이 한 줄에 들어가게 날짜를 짧게 (360px 에서 요일까지는 안 들어감)
         kpiLocal(off === 0 && isAbroad() ? `${parts.m}/${parts.d}` : '');
+        if (els.kpiStamp.hidden && els.kpiLocal.hidden && els.kpiDate.scrollWidth > els.kpiDate.clientWidth) els.kpiDate.textContent = `${parts.m}월 ${parts.d}일`;      // 폭 344 처럼 좁으면 요일부터 뺌
         els.cacheStatusNote.textContent = `마지막 갱신: ${stamp}${nextAsk() ? ` · 오늘 요청 한도를 다 써 ${nextAsk()}` : state.loadError ? ' (연결 실패)' : ''}`;
       }
       /** 폰과 시간대가 다른 도시의 오늘을 볼 때만 날짜 옆에 그곳 시각. short = 날짜의 짧은 꼴: 한 줄에 안 들어가면 그것으로, 그래도 안 되면 시각을 뺌 */
@@ -8115,7 +8169,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           syncFace(); Tilt.sync();      // 인트로가 걷힌 뒤부터 첫 옷 5.5초·첫 한마디 7초
         }
         /** 날아가 앉을 자리: 요약 화면이면 큰 기온, 추이 화면이면 요약 카드 */
-        const landing = () => (Pager.cur === 0 ? [els.moodIcon, els.moodTemp] : [els.kpiIconBox, els.heroTemp]);
+        const landing = () => (Pager.sees0 ? [els.moodIcon, els.moodTemp] : [els.kpiIconBox, els.heroTemp]);
 
         function fill() {
           const v = state.view, t = v.todayIdx, ext = v.ext[t], day = v.days[t];
@@ -8177,7 +8231,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           root.querySelector('.intro-bg').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 480, delay: 120, easing: 'ease-out', fill: 'forwards' });
           root.querySelector('.intro-fx').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' });
           els.appShell.classList.remove('intro-on');
-          [els.headerArea, ...(Pager.cur === 0 ? [...els.pageMood.children] : [els.kpiCard, els.chartCard])].forEach((el, i) =>
+          [els.headerArea, ...(Pager.sees0 ? [...els.pageMood.children] : []), ...(Pager.cur !== 0 ? [els.kpiCard, els.chartCard] : [])].forEach((el, i) =>
             el.animate([{ opacity: 0, transform: 'translateY(18px) scale(0.98)' }, { opacity: 1, transform: 'none' }],
               { duration: 460, delay: 140 + Math.min(i, 5) * 60, easing: 'cubic-bezier(0.22,1,0.36,1)', fill: 'backwards' }));
           a1.onfinish = finish;
@@ -8213,15 +8267,14 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       /** name 층과 그 위에 쌓인 층을 함께 닫음 (예: 화면 층 위의 '하루' 층) */
       // history.go 뒤 popstate가 오기 전(수십 ms)에 또 부르면 두 번 뒤로 가 앱이 닫힐 수 있음 → 그동안은 무시
       let popPending = false, popTimer = null;
+      function popBack(n) { popPending = true; clearTimeout(popTimer); popTimer = setTimeout(() => { popPending = false; }, 800); history.go(-n); }
       function closeLayer(name) {
         const i = layers.map(l => l.name).lastIndexOf(name);
         if (i < 0) return false;
         if (popPending) return true;
         const n = layers.length - i;
         if (layers.slice(i).every(l => l.pushed)) {      // popstate 에서 닫힘
-          popPending = true;
-          clearTimeout(popTimer); popTimer = setTimeout(() => { popPending = false; }, 800);
-          history.go(-n);
+          popBack(n);
           return true;
         }
         layers.splice(i).reverse().forEach(l => l.close());
@@ -8243,7 +8296,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
 
       // 화면이 통째로 밀려 올라가는 일 방지 (overflow:hidden 요소도 스크립트로는 스크롤될 수 있음)
       const pinScroll = (el) => el.addEventListener('scroll', () => { if (el.scrollTop || el.scrollLeft) { el.scrollTop = 0; el.scrollLeft = 0; } });
-      [els.appShell, $('pager'), els.pageMood, $('pagePro'), $('pageMap'), $('pageShow'), els.chartCard, els.kpiCard, els.tempPanel, els.humPanel].forEach(pinScroll);
+      [els.appShell, $('pager'), $('pagerTrack').parentNode, els.pageMood, $('pagePro'), $('pageMap'), $('pageShow'), els.chartCard, els.kpiCard, els.tempPanel, els.humPanel].forEach(pinScroll);
       window.addEventListener('scroll', () => { if (window.scrollY || window.scrollX) window.scrollTo(0, 0); });
 
       /** 하루 화면에서 볼 시각을 바꿈. picked = 직접 고른 시각(시계가 넘어가도 그대로), 아니면 지금 시각을 따라감 */
@@ -10134,7 +10187,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       // 빈 배경을 누르면 그 자리에서 바람 한 번 (v4.21). 캐릭터·말풍선·해달·카드·단추가 먼저이고, 화면을 밀었거나 당긴 뒤의 누르기는 위(capture)에서 이미 걸러짐
       els.pageMood.addEventListener('click', (e) => {
         if (e.defaultPrevented || e.target.closest('button, .sky-hit, .buddy-fig, .buddy-say, .buddy-keys, .mood-card, .mood-sun, .pet')) return;
-        const b = els.appShell.getBoundingClientRect(); if (Backdrop.tap(e.clientX - b.left, e.clientY - b.top)) { triggerHaptic(BUZZ.tap); MeshArt.blown(); }
+        const b = $('bgLayer').getBoundingClientRect(); if (Backdrop.tap(e.clientX - b.left, e.clientY - b.top)) { triggerHaptic(BUZZ.tap); MeshArt.blown(); }
       });
       els.moodPoints.addEventListener('click', (e) => {
         const it = e.target.closest('.life-item');
@@ -10575,7 +10628,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
       // 당기는 중에 앱이 가려지면(알림창·앱 전환) touchend 없이 멈출 수 있음
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) { resetPtr(); tapId = null; endScrub(); Pager.cancel(); Press.cancel(); }
-        particleEngine.setPaused(document.hidden || Pager.cur >= Pager.MAP, Pager.cur >= Pager.MAP);
+        particleEngine.setPaused(document.hidden || Pager.dim, Pager.dim);
         Tilt.sync();
       });
       function slideCards(dir) {
@@ -10599,19 +10652,24 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const last = () => (state.settings.showTab === false ? MAP : SHOW);
         const q = new URLSearchParams(location.search).get('p');      // ?p=pro · ?p=mood 로 시작 화면 지정
         const HOME = q === 'pro' ? 1 : q === 'mood' ? 0 : state.settings.startPage === 'pro' ? 1 : 0;
-        let cur = HOME, settleTimer = null, owner = null, pendingGo = null, then = null;      // then: {to, fn, on} 그 화면에 다 넘어간 뒤 한 번 할 일
+        // 두 쪽(v4.30, 편 폴드·태블릿·PC): 요약은 왼쪽에 늘 있고 오른쪽에서 추이·일기도·패션쇼만 넘어감. 가운데 선이 접히는 자리
+        //  기기 이름이 아니라 폭·높이로 정함. 높이 하한은 가로로 눕힌 폰(844×390)을 빼려는 것
+        const WIDE = 680, TALL = 500, SLIM = 390, roomy = () => window.innerWidth >= WIDE && window.innerHeight >= TALL;
+        let two = roomy(), used = false, before = HOME;      // used: 편 채로 오른쪽을 넘긴 적이 있는지 · before: 펴기 전에 보던 화면
+        const first = () => (two ? 1 : 0), home = () => Math.max(HOME, first()), sees = (i) => i === cur || (two && i === 0);
+        let cur = home(), settleTimer = null, owner = null, pendingGo = null, then = null;      // then: {to, fn, on} 그 화면에 다 넘어간 뒤 한 번 할 일
         const still = () => motion() === 'off';
         const blocked = () => els.appShell.classList.contains('intro-on') || Runway.on || allBackdrops.some(b => b.classList.contains('open'));
 
         function rest(animate) {
           track.style.transition = animate && !still() ? '' : 'none';
-          track.style.transform = `translate3d(${-cur * 100}%, 0, 0)`;
-          Backdrop.slide(cur === 0 ? 0 : 1);
+          track.style.transform = `translate3d(${-(cur - first()) * 100}%, 0, 0)`;
+          Backdrop.slide(sees(0) ? 0 : 1);
         }
         /** 움직임이 끝나면 다른 화면은 숨기고 초점·읽기 대상에서 뺌 */
         function settle() {
-          pages.forEach((p, i) => { const on = i === cur; p.classList.toggle('away', !on); p.inert = !on; p.setAttribute('aria-hidden', String(!on)); });
-          if (then && then.on) { const t = then; then = null; if (t.to === cur) t.fn(); }
+          pages.forEach((p, i) => { const on = sees(i); p.classList.toggle('away', !on); p.inert = !on; p.setAttribute('aria-hidden', String(!on)); });
+          if (then && then.on) { const t = then; then = null; if (sees(t.to)) t.fn(); }
         }
         function wake() { clearTimeout(settleTimer); pages.forEach(p => p.classList.remove('away')); if (cur >= MAP && last() === SHOW) Lookbook.ready(); repaint('clock'); renderMood(); }
         function settleSoon() { clearTimeout(settleTimer); settleTimer = setTimeout(settle, still() ? 0 : 380); }
@@ -10639,8 +10697,8 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         }
         function go(i, opt = {}) {
           i = clamp(i, 0, last());
-          if (then && then.to === i && i === cur) then.on = true;
-          if (i === cur) { rest(true); settleSoon(); return; }
+          if (then && then.to === i && sees(i)) then.on = true;
+          if (sees(i)) { rest(true); settleSoon(); return; }      // 두 쪽일 때의 요약은 이미 왼쪽에 있음
           // 추이의 '하루'를 켠 채 떠나면: 하루 층을 먼저 닫고(뒤로가기 한 칸) 그 다음에 이동.
           // 안 그러면 다른 화면에서 뒤로가기가 보이지 않는 '하루'만 닫아 먹통처럼 보임
           if (cur === 1 && state.mode === 'hours' && !opt.fromHistory) {
@@ -10649,10 +10707,10 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
             setMode('week');
           }
           if (!opt.fromHistory) {
-            if (cur === HOME) pushLayer('page', () => go(HOME, { fromHistory: true }));
-            else if (i === HOME && closeLayer('page')) return;      // 뒤로가기와 같은 길로 닫힘
+            if (cur === home()) pushLayer('page', goHome);
+            else if (i === home() && closeLayer('page')) return;      // 뒤로가기와 같은 길로 닫힘
           }
-          const prev = cur;
+          const prev = cur; if (two) used = true;
           if (then) { if (then.to === i) then.on = true; else then = null; }
           cur = i; closeWhy();      // 추이에서 펼쳐 둔 설명은 화면을 떠나면 거둠
           wake(); rest(true); settleSoon();
@@ -10660,25 +10718,59 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
           triggerHaptic(BUZZ.tap);
           syncCurrentWeather();      // 요약으로 돌아오면 입자도 지금 날씨로 (추이에서는 고른 날·시각)
           if (cur === 0) { renderMood(true); playMoodIn(); }
-          if (cur === MAP) Radar.enter(); else if (prev === MAP) Radar.leave();
-          particleEngine.setPaused(cur >= MAP || document.hidden, cur >= MAP);
-          if (cur === SHOW) Lookbook.enter(); else if (prev === SHOW) Lookbook.leave();
-          particleEngine.useMood(cur === 0);
+          swap(prev);
+        }
+        const goHome = () => go(home(), { fromHistory: true });
+        /** 화면이 바뀐 뒤: 들어온 화면을 깨우고 나간 화면을 쉬게 */
+        function swap(prev) {
+          if (cur !== prev) { if (cur === MAP) Radar.enter(); else if (prev === MAP) Radar.leave(); }
+          particleEngine.setPaused((cur >= MAP && !two) || document.hidden, cur >= MAP && !two);
+          if (cur !== prev) { if (cur === SHOW) Lookbook.enter(); else if (prev === SHOW) Lookbook.leave(); }
+          particleEngine.useMood(sees(0));
           Tilt.sync(); syncFace();
+        }
+
+        // ---- 접고 펴기 ----
+        /** 요약을 왼쪽(두 쪽)이나 넘기는 줄(한 쪽)에 둠. 화면은 그대로 옮기므로 캔버스·그림·시트가 이어짐 */
+        function place() {
+          els.appShell.classList.toggle('two', two);
+          if (two) box.prepend(pages[0]); else track.prepend(pages[0]);
+          fit(); mark(); rest(false); clearTimeout(settleTimer); settle();
+        }
+        /** 창 크기가 바뀔 때마다. 요약을 보다 펴면 요약 + 추이. 접으면 오른쪽을 넘긴 적이 있을 때(하루를 켠 것도)만 그 화면, 아니면 펴기 전 화면 */
+        function spread() {
+          els.appShell.classList.toggle('slim', window.innerWidth / 2 < SLIM);      // 두 쪽일 때 한 쪽이 좁은 폰만 함 → 좁은 폰의 글자 크기
+          const t = document.activeElement;
+          if (two === roomy() || (two && window.innerWidth >= WIDE && t && t.tagName === 'INPUT')) return;      // 자판이 올라와 낮아진 것은 접은 것이 아님
+          if (popPending) { setTimeout(spread, 120); return; }      // 뒤로가기가 끝난 다음에
+          cancel(); Press.cancel(); closeWhy();
+          const prev = cur; two = !two;
+          if (two) { before = cur; used = false; } else if (!used && state.mode !== 'hours') cur = Math.min(before, last());
+          cur = Math.max(cur, first());
+          pages.forEach(p => p.classList.remove('away'));
+          place(); keepBack(); swap(prev); syncBar(); syncCurrentWeather();
+        }
+        /** 뒤로가기 한 칸은 '시작 화면이 아닐 때'만 있어야 함. 접고 펴면 시작 화면이 바뀌므로 맨 아래 칸을 넣거나 뺌(시트·하루 칸은 그 위에 그대로) */
+        function keepBack() {
+          const i = layers.findIndex(l => l.name === 'page'), need = cur !== home();
+          if (need === (i >= 0)) return;
+          if (need) { pushLayer('page', goHome); layers.unshift(layers.pop()); return; }
+          const [l] = layers.splice(i, 1);
+          if (l.pushed) popBack(1);
         }
 
         // ---- 손가락을 따라 움직이는 넘기기 ----
         function dragMove(dx) {
-          const wall = (cur === 0 && dx > 0) || (cur === last() && dx < 0);       // 끝 화면에서는 뻑뻑하게
-          track.style.transform = `translate3d(calc(${-cur * 100}% + ${(wall ? dx * 0.22 : dx).toFixed(1)}px), 0, 0)`;
-          if (cur < 2) Backdrop.slide(cur === 0 ? Math.max(0, -dx) / box.clientWidth : 1 - Math.max(0, dx) / box.clientWidth, true);
+          const wall = (cur === first() && dx > 0) || (cur === last() && dx < 0);       // 끝 화면에서는 뻑뻑하게
+          track.style.transform = `translate3d(calc(${-(cur - first()) * 100}% + ${(wall ? dx * 0.22 : dx).toFixed(1)}px), 0, 0)`;
+          if (cur < 2 && !two) Backdrop.slide(cur === 0 ? Math.max(0, -dx) / box.clientWidth : 1 - Math.max(0, dx) / box.clientWidth, true);
         }
         function dragEnd(dx, vx) {
-          const th = Math.min(72, box.clientWidth * 0.2);
+          const th = Math.min(72, track.clientWidth * 0.2);
           let to = cur;
           if (dx <= -th || (vx < -0.45 && dx < -24)) to = cur + 1;
           else if (dx >= th || (vx > 0.45 && dx > 24)) to = cur - 1;
-          go(clamp(to, 0, last()));
+          go(clamp(to, first(), last()));
         }
         const drags = [];
         /** 넘기던 중이면 없던 일로 하고 지금 화면에 다시 맞춤: 두 번째 손가락·터치 취소·앱 가려짐·시트 열림. 차트 스크럽은 건드리지 않음 */
@@ -10729,8 +10821,8 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         }
 
         function init() {
-          fit(); mark(); rest(false); settle();
-          particleEngine.useMood(cur === 0);
+          spread(); place(); window.addEventListener('resize', spread);
+          particleEngine.useMood(sees(0));
           [pages[0], pages[1], $('radarBar'), mapNav, pages[3]].forEach(bindSwipe);
           document.addEventListener('touchstart', (e) => { if (e.touches.length > 1) { cancel(); Press.cancel(); } }, { passive: true, capture: true });      // 두 번째 손가락이 헤더 등 다른 곳에 닿아도
           [dots, mapNav].forEach(el => el.addEventListener('click', (e) => { const b = e.target.closest('[data-go]'); if (b) go(Number(b.dataset.go)); }));
@@ -10738,7 +10830,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
             if ((e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') || blocked() || e.altKey || e.ctrlKey || e.metaKey) return;
             const t = e.target;
             if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable || t.closest('#radarFrame'))) return;      // 지도 안에서는 화살표가 지도·시각을 움직임
-            go(cur + (e.key === 'ArrowRight' ? 1 : -1));
+            go(clamp(cur + (e.key === 'ArrowRight' ? 1 : -1), first(), last()));
           });
           $('moodNext').addEventListener('click', () => go(1));
         }
@@ -10756,10 +10848,12 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         function fit() {
           const on = last() === SHOW;
           pages[SHOW].hidden = !on;
-          [dots, mapNav].forEach(el => { el.querySelector(`[data-go="${SHOW}"]`).hidden = !on; });
-          if (cur === SHOW) { pendingGo = on ? null : HOME; if (!on && !openSheetEl()) afterPop(); }
+          [dots, mapNav].forEach(el => { el.querySelector(`[data-go="${SHOW}"]`).hidden = !on; el.querySelector('[data-go="0"]').hidden = two; });
+          if (cur === SHOW) { pendingGo = on ? null : home(); if (!on && !openSheetEl()) afterPop(); }
         }
-        return { init, go, cancel, afterPop, leaveTo, visit, fit, MAP, SHOW, playMoodIn, get cur() { return cur; }, get home() { return HOME; }, dragging: () => !!owner };
+        return { init, go, cancel, afterPop, leaveTo, visit, fit, MAP, SHOW, playMoodIn, get cur() { return cur; }, get home() { return home(); }, get two() { return two; },
+          /** 요약이 보이는지 · 입자를 멈출 화면(요약을 다 가린 일기도·패션쇼)인지 */
+          get sees0() { return sees(0); }, get dim() { return cur >= MAP && !two; }, dragging: () => !!owner };
       })();
 
 
@@ -11263,7 +11357,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         const b = e.target.closest('.seg-btn'); if (!b) return;
         state.settings.moodStyle = b.dataset.val;
         saveAppState(); syncSettingsUI(); renderMood(true); Tilt.sync();
-        particleEngine.useMood(Pager.cur === 0);
+        particleEngine.useMood(Pager.sees0);
       });
       els.bgSegGroup.addEventListener('click', (e) => {
         const b = e.target.closest('.seg-btn'); if (!b) return;
@@ -11409,7 +11503,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         state.settings = { ...DEFAULT_SETTINGS };
         state.selOffset = 0; state.prevTempGeom = null; state.prevHumGeom = null; state.scrubberX = null;
         saveAppState(); syncSettingsUI(); Pager.fit(); rebuildView(); repaint('all'); renderMood(true);
-        syncFace(); Tilt.sync(); particleEngine.useMood(Pager.cur === 0);
+        syncFace(); Tilt.sync(); particleEngine.useMood(Pager.sees0);
         if (!state.view || state.view.short) loadActiveCity(true, false);
         showToast('설정을 기본값으로 되돌렸습니다');
       });
@@ -11466,7 +11560,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         checkVersion();
         if (Buddy.imgFail.size || Buddy.umbFail.size || els.buddyFig.dataset.kind === 'svg') { Buddy.imgFail.clear(); Buddy.umbFail.clear(); Buddy.id = ''; }
         Gurumi.retry();      // 끊긴 동안 못 받은 캐릭터 그림을 다시 받음
-        if (Pager.cur === 0) renderMood(true);
+        if (Pager.sees0) renderMood(true);
         if (!state.isSyncing && !Quota.until('forecast')) loadActiveCity(true, false, true);
       });
 
