@@ -35,14 +35,14 @@
   <meta name="twitter:image" content="https://dz005-h2o2.github.io/weather/share/card.eaa9019c.png" />
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
-  <link rel="preload" href="fonts/pretendard-subset.75a0323e.woff2" as="font" type="font/woff2" crossorigin />
+  <link rel="preload" href="fonts/pretendard-subset.a09fa1cd.woff2" as="font" type="font/woff2" crossorigin />
   <link rel="manifest" href="manifest.webmanifest" />
 
   <style>
     /* 본문 글꼴: Pretendard (사용 글자만 추린 파일 · 서비스워커가 따로 캐시 → 오프라인·기기 무관 동일 표시) */
     @font-face {
       font-family: 'Pretendard Embed';
-      src: url(fonts/pretendard-subset.75a0323e.woff2) format('woff2');
+      src: url(fonts/pretendard-subset.a09fa1cd.woff2) format('woff2');
       font-weight: 400 700;
       font-style: normal;
       font-display: block;
@@ -295,7 +295,7 @@
     .two .pager { display: flex; }
     .two .page-mood { flex: 0 0 50%; }
     .two .pager-view { flex-basis: 50%; width: 50%; }
-    .two .bg-layer { right: 50%; }
+    .two :is(.bg-layer, .night-lamp) { right: 50%; }
     .two .mood-next { display: none; }
     .two :is(.page-dots, .toast, .why-act, .update-bar, .ptr-indicator) { left: 75%; }
     .two :is(.toast, .update-bar) { max-width: 44%; }
@@ -513,7 +513,7 @@
     .rw-cap b { display: block; font-size: 20px; line-height: 26px; font-weight: 700; word-break: keep-all; text-wrap: balance; } .rw-cap span { font-size: 13px; line-height: 19px; color: #e2dff2; }
 
     /* 시간대·날씨에 맞춰 그림 톤을 배경에 붙임 */
-    [data-theme="night"] .buddy-art { filter: url(#nightTone) drop-shadow(0 0 12px rgba(190, 210, 255, 0.12)); }
+    [data-theme="night"] .buddy-art { filter: url(#nightTone); }
     :is([data-theme="sunset"], [data-theme="dawn"]) .buddy-art { filter: brightness(0.9) sepia(0.16) saturate(1.06) drop-shadow(0 0 12px rgba(255, 175, 115, 0.22)); }
     [data-theme="day"]:is([data-wx="rain"], [data-wx="storm"], [data-wx="fog"]) .buddy-art { filter: brightness(0.93) saturate(0.9); }
     /* 메시 캐릭터(v3.70): WebGL2 가 준비되면 캔버스가 <img>·패치를 덮음. 숨쉬기·톤 보정은 셰이더가 하므로 CSS 는 끔. 컨텍스트를 잃으면 .gl-on 이 빠져 바로 <img> */
@@ -632,6 +632,12 @@
     .bg-layer { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; transition: opacity 0.34s ease, visibility 0.34s; }
     .bg-layer[hidden] { display: none; }
     .bg-layer.drag, [data-motion="off"] .bg-layer { transition: none; }
+    /* 밤 빛무리(v4.35): 오른쪽 위의 가로등(도시 그림) 또는 달빛(시골 그림·도형 풍경). 반지름 --rx·--ry 는 글자에 안 닿게 Backdrop.lamp 가 적음 */
+    .night-lamp { position: absolute; inset: 0; z-index: 0; pointer-events: none; opacity: 0; transition: opacity 0.34s ease; --rx: 0px; --ry: 0px; }
+    .night-lamp.drag, [data-motion="off"] .night-lamp { transition: none; }
+    [data-theme="night"]:not([data-wx="snow"]) .app-shell[data-lamp] .night-lamp { opacity: var(--seen, 1); }
+    [data-lamp="street"] .night-lamp { background: radial-gradient(58px 58px at calc(100% - 10px) 38px, rgba(255,232,180,0.3000) 0%, rgba(255,232,180,0.2405) 10%, rgba(255,232,180,0.1878) 20%, rgba(255,232,180,0.1418) 30%, rgba(255,232,180,0.1026) 40%, rgba(255,232,180,0.0700) 50%, rgba(255,232,180,0.0438) 60%, rgba(255,232,180,0.0239) 70%, rgba(255,232,180,0.0102) 80%, rgba(255,232,180,0.0024) 90%, rgba(255,232,180,0.0000) 100%), radial-gradient(var(--rx) var(--ry) at calc(100% - 48px) 86px, rgba(255,206,132,0.2200) 0%, rgba(255,206,132,0.1763) 10%, rgba(255,206,132,0.1377) 20%, rgba(255,206,132,0.1040) 30%, rgba(255,206,132,0.0753) 40%, rgba(255,206,132,0.0513) 50%, rgba(255,206,132,0.0321) 60%, rgba(255,206,132,0.0176) 70%, rgba(255,206,132,0.0075) 80%, rgba(255,206,132,0.0017) 90%, rgba(255,206,132,0.0000) 100%); }
+    [data-lamp="moon"] .night-lamp { background: radial-gradient(var(--rx) var(--ry) at calc(100% - 58px) 92px, rgba(185,214,255,0.1600) 0%, rgba(185,214,255,0.1282) 10%, rgba(185,214,255,0.1001) 20%, rgba(185,214,255,0.0757) 30%, rgba(185,214,255,0.0547) 40%, rgba(185,214,255,0.0373) 50%, rgba(185,214,255,0.0234) 60%, rgba(185,214,255,0.0128) 70%, rgba(185,214,255,0.0054) 80%, rgba(185,214,255,0.0013) 90%, rgba(185,214,255,0.0000) 100%); }
     .bg-pics, .bg-pic, .bg-blur, .bg-gl, .bg-fx, .bg-veil { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
     .bg-pic { object-fit: cover; object-position: 50% 100%; }
     .bg-blur { background: center bottom / cover no-repeat; filter: blur(14px); transform: scale(1.08); }
@@ -1517,8 +1523,8 @@
   </style>
 </head>
 <body>
-  <!-- 밤의 캐릭터 톤(v4.33): 밝기 0.76 → 대비 1.05 → 채도 0.84 → 옅은 파랑(0.92, 0.97, 1.08)을 한 행렬로. 셰이더(mesh_art.js 의 tone)와 같은 값 -->
-  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="nightTone" color-interpolation-filters="sRGB"><feColorMatrix values="0.64167 0.08401 0.00848 0 -0.023 0.02633 0.73879 0.00894 0 -0.02425 0.02932 0.09862 0.7339 0 -0.027 0 0 0 1 0"/></filter>
+  <!-- 밤의 캐릭터 톤(v4.33): 밝기 0.82 → 대비 1.04 → 채도 0.88 → 옅은 파랑(0.92, 0.97, 1.08)을 한 행렬로. 셰이더(mesh_art.js 의 tone)와 같은 값 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="nightTone" color-interpolation-filters="sRGB"><feColorMatrix values="0.71044 0.06734 0.00680 0 -0.0184 0.02110 0.79895 0.00717 0 -0.0194 0.02350 0.07905 0.81848 0 -0.0216 0 0 0 1 0"/></filter>
     <!-- 구르미와 낙하산: 밝기 0.86 → 채도 0.88 → 더 옅은 파랑(0.96, 0.985, 1.04). gurumi.js 의 TONE 과 같은 값 -->
     <filter id="petNight" color-interpolation-filters="sRGB"><feColorMatrix values="0.74759 0.07086 0.00715 0 0 0.02161 0.81815 0.00734 0 0 0.02282 0.07676 0.79482 0 0 0 0 0 1 0"/></filter></svg>
   <main class="app-shell no-data" id="appShell">
@@ -1528,6 +1534,7 @@
 
     <div class="bg-layer" id="bgLayer" aria-hidden="true" hidden></div>
     <div class="sky-ambient" aria-hidden="true">
+      <div class="night-lamp" id="nightLamp"></div>
       <div class="stars-layer" id="starsLayer"></div>
       <canvas class="weather-canvas" id="weatherCanvas"></canvas>
     </div>
@@ -2090,7 +2097,7 @@
       // =========================================================================
       // 1. 상수 · 설정
       // =========================================================================
-      const APP_VERSION = 'v4.34';
+      const APP_VERSION = 'v4.35';
       const STATE_KEY = 'kr_weather_pro_state_v4';
       // 저장본의 판. 1 = 요약 화면 기본이 날씨 캐릭터가 된 뒤(v3.61)에 저장한 것. 따로 두는 까닭: 열려 있던 예전 판이 설정을 통째로 덮어써도 남게
       const REV_KEY = 'kr_weather_pro_rev', STATE_REV = 1;
@@ -2434,7 +2441,7 @@
         const toDays = (ms) => ms / DAY - 0.5 + J1970 - J2000;
         const ra = (l, b) => Math.atan2(Math.sin(l) * Math.cos(OBL) - Math.tan(b) * Math.sin(OBL), Math.cos(l));
         const dec = (l, b) => Math.asin(Math.sin(b) * Math.cos(OBL) + Math.cos(b) * Math.sin(OBL) * Math.sin(l));
-        const sidereal = (d, lw) => rad * (280.16 + 360.9856235 * d) - lw;
+        const sidereal = (d, lw) => rad * (280.4606 + 360.98564737 * d) - lw;   // 자리수를 줄이면(280.16·360.9856235) 2026년에 뜨고 지는 시각이 2분 늦음
         function moonEcl(d) {
           const L = rad * (218.316 + 13.176396 * d);   // 평균 황경
           const M = rad * (134.963 + 13.064993 * d);   // 평균 근점이각
@@ -2499,10 +2506,10 @@
           if (refract && h > -0.01) h += 0.0002967 / Math.tan(h + 0.00312536 / (h + 0.08901179));
           return h / rad;
         }
-        /** 해의 고도(도, 굴절 보정 없음). sidereal 은 자리수가 짧아(280.16·360.9856235) 2026년에 2분 늦음 → 해는 분까지 맞아야 하므로 참값(280.4606·360.98564737)과의 차를 더함 */
+        /** 해의 고도(도, 굴절 보정 없음). */
         function sunAltitude(ms, lat, lon) {
           const d = toDays(ms), l = sunLon(d), de = dec(l, 0), phi = rad * lat;
-          const H = sidereal(d, rad * -lon) + rad * (0.3006 + 2.387e-5 * d) - ra(l, 0);
+          const H = sidereal(d, rad * -lon) - ra(l, 0);
           return Math.asin(Math.sin(phi) * Math.sin(de) + Math.cos(phi) * Math.cos(de) * Math.cos(H)) / rad;
         }
         /** 하루(현지 0시부터 24시간) 안의 일출·일몰(ms). 극야·백야처럼 없으면 null */
@@ -4649,7 +4656,7 @@ void main(){
       const Backdrop = (() => {
         const KEY = 'kr_weather_pro_bg', TONE = { d: 'day', g: 'day', s: 'day', k: 'dusk' }, VEIL = { day: '230,241,252', dusk: '42,24,64', night: '10,16,36' };
         const FIRST = 0.4, MOVE = 0.6, TURN = 3, LATE = 1500;      // 처음 · 다른 곳으로 · 같은 곳에서 시간대가 바뀔 때(초) · 이만큼(ms) 안 오면 도형 배경
-        let host = null, pics = null, blur = null, veil = null, seq = 0, asked = '', cur = null, waiting = false, missed = false, plan = [], filling = false, rest = 0, stirring = false, busy = 0, line = 0, lineAt = 0;
+        let host = null, pics = null, blur = null, veil = null, seq = 0, asked = '', cur = null, waiting = false, missed = false, plan = [], filling = false, rest = 0, side = '', stirring = false, busy = 0, line = 0, lineAt = 0;
         const got = new Map();      // 파일 → 다 풀린 <img>
         const spot = (id) => BG.find(p => p.id === id), saver = () => !!(navigator.connection && navigator.connection.saveData);
         const mem = {
@@ -4692,10 +4699,24 @@ void main(){
         const HAZE = 46;      // 짧고 넓은 화면은 그림이 아래로 잘려 나뭇가지·건물이 글자 뒤에 옴 → 글자 쪽(왼쪽 위)만 적어도 이만큼 덮음
         const veilOf = (w) => { const [, , , a, b] = w.p.im[w.v], r = host.clientHeight / Math.max(1, host.clientWidth); return Math.max(a + (b - a) * clamp((844 / 390 - r) / (844 / 390 - 640 / 360), 0, 1), HAZE * squat()); };
         function dress(w, fade) {
-          lineAt = 0; veil.style.transitionDuration = `${fade}s`; veil.style.backgroundColor = `rgba(${VEIL[w.tone]},${(veilOf(w) / 100).toFixed(3)})`;
+          side = w.p.side; lineAt = 0; veil.style.transitionDuration = `${fade}s`; veil.style.backgroundColor = `rgba(${VEIL[w.tone]},${(veilOf(w) / 100).toFixed(3)})`;
           const k = squat(); veil.classList.toggle('left', k > 0); els.pageMood.style.setProperty('--halo', k > 0 ? `rgba(${VEIL[w.tone]},${(0.85 * k).toFixed(2)})` : 'transparent');
           const was = els.appShell.dataset.photo; els.appShell.dataset.photo = w.tone; host.hidden = false;
-          if (was !== w.tone) told();
+          if (was !== w.tone) told(); lamp();
+        }
+        /** 밤 빛무리(v4.35, .night-lamp): 도시 그림이면 가로등(street), 시골 그림이나 도형 풍경이면 달빛(moon). 캐릭터의 밤빛(MeshArt)도 이 이름을 읽음.
+         *  켜고 끄는 것(밤에만, 눈이면 끔)은 CSS. 큰 빛의 반지름은 왼쪽 위 글자에 닿기 전에 끝나도록 줄여 적음 */
+        function lamp() {
+          const el = $('nightLamp'), was = els.appShell.dataset.lamp, now = !isBuddy() ? '' : side === 'city' ? 'street' : 'moon';
+          if (now) els.appShell.dataset.lamp = now; else delete els.appShell.dataset.lamp;
+          const b = els.pageMood.getBoundingClientRect(), top = els.appShell.getBoundingClientRect().top;      // 옆 화면으로 밀려 있어도 같은 답이 나오게 요약 화면을 기준으로
+          if (now && b.width) {
+            const [dx, cy, rx, ry] = now === 'street' ? [48, 86, 190, 260] : [58, 92, 180, 230], cx = b.width - dx, r = document.createRange();
+            const T = [els.moodDate, els.moodLine, els.moodTemp, els.moodIcon, els.moodCond, els.moodSun].map(e => { r.selectNodeContents(e); return e === els.moodIcon ? e.getBoundingClientRect() : r.getBoundingClientRect(); }).filter(q => q.width);
+            let k = 1; T.forEach(q => { const x = Math.max(0, cx - (q.right - b.left) - 3) / rx, y = Math.max(0, q.top - top - cy - 3, cy - (q.bottom - top) - 3) / ry; k = Math.min(k, Math.hypot(x, y)); });
+            el.style.setProperty('--rx', `${Math.floor(rx * k)}px`); el.style.setProperty('--ry', `${Math.floor(ry * k)}px`);
+          }
+          if (was !== els.appShell.dataset.lamp) MeshArt.sync();
         }
         /** 그림이 나타나거나 사라짐 → 도형 풍경·빛줄기와 상태 표시줄 색을 맞춤 */
         function told() { renderMoodScene(); particleEngine.useMood(); syncBar(); }
@@ -4722,7 +4743,7 @@ void main(){
         function bare() {
           seq++; cur = null; waiting = false; BackdropGL.clear(); if (!host) return;
           pics.querySelectorAll('img').forEach(x => x.remove()); if (blur) { blur.remove(); blur = null; }
-          host.hidden = true; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); }
+          host.hidden = true; side = ''; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); } lamp();
         }
         /** 오늘 이 도시에서 마지막으로 본 그림(같은 곳의 다른 시간대) → 거기서부터 지금으로 흘러옴 */
         function lastSeen(w) {
@@ -4730,10 +4751,10 @@ void main(){
           const v = k.slice(w.p.id.length + 1)[0]; return w.p.im[v] ? make(w.p, v, k.endsWith('*')) : null;
         }
         /** 그림이 아직·끝내 안 옴 → 흐린 그림을 걷고 도형 풍경으로. 나중에 오면 그때 나타남 */
-        function shapes() { waiting = false; host.hidden = true; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); } }
+        function shapes() { waiting = false; host.hidden = true; side = ''; if (els.appShell.dataset.photo) { delete els.appShell.dataset.photo; told(); } lamp(); }
         async function show() {
           if (!build()) return;
-          const w = want(), key = w ? w.key : ''; BackdropFx.repick(); if (key === asked) return;
+          const w = want(), key = w ? w.key : ''; BackdropFx.repick(); lamp(); if (key === asked) return;
           asked = key; if (!w) { bare(); return; }
           const my = ++seq, first = !cur;
           if (first) {
@@ -4789,9 +4810,9 @@ void main(){
           if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 8000 }); else setTimeout(run, 3000);
         }
         return {
-          show, stir, fill,
+          show, stir, fill, lamp,
           /** 요약 화면에서 민 만큼(0 제자리 ~ 1 다른 화면) 투명해짐 */
-          slide(f, live) { if (!host) return; host.classList.toggle('drag', !!live); const a = clamp(1 - f, 0, 1); host.style.opacity = a === 1 ? '' : a; host.style.visibility = a ? '' : 'hidden'; },
+          slide(f, live) { const L = $('nightLamp'); L.classList.toggle('drag', !!live); L.style.setProperty('--seen', clamp(1 - f, 0, 1)); if (!host) return; host.classList.toggle('drag', !!live); const a = clamp(1 - f, 0, 1); host.style.opacity = a === 1 ? '' : a; host.style.visibility = a ? '' : 'hidden'; },
           fit() { if (cur) { dress(cur, 0); BackdropGL.layout(); } },
           /** 화면 가로 x 에서 그림 속 빈 하늘 [위, 아래](요약 화면 기준 px. top = 요약 화면의 위). 막힌 칸이면 null. p = 볼 곳(없으면 지금 곳) */
           sky(x, top, p = cur && cur.p) {
@@ -4838,6 +4859,7 @@ void main() { vec2 d = uMap.xy + aPos * uMap.zw; gl_Position = vec4(d.x / uSize.
 #define CUBIC ${cubic ? 1 : 0}
 precision highp float;
 uniform sampler2D uBase, uEye, uSmile, uMask; uniform vec4 uEyeBox, uSmileBox, uMaskBox, uTone, uGlow; uniform float uEyeA, uSmileA, uMaskA, uLod, uBias, uCubic, uSepia; uniform vec2 uBlur, uArt; uniform vec3 uWink, uWinkS, uTint; uniform vec4 uWinkR;
+uniform float uNight, uRimLod; uniform vec4 uRim, uBeam, uBody; uniform vec3 uKey, uRimA, uRimB, uTop, uFallA, uFallB;
 in vec2 vUV; out vec4 o;
 bool inside(vec2 q) { return all(greaterThanEqual(q, vec2(0.))) && all(lessThanEqual(q, vec2(1.))); }
 #if CUBIC
@@ -4868,6 +4890,18 @@ float wink() {
   return 1. - (1. - smoothstep(-3., 3., q.x)) * (1. - smoothstep(uWinkR.z, uWinkR.w, q.y));
 }
 float aAt(vec2 q) { return inside(q) ? textureLod(uBase, q, uLod).a : 0.; }
+/** 밤빛(v4.35, 값은 mesh_art.js 의 NIGHT 표). 톤을 입힌 색 k 에 비치는 빛(uKey)과 윤곽의 한쪽 가장자리 빛(uRimA·uRimB)을 더함.
+ *  빛의 세기 = 원뿔(uBeam = 가운데 x, y · 가로 배율 · 반지름)^uBody.w × 위쪽일수록 강함(fall uTop), 눈(uNight 2)은 거꾸로 아래 눈밭에서. 받는 만큼 = x + y·k·(1 − z·k)
+ *  uRim = 두 가장자리 빛이 오는 쪽으로 몇 px(그림 비율). 그쪽 이웃이 비어 있으면 빛나는 가장자리. 갈래를 나누지 않은 것은 소프트웨어 렌더러가 갈래를 모두 돌리기 때문 */
+float edge(vec2 d, float a) { vec2 q = vUV + d; return a > .25 ? clamp((a - (inside(q) ? textureLod(uBase, q, uRimLod).a : 0.)) * 1.45, 0., 1.) * a : 0.; }
+float fall(vec3 f) { return clamp(f.x - f.y * vUV.y, f.z, 1.); }
+vec3 night(vec3 k, float a) {
+  bool snow = uNight > 1.5; float v = vUV.y;
+  if (snow) k *= mix(1.09, .95, clamp((v - .22) / .58, 0., 1.));
+  float s = pow(clamp(snow ? (v - .46) / .54 : 1. - length((vUV - uBeam.xy) * vec2(uBeam.z, .95)) / uBeam.w, 0., 1.), uBody.w) * fall(uTop);
+  k += (uBody.x + uBody.y * k * (1. - uBody.z * k)) * s * uKey;
+  return clamp(k + edge(uRim.xy, a) * fall(uFallA) * uRimA + edge(uRim.zw, a) * fall(uFallB) * uRimB, 0., 1.);
+}
 void main() {
   vec4 c, p; vec2 qs = (vUV - uSmileBox.xy) / uSmileBox.zw, qe = (vUV - uEyeBox.xy) / uEyeBox.zw, qm = (vUV - uMaskBox.xy) / uMaskBox.zw;
 #if CUBIC
@@ -4887,7 +4921,9 @@ void main() {
     k *= uTone.x; k = (k - .5) * uTone.y + .5;
     if (uSepia > 0.) k = mix(k, vec3(dot(k, vec3(.393, .769, .189)), dot(k, vec3(.349, .686, .168)), dot(k, vec3(.272, .534, .131))), uSepia);
     k = mix(vec3(dot(k, vec3(.2126, .7152, .0722))), k, uTone.z);
-    c.rgb = clamp(k * uTint, 0., 1.) * c.a;      // 밤에만 옅은 파랑(v4.33). 나머지 때는 1
+    k = clamp(k * uTint, 0., 1.);      // 밤에만 옅은 파랑(v4.33). 나머지 때는 1
+    if (uNight > 0. && c.a > 0.) k = night(k, c.a);
+    c.rgb = k * c.a;
     if (uGlow.a > 0.) {    // drop-shadow(0 0 12px) 흉내: 밉맵으로 미리 흐린 알파 17탭
       float g = aAt(vUV) * .2;
       for (int i = 0; i < 8; i++) { float an = float(i) * .7854; vec2 d = vec2(cos(an), sin(an)) * uBlur; g += aAt(vUV + d) * .07 + aAt(vUV + d * 2.) * .03; }
@@ -4902,7 +4938,7 @@ void main() {
           let gl = null, PR = {}, B = null, T = null, ready = false, ext = null, look = null, M = null, css = null, devFix = 0, alphaMap = null;
           const rnd = seeded(7);
           const S = { t: 0, wind: 0, windT: 0, dir: 1, dirT: 1, cold: false, still: false, mode: 'rich', tilt: 0, leftCap: 8, leftK: 1,
-            tone: [1, 1, 1, 0], tint: [1, 1, 1], sepia: 0, glow: [0, 0, 0, 0],
+            tone: [1, 1, 1, 0], tint: [1, 1, 1], sepia: 0, glow: [0, 0, 0, 0], night: null,
             gust: 0, gEnv: 0, gEvt: -9, gPk: 1, gNext: 1.2, xs: 0, boost: 1, ripple: 1, push: 0, pushE: 0,
             sway: [0, 0], head: [0, 0], shrug: [0, 0], nod: [0, 0], umb: [0, 0], tapT: -9, hopT: -9, hopK: 3, shivT: -9, shivNext: 2, pins: [], eyeA: 0, smileA: 0, wink: 0, maskA: 0,
             bias: -0.5, cubic: 1.6 };
@@ -4918,7 +4954,7 @@ void main() {
               const pr = gl.createProgram(), u = {}; gl.attachShader(pr, vs); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, FS(cubic)));
               gl.bindAttribLocation(pr, 0, 'aPos'); gl.bindAttribLocation(pr, 1, 'aUV'); gl.linkProgram(pr);
               if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
-              'uMap uSize uBase uEye uSmile uMask uEyeBox uSmileBox uMaskBox uEyeA uSmileA uMaskA uTone uTint uSepia uGlow uBlur uArt uWink uWinkS uWinkR uLod uBias uCubic'.split(' ').forEach(n => { u[n] = gl.getUniformLocation(pr, n); });
+              'uMap uSize uBase uEye uSmile uMask uEyeBox uSmileBox uMaskBox uEyeA uSmileA uMaskA uTone uTint uSepia uGlow uBlur uArt uWink uWinkS uWinkR uLod uBias uCubic uNight uRim uRimLod uBeam uBody uTop uKey uRimA uRimB uFallA uFallB'.split(' ').forEach(n => { u[n] = gl.getUniformLocation(pr, n); });
               gl.useProgram(pr); gl.uniform1i(u.uBase, 0); gl.uniform1i(u.uEye, 1); gl.uniform1i(u.uSmile, 2); gl.uniform1i(u.uMask, 3);
               PR[cubic] = { P: pr, U: u };
             }
@@ -5118,6 +5154,12 @@ void main() {
             gl.uniform2f(U.uArt, G.w, G.h); gl.uniform3f(U.uWink, ...G.eye, S.wink); gl.uniform3f(U.uWinkS, ...G.wink.slope); gl.uniform4f(U.uWinkR, ...G.wink.low, ...G.wink.two);
             gl.uniform4f(U.uTone, ...S.tone); gl.uniform3f(U.uTint, ...S.tint); gl.uniform1f(U.uSepia, S.sepia);
             gl.uniform4f(U.uGlow, ...S.glow);
+            const N = S.night; gl.uniform1f(U.uNight, !N ? 0 : N.name === 'snow' ? 2 : 1);
+            if (N) {      // 가장자리 빛의 폭은 화면 px 로(그림이 1260 이든 2048 이든 같은 굵기), 밉맵은 화면 1.5px 만큼 흐린 것
+              gl.uniform4f(U.uRim, N.rim[0] / css.w, N.rim[1] / css.h, N.rim[2] / css.w, N.rim[3] / css.h); gl.uniform1f(U.uRimLod, Math.log2(Math.max(1, 1.5 * G.w / css.w)));
+              gl.uniform3f(U.uKey, ...N.key); gl.uniform3f(U.uRimA, ...N.a); gl.uniform3f(U.uRimB, ...N.b);
+              gl.uniform4f(U.uBeam, ...N.beam); gl.uniform4f(U.uBody, ...N.body); gl.uniform3f(U.uTop, ...N.top); gl.uniform3f(U.uFallA, ...N.fa); gl.uniform3f(U.uFallB, ...N.fb);
+            }
             gl.uniform2f(U.uBlur, 6 / css.w, 6 / css.h);      // 번짐 12px = 표준편차 6 CSS px
             gl.uniform1f(U.uLod, Math.log2(Math.max(1, 6 * G.w / css.w * 0.5)));
             gl.uniform1f(U.uBias, S.bias); gl.uniform1f(U.uCubic, cub);
@@ -6010,11 +6052,27 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         }
         /** 얼굴에 얹어 쓴 것(마스크·선글라스). 둘을 같이 쓰는 일이 없어 엔진의 마스크 자리 하나를 나눠 씀(텍스처·셰이더는 그대로) */
         const cover = (a) => Object.keys(COVER).find(k => a.classList.contains(`can-${k}`) && a.classList.contains(COVER[k])) || '';
+        /** 밤빛(v4.35): 톤 [밝기, 대비, 짙기]·옅은 파랑 · 비치는 빛 beam [가운데 x, y, 가로 배율, 반지름]·top [위에서 약해지는 만큼]·body [받는 만큼 셋, 원뿔의 지수]·key 색 × 세기
+         *  · 가장자리 빛 a·b(색 × 세기)와 그 쪽 rim [a 의 x, y, b 의 x, y] px, 아래로 약해지는 만큼 fa·fb. 빛은 오른쪽 위에서 옴(뒤 배경의 .night-lamp 와 같은 쪽), 눈 오는 밤만 아래 눈밭에서 */
+        const NIGHT = (() => {
+          const m = (c, k) => c.map(v => v * k), MOON = [0.96, 1, 1.06], SILVER = [0.84, 0.92, 1], ALL = [1, 0, 1], base = { tone: [0.82, 1.04, 0.88, 1], tint: [0.92, 0.97, 1.08] };
+          const rain = { ...base, beam: [0.72, 0.1, 1.1, 0.96], top: [1.15, 0.72, 0.25], body: [0.34, 0.66, 0, 1.4], rim: [0, -3, 2, -2], a: m([0.86, 0.94, 1], 0.42), fa: [1, 1.45, 0], fb: [1, 0.55, 0.2] };
+          const T = {
+            city: { ...base, beam: [0.78, 0.04, 1.15, 0.98], top: [1.18, 0.78, 0.25], body: [0.28, 0.52, 0.45, 1.45], key: m([1.07, 1, 0.87], 0.21), rim: [3, -2, -3, 1], a: m([1, 0.91, 0.74], 0.3), fa: [1.15, 0.55, 0.3], b: m([0.66, 0.83, 1], 0.26), fb: [0.95, 0.35, 0.2] },
+            rural: { ...base, beam: [0.76, 0.06, 1.1, 1.02], top: [1.12, 0.68, 0.3], body: [0.26, 0.48, 0.5, 1.4], key: m(MOON, 0.14), rim: [3, -2, -2, 0], a: m(SILVER, 0.34), fa: ALL, b: m([0.65, 0.8, 1], 0.16), fb: ALL },
+            rain: { ...rain, key: m([1.07, 0.99, 0.86], 0.2), b: m([1, 0.92, 0.78], 0.24) },
+            rainMoon: { ...rain, key: m(MOON, 0.2), b: m(SILVER, 0.24) },      // 시골 비: 가로등이 없으니 색만 달빛으로
+            snow: { tone: [0.85, 1.03, 0.9, 1], tint: [0.95, 0.98, 1.05], beam: [0, 0, 1, 1], top: ALL, body: [0.28, 0.72, 0, 1.25], key: m([0.9, 0.96, 1.08], 0.14), rim: [2, 1, -2, 1], a: m([0.88, 0.94, 1], 0.22), fa: ALL, b: m([0.88, 0.94, 1], 0.187), fb: ALL }
+          };
+          Object.keys(T).forEach(k => { T[k].name = k; }); return T;
+        })();
+        /** 지금의 밤빛 이름. 가로등이냐 달빛이냐는 Backdrop.lamp 가 적은 data-lamp 하나로(배경 빛무리와 늘 같은 답) */
+        const nightOf = (wx) => { const st = els.appShell.dataset.lamp === 'street'; return wx === 'snow' ? 'snow' : wx === 'rain' || wx === 'storm' ? (st ? 'rain' : 'rainMoon') : st ? 'city' : 'rural'; };
         /** .buddy-art 의 filter 와 같은 톤(밤·노을·흐린 낮). 셰이더 유니폼으로 */
         function tone() {
-          const r = document.documentElement, th = r.dataset.theme, wx = r.dataset.wx, S = eng.S; S.tint = [1, 1, 1];
+          const r = document.documentElement, th = r.dataset.theme, wx = r.dataset.wx, S = eng.S; S.tint = [1, 1, 1]; S.night = null;
           if (art && art.dataset.plain) { S.tone = [1, 1, 1, 0]; S.sepia = 0; S.glow = [0, 0, 0, 0]; }      // 패션쇼: 옷 색 그대로
-          else if (th === 'night') { S.tone = [0.76, 1.05, 0.84, 1]; S.tint = [0.92, 0.97, 1.08]; S.sepia = 0; S.glow = [190 / 255, 210 / 255, 1, 0.12]; }      // 옅은 파랑(v4.33). 겹친 그림은 app.html 의 #nightTone 이 같은 값
+          else if (th === 'night') { const N = S.night = NIGHT[nightOf(wx)]; S.tone = N.tone; S.tint = N.tint; S.sepia = 0; S.glow = [0, 0, 0, 0]; }      // 겹친 그림은 app.html 의 #nightTone 이 같은 톤(빛은 없음)
           else if (th === 'sunset' || th === 'dawn') { S.tone = [0.9, 1, 1.06, 1]; S.sepia = 0.16; S.glow = [1, 175 / 255, 115 / 255, 0.22]; }
           else if (th === 'day' && ['rain', 'storm', 'fog'].includes(wx)) { S.tone = [0.93, 1, 0.9, 1]; S.sepia = 0; S.glow = [0, 0, 0, 0]; }
           else { S.tone = [1, 1, 1, 0]; S.sepia = 0; S.glow = [0, 0, 0, 0]; }
@@ -6377,6 +6435,7 @@ void main(){ vec4 c=texture(s,z.w<1.?v:v+z.xy,-.6)*a; if(z.w<1.) c*=1.-smoothste
         els.buddySay.textContent = said; placeSay();
         sayGeo.say = [Math.max(...all.map(a => a[0])), Math.min(...all.map(a => a[1])), Math.max(...all.map(a => a[2]))];
         if (Backdrop.on) renderMoodScene();
+        Backdrop.lamp();
         // 메시 캐릭터: 바람결이 지나갈 자리(캐릭터 둘레·얼굴)와 캔버스 자리
         const eyeG = G.eye || [G.w * 0.5, G.h * 0.11];
         MeshArt.place({ left: figLeft, top: figTop, w: figW, h, cardTop, W, fx: figLeft + eyeG[0] * h / G.h, fy: figTop + eyeG[1] * h / G.h });
